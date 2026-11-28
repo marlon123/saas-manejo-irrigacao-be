@@ -57,12 +57,12 @@ class ManagementPlanControllerTest {
     private static String body() {
         return """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","endDate":"2026-08-31",
-                 "fFactor":0.50,"sprinklerRateMmPerHour":5.00}""".formatted(CROP, SOIL);
+                 "fFactor":0.50,"sprinklerRateMmPerHour":5.00,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
     }
 
     private static ManagementPlanOutput output(UUID id, LocalDate start, LocalDate end) {
         return new ManagementPlanOutput(id, AREA, CROP, SOIL, start, end,
-                new BigDecimal("0.50"), new BigDecimal("5.00"));
+                new BigDecimal("0.50"), new BigDecimal("5.00"), 4);
     }
 
     @Test
@@ -80,7 +80,8 @@ class ManagementPlanControllerTest {
                 .andExpect(jsonPath("$.startDate").value("2026-03-01"))
                 .andExpect(jsonPath("$.endDate").value("2026-08-31"))
                 .andExpect(jsonPath("$.fFactor").value(0.50))
-                .andExpect(jsonPath("$.sprinklerRateMmPerHour").value(5.00));
+                .andExpect(jsonPath("$.sprinklerRateMmPerHour").value(5.00))
+                .andExpect(jsonPath("$.minIrrigationIntervalDays").value(4));
 
         ArgumentCaptor<ManagementPlanInput> captor = ArgumentCaptor.forClass(ManagementPlanInput.class);
         verify(service).create(eq(AREA), captor.capture());
@@ -91,6 +92,7 @@ class ManagementPlanControllerTest {
         assertThat(in.endDate()).isEqualTo(LocalDate.parse("2026-08-31"));
         assertThat(in.fFactor()).isEqualByComparingTo("0.50");
         assertThat(in.sprinklerRateMmPerHour()).isEqualByComparingTo("5.00");
+        assertThat(in.minIrrigationIntervalDays()).isEqualByComparingTo("4");
     }
 
     @Test
@@ -98,7 +100,7 @@ class ManagementPlanControllerTest {
         when(service.create(eq(AREA), any())).thenReturn(output(UUID.randomUUID(), LocalDate.parse("2026-03-01"), null));
         String active = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","fFactor":0.5,
-                 "sprinklerRateMmPerHour":5}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(active))
                 .andExpect(status().isCreated())
@@ -116,14 +118,16 @@ class ManagementPlanControllerTest {
                 new FieldViolation("soilProfileId", "obrigatório"),
                 new FieldViolation("startDate", "obrigatória"),
                 new FieldViolation("fFactor", "deve ser maior que 0 e até 1"),
-                new FieldViolation("sprinklerRateMmPerHour", "deve ser maior que 0"))));
+                new FieldViolation("sprinklerRateMmPerHour", "deve ser maior que 0"),
+                new FieldViolation("minIrrigationIntervalDays", "deve ser de 1 a 10"))));
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM))
-                .andExpect(jsonPath("$.violations.length()").value(5))
+                .andExpect(jsonPath("$.violations.length()").value(6))
                 .andExpect(jsonPath("$.violations[*].field", hasItems(
-                        "cropId", "soilProfileId", "startDate", "fFactor", "sprinklerRateMmPerHour")));
+                        "cropId", "soilProfileId", "startDate", "fFactor", "sprinklerRateMmPerHour",
+                        "minIrrigationIntervalDays")));
     }
 
     @Test
@@ -140,7 +144,7 @@ class ManagementPlanControllerTest {
     void createRejectsInvalidDateFormatInBody() throws Exception {
         String invalid = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"01/03/2026","fFactor":0.5,
-                 "sprinklerRateMmPerHour":5}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())
@@ -152,11 +156,22 @@ class ManagementPlanControllerTest {
     void createRejectsNonNumericFFactor() throws Exception {
         String invalid = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","fFactor":"abc",
-                 "sprinklerRateMmPerHour":5}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.violations[0].field").value("fFactor"));
+    }
+
+    @Test
+    void createRejectsNonNumericMinIrrigationInterval() throws Exception {
+        String invalid = """
+                {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","fFactor":0.5,
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":"abc"}""".formatted(CROP, SOIL);
+
+        mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.violations[0].field").value("minIrrigationIntervalDays"));
     }
 
     @Test

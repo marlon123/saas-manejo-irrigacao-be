@@ -45,8 +45,8 @@ class WaterBalanceServiceTest {
         h = WaterBalanceServiceHarness.scenarioA(7);
     }
 
-    private static CalculateWaterBalanceInput request(int dayNumber, Integer cycleDay) {
-        return new CalculateWaterBalanceInput(scenarioDate(dayNumber), cycleDay);
+    private static CalculateWaterBalanceInput request(int dayNumber) {
+        return new CalculateWaterBalanceInput(scenarioDate(dayNumber), null);
     }
 
     private static List<Code> codes(PreconditionsNotMetException e) {
@@ -62,29 +62,51 @@ class WaterBalanceServiceTest {
     // ------------------------------------------------------------ Ordem das verificações
 
     @Test
-    @DisplayName("Req 11.6/11.8: formato inválido acumula todas as violações e não consulta área nem bloqueio")
-    void invalidFormatAccumulatesViolationsBeforeAnyLookup() {
+    @DisplayName("Req 11.6/11.8: formato inválido é 400 no campo date e não consulta área nem bloqueio")
+    void invalidFormatIsRejectedBeforeAnyLookup() {
         UUID unknownArea = UUID.randomUUID();
 
-        assertThatThrownBy(() -> h.service.calculate(unknownArea, new CalculateWaterBalanceInput(null, 0)))
+        assertThatThrownBy(() -> h.service.calculate(unknownArea, new CalculateWaterBalanceInput(null, null)))
                 .isInstanceOf(ValidationFailedException.class)
                 .satisfies(e -> assertThat(((ValidationFailedException) e).getViolations())
                         .extracting(FieldViolation::field)
-                        .containsExactlyInAnyOrder("date", "cycleDay"));
+                        .containsExactly("date"));
 
         assertThat(h.lock.callCount()).isZero();
         assertThat(h.balances.count()).isZero();
     }
 
     @Test
-    @DisplayName("Req 7.4: TR nulo e corpo nulo são 400")
-    void nullCycleDayAndNullBodyAreRejected() {
-        assertThatThrownBy(() -> h.service.calculate(h.areaId, request(1, null)))
-                .isInstanceOf(ValidationFailedException.class)
-                .satisfies(e -> assertThat(((ValidationFailedException) e).getViolations())
-                        .extracting(FieldViolation::field).contains("cycleDay"));
+    @DisplayName("Corpo nulo é 400; o cycleDay não é exigido (é derivado do plano)")
+    void nullBodyIsRejectedAndCycleDayIsNotRequired() {
         assertThatThrownBy(() -> h.service.calculate(h.areaId, null))
                 .isInstanceOf(ValidationFailedException.class);
+        assertThat(h.balances.count()).isZero();
+
+        // sem cycleDay no corpo o cálculo segue, e o dia do ciclo vem do plano
+        WaterBalanceOutput out = h.service.calculate(h.areaId, request(1));
+        assertThat(out.cycleDay()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("PA-04 e DD-05: cycleDay informado é 400 no campo cycleDay, acumulado com date, sem consultar área nem bloqueio")
+    void cycleDayInTheBodyIsRejectedAndAccumulatedWithDate() {
+        UUID unknownArea = UUID.randomUUID();
+
+        for (Object sent : new Object[] {1, 0, "abc", 2.5}) {
+            assertThatThrownBy(() -> h.service.calculate(unknownArea, new CalculateWaterBalanceInput(null, sent)))
+                    .isInstanceOf(ValidationFailedException.class)
+                    .satisfies(e -> assertThat(((ValidationFailedException) e).getViolations())
+                            .extracting(FieldViolation::field)
+                            .containsExactlyInAnyOrder("date", "cycleDay"));
+        }
+        // com a data válida, só o cycleDay é recusado, e nada é gravado
+        assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(scenarioDate(1), 1)))
+                .isInstanceOf(ValidationFailedException.class)
+                .satisfies(e -> assertThat(((ValidationFailedException) e).getViolations())
+                        .extracting(FieldViolation::field).containsExactly("cycleDay"));
+
+        assertThat(h.lock.callCount()).isZero();
         assertThat(h.balances.count()).isZero();
     }
 
@@ -93,7 +115,7 @@ class WaterBalanceServiceTest {
     void unknownAreaIsNotFoundBeforeLockOrPreconditions() {
         h.lock.setAvailable(false);
 
-        assertThatThrownBy(() -> h.service.calculate(UUID.randomUUID(), request(1, 1)))
+        assertThatThrownBy(() -> h.service.calculate(UUID.randomUUID(), request(1)))
                 .isInstanceOf(EntityNotFoundException.class);
 
         assertThat(h.lock.callCount()).isZero();
@@ -119,10 +141,10 @@ class WaterBalanceServiceTest {
         h.lock.setAvailable(false);
 
         // 400 antes de 404
-        assertThatThrownBy(() -> h.service.calculate(unknownArea, request(1, 0)))
+        assertThatThrownBy(() -> h.service.calculate(unknownArea, new CalculateWaterBalanceInput(null, null)))
                 .isInstanceOf(ValidationFailedException.class);
         // 404 antes de 409
-        assertThatThrownBy(() -> h.service.calculate(unknownArea, request(1, 1)))
+        assertThatThrownBy(() -> h.service.calculate(unknownArea, request(1)))
                 .isInstanceOf(EntityNotFoundException.class);
         // 409 antes de 422
         assertThatThrownBy(() -> h.calculateDay(1)).isInstanceOf(ConflictException.class);
@@ -140,7 +162,7 @@ class WaterBalanceServiceTest {
         UUID otherArea = UUID.randomUUID();
         h.areas.save(TestData.area(otherArea, "Sem plano", "5.00"));
 
-        assertThatThrownBy(() -> h.service.calculate(otherArea, request(1, 1)))
+        assertThatThrownBy(() -> h.service.calculate(otherArea, request(1)))
                 .isInstanceOf(BusinessRuleException.class)
                 .isNotInstanceOf(PreconditionsNotMetException.class)
                 .hasMessageContaining("plano");
@@ -152,7 +174,7 @@ class WaterBalanceServiceTest {
     void dateBeforeFirstPlanIsBadRequest() {
         LocalDate before = TestData.SCENARIO_START.minusDays(1);
 
-        assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(before, 1)))
+        assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(before, null)))
                 .isInstanceOf(ValidationFailedException.class)
                 .satisfies(e -> assertThat(((ValidationFailedException) e).getViolations())
                         .extracting(FieldViolation::field).containsExactly("date"));
@@ -235,7 +257,7 @@ class WaterBalanceServiceTest {
     // ------------------------------------------------------------ Planos posteriores (DP-06)
 
     @Test
-    @DisplayName("DP-06: o segundo plano continua a cadeia (AFDi = AFDf do dia anterior) e pode recomendar no 1º dia")
+    @DisplayName("DP-06: o segundo plano continua a cadeia (AFDi = AFDf do dia anterior); o 1º dia dele não recomenda (TR)")
     void secondPlanContinuesTheChainWithoutRestart() {
         h.calculateDays(3);
         var second = h.startSecondPlanAt(4);
@@ -244,13 +266,19 @@ class WaterBalanceServiceTest {
 
         DailyWaterBalance stored = h.current(4);
         assertThat(stored.managementPlanId()).isEqualTo(second.getId());
-        assertThat(stored.inputs().firstDayOfPlan()).isFalse();
+        assertThat(stored.inputs().firstDayOfFirstPlan()).isFalse();
         assertThat(stored.result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
         assertThat(stored.result().afdInitial()).isEqualByComparingTo("28"); // não CAD × F = 36
-        // I = 5 > 0 e não é o primeiro dia do primeiro plano: recomendado, sem motivo
-        assertThat(stored.result().recommended()).isTrue();
-        assertThat(stored.result().noRecommendationReason()).isNull();
-        assertThat(day4.results().irrigationRecommended()).isTrue();
+        // Mudança de valor esperado (regra do intervalo): DH = AFDi − AFDf = 5 > 0 no cycleDay = 1 do plano
+        // novo, mas a referência é o próprio dia (daysSinceReference = 0 < TR = 4). Antes o dia era
+        // recomendado sem motivo; agora é bloqueado com MIN_IRRIGATION_INTERVAL_NOT_REACHED. O DH segue 5.
+        assertThat(stored.inputs().cycleContext().cycleDay().value()).isEqualTo(1);
+        assertThat(stored.inputs().cycleContext().daysSinceReference()).isZero();
+        assertThat(stored.result().idealIrrigation()).isEqualByComparingTo("5");
+        assertThat(stored.result().recommended()).isFalse();
+        assertThat(stored.result().noRecommendationReason())
+                .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
+        assertThat(day4.results().irrigationRecommended()).isFalse();
     }
 
     @Test
@@ -260,12 +288,15 @@ class WaterBalanceServiceTest {
         h.startSecondPlanAt(4);
         h.calculateDay(4);
 
-        assertThat(h.current(1).inputs().firstDayOfPlan()).isTrue();
+        assertThat(h.current(1).inputs().firstDayOfFirstPlan()).isTrue();
         assertThat(h.current(1).result().recommended()).isFalse();
         assertThat(h.current(1).result().noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
-        assertThat(h.current(4).inputs().firstDayOfPlan()).isFalse();
-        assertThat(h.current(4).result().noRecommendationReason()).isNull();
+        assertThat(h.current(4).inputs().firstDayOfFirstPlan()).isFalse();
+        // Mudança de valor esperado: o 1º dia do plano posterior não tem o motivo do primeiro dia do
+        // primeiro plano; com DH > 0 e TR = 4 o motivo é o do intervalo (antes era nulo).
+        assertThat(h.current(4).result().noRecommendationReason())
+                .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
     }
 
     @Test
@@ -422,7 +453,7 @@ class WaterBalanceServiceTest {
         WaterBalanceOutput before = h.calculateDay(1);
         DailyWaterBalance stored = h.current(1);
 
-        h.plan.updateParameters(new AvailabilityFactor(bd("0.90")), new SprinklerRate(bd("3")));
+        h.plan.updateParameters(new AvailabilityFactor(bd("0.90")), new SprinklerRate(bd("3")), h.plan.getMinIrrigationInterval());
         h.replaceSoil("40", "10", "1.5");
         h.replaceCrop("1.2", "800");
 
@@ -442,8 +473,11 @@ class WaterBalanceServiceTest {
     @Test
     @DisplayName("Cenário A: 7 dias pelo serviço, valores persistidos coincidem com a tabela sem arredondamento")
     void scenarioAFullThroughTheService() {
-        boolean[] recommended = {false, true, false, true, false, true, true};
-        String[] hoursAndMinutes = {"0:0", "0:50", "0:0", "0:50", "0:0", "0:40", "2:0"};
+        // Plano com TR = 4: DH > 0 nos dias 2 a 7, mas só o dia 5 (4 dias desde o dia 1) recomenda; o dia 5
+        // vira a referência e os dias 6 e 7 ficam bloqueados.
+        boolean[] recommended = {false, false, false, false, true, false, false};
+        String[] hoursAndMinutes = {"0:0", "0:0", "0:0", "0:0", "1:30", "0:0", "0:0"};
+        int[] daysSinceReference = {0, 1, 2, 3, 4, 1, 2};
         String[] etc = {"4", "5", "6", "5", "8", "4", "12"};
 
         for (int day = 1; day <= 7; day++) {
@@ -453,7 +487,10 @@ class WaterBalanceServiceTest {
 
             assertThat(out.id()).isEqualTo(stored.id());
             assertThat(stored.date()).isEqualTo(scenarioDate(day));
-            assertThat(stored.cycleDay().value()).isEqualTo(TestData.SCENARIO_A_CYCLE_DAYS.get(i));
+            assertThat(stored.inputs().cycleContext().cycleDay().value()).isEqualTo(day);
+            assertThat(stored.inputs().cycleContext().minIrrigationInterval().value()).isEqualTo(4);
+            assertThat(stored.inputs().cycleContext().daysSinceReference()).isEqualTo(daysSinceReference[i]);
+            assertThat(out.cycleDay()).isEqualTo(day);
             assertThat(stored.managementPlanId()).isEqualTo(h.plan.getId());
             assertThat(stored.cropId()).isEqualTo(h.crop.getId());
             assertThat(stored.soilProfileId()).isEqualTo(h.soil.getId());
@@ -470,8 +507,10 @@ class WaterBalanceServiceTest {
                     ? bd(TestData.SCENARIO_A_IDEAL_IRRIGATION.get(i)).divide(bd("6"), 10, RoundingMode.HALF_EVEN)
                     : BigDecimal.ZERO;
             assertThat(stored.result().operatingTimeHours()).isEqualByComparingTo(expectedHours);
-            assertThat(stored.result().noRecommendationReason())
-                    .isEqualTo(day == 1 ? NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE : null);
+            NoRecommendationReason expectedReason = day == 1
+                    ? NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE
+                    : recommended[i] ? null : NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED;
+            assertThat(stored.result().noRecommendationReason()).isEqualTo(expectedReason);
 
             // controle
             assertThat(stored.revision()).isEqualTo(1);
@@ -487,7 +526,7 @@ class WaterBalanceServiceTest {
             assertThat(stored.inputs().appliedIrrigation().value())
                     .isEqualByComparingTo(TestData.SCENARIO_A_IRRIGATION.get(i));
             assertThat(stored.inputs().availabilityFactor().value()).isEqualByComparingTo("0.5");
-            assertThat(stored.inputs().firstDayOfPlan()).isEqualTo(day == 1);
+            assertThat(stored.inputs().firstDayOfFirstPlan()).isEqualTo(day == 1);
 
             // resposta (apresentação)
             String[] hm = hoursAndMinutes[i].split(":");
@@ -501,11 +540,11 @@ class WaterBalanceServiceTest {
         assertThat(h.balances.count()).isEqualTo(7);
         assertThat(h.balances.countCurrent()).isEqualTo(7);
         // pontos verificados do cenário
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("28"); // novo ciclo, não 36
-        assertThat(h.current(1).result().idealIrrigation()).isEqualByComparingTo("4"); // I > 0, não recomendado
-        assertThat(h.current(3).result().idealIrrigation()).isEqualByComparingTo("-1");
-        assertThat(h.current(7).result().operatingTimeHours()).isEqualByComparingTo("2");
-        assertThat(h.current(2).result().operatingTimeHours()).isEqualByComparingTo("0.8333333333");
+        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("28"); // AFDf do dia 3, não CAD × F
+        assertThat(h.current(1).result().idealIrrigation()).isEqualByComparingTo("4"); // DH > 0, primeiro dia
+        assertThat(h.current(3).result().idealIrrigation()).isEqualByComparingTo("8");
+        assertThat(h.current(7).result().operatingTimeHours()).isEqualByComparingTo("0"); // bloqueado pelo TR
+        assertThat(h.current(5).result().operatingTimeHours()).isEqualByComparingTo("1.5");
     }
 
     // ------------------------------------------------------------ Cenário B
@@ -536,12 +575,15 @@ class WaterBalanceServiceTest {
         DailyWaterBalance d2 = h.current(2);
         assertThat(d2.result().afdInitial()).isEqualByComparingTo("80.8");
         assertThat(d2.result().afdFinal()).isEqualByComparingTo("76.8");
-        assertThat(d2.result().idealIrrigation()).isEqualByComparingTo("4");
-        assertThat(d2.result().recommended()).isTrue();
-        assertThat(d2.result().operatingTimeHours()).isEqualByComparingTo("0.6666666667");
-        assertThat(day2.results().operatingTime().hours()).isEqualByComparingTo("0.6667");
+        // Mudança de valor esperado: no cycleDay = 2 o DH é CAD × F (64,8) − AFDf (76,8) = −12 (antes,
+        // AFDi − AFDf = 4 e o dia era recomendado). Sem DH positivo, não há recomendação nem motivo.
+        assertThat(d2.result().idealIrrigation()).isEqualByComparingTo("-12");
+        assertThat(d2.result().recommended()).isFalse();
+        assertThat(d2.result().noRecommendationReason()).isNull();
+        assertThat(d2.result().operatingTimeHours()).isEqualByComparingTo("0");
+        assertThat(day2.results().operatingTime().hours()).isEqualByComparingTo("0");
         assertThat(day2.results().operatingTime().wholeHours()).isZero();
-        assertThat(day2.results().operatingTime().minutes()).isEqualTo(40);
+        assertThat(day2.results().operatingTime().minutes()).isZero();
     }
 }
 

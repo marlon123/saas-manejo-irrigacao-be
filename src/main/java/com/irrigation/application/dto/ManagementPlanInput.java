@@ -9,10 +9,12 @@ import java.util.UUID;
  *
  * <p>Os tipos são brutos e anuláveis para que o serviço acumule todas as violações em uma só resposta 400
  * (Req 4.5). {@code fFactor} é o fator de disponibilidade F (adimensional, entre 0 exclusive e 1, nunca
- * dividido por 100). {@code sprinklerRateMmPerHour} é a taxa do aspersor, em mm/h. {@code endDate} é opcional.
+ * dividido por 100). {@code sprinklerRateMmPerHour} é a taxa do aspersor, em mm/h. {@code minIrrigationIntervalDays} é o
+ * intervalo mínimo de rega (TR), inteiro de 1 a 10 dias (obrigatório; um decimal como {@code 4.0} é aceito).
+ * {@code endDate} é opcional.
  *
  * <p>Um mesmo input serve para criar e atualizar. Na atualização, só {@code fFactor},
- * {@code sprinklerRateMmPerHour} e {@code endDate} mudam; trocar cultura ou solo com balanço existente é
+ * {@code sprinklerRateMmPerHour}, {@code minIrrigationIntervalDays} e {@code endDate} mudam; trocar cultura ou solo com balanço existente é
  * recusado pelo serviço (Req 4.10).
  */
 public record ManagementPlanInput(
@@ -21,5 +23,6 @@ public record ManagementPlanInput(
         LocalDate startDate,
         LocalDate endDate,
         BigDecimal fFactor,
-        BigDecimal sprinklerRateMmPerHour) {
+        BigDecimal sprinklerRateMmPerHour,
+        BigDecimal minIrrigationIntervalDays) {
 }

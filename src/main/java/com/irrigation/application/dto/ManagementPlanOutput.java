@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * Representação de saída de um plano de manejo. {@code endDate} é nula enquanto o plano está ativo.
- * {@code fFactor} é adimensional e {@code sprinklerRateMmPerHour} está em mm/h.
+ * {@code fFactor} é adimensional e {@code sprinklerRateMmPerHour} está em mm/h. {@code minIrrigationIntervalDays} é o TR, em dias.
  */
 public record ManagementPlanOutput(
         UUID id,
@@ -18,7 +18,8 @@ public record ManagementPlanOutput(
         LocalDate startDate,
         LocalDate endDate,
         BigDecimal fFactor,
-        BigDecimal sprinklerRateMmPerHour) {
+        BigDecimal sprinklerRateMmPerHour,
+        int minIrrigationIntervalDays) {
 
     public static ManagementPlanOutput from(ManagementPlan plan) {
         return new ManagementPlanOutput(
@@ -29,6 +30,7 @@ public record ManagementPlanOutput(
                 plan.getStartDate(),
                 plan.getEndDate(),
                 plan.getAvailabilityFactor().value(),
-                plan.getSprinklerRate().value());
+                plan.getSprinklerRate().value(),
+                plan.getMinIrrigationInterval().value());
     }
 }

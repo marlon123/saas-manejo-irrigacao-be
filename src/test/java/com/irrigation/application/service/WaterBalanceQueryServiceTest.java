@@ -5,6 +5,8 @@ import com.irrigation.application.pagination.PagedResult;
 import com.irrigation.application.validation.FieldViolation;
 import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.exception.EntityNotFoundException;
+import com.irrigation.domain.model.DailyWaterBalance;
+import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,13 +117,15 @@ class WaterBalanceQueryServiceTest {
     @Test
     @DisplayName("Req 14.6: valores em mm saem com a política de apresentação (2 casas) e tempo em 4 casas")
     void periodAppliesPresentationRounding() {
-        WaterBalanceOutput day2 = h.query.findByPeriod(h.areaId, scenarioDate(2), scenarioDate(2), null, null)
+        // Dia 5 é o único recomendado do Cenário A com TR = 4 (DH = 9, 9 ÷ 6 = 1,5 h)
+        WaterBalanceOutput day5 = h.query.findByPeriod(h.areaId, scenarioDate(5), scenarioDate(5), null, null)
                 .content().get(0);
 
-        assertThat(day2.results().afdFinalMm().scale()).isEqualTo(2);
-        assertThat(day2.results().operatingTime().hours()).isEqualByComparingTo("0.8333");
-        assertThat(day2.results().operatingTime().hours().scale()).isEqualTo(4);
-        assertThat(day2.results().operatingTime().minutes()).isEqualTo(50);
+        assertThat(day5.results().afdFinalMm().scale()).isEqualTo(2);
+        assertThat(day5.results().operatingTime().hours()).isEqualByComparingTo("1.5000");
+        assertThat(day5.results().operatingTime().hours().scale()).isEqualTo(4);
+        assertThat(day5.results().operatingTime().wholeHours()).isEqualTo(1);
+        assertThat(day5.results().operatingTime().minutes()).isEqualTo(30);
     }
 
     // ------------------------------------------------------------ Período inválido
@@ -188,14 +192,45 @@ class WaterBalanceQueryServiceTest {
         assertThat(out.id()).isEqualTo(h.current(4).id());
         assertThat(out.areaId()).isEqualTo(h.areaId);
         assertThat(out.date()).isEqualTo(scenarioDate(4));
-        assertThat(out.cycleDay()).isEqualTo(1);
+        assertThat(out.cycleDay()).isEqualTo(4);
         assertThat(out.inputs().etpMm()).isEqualByComparingTo("6.25");
         assertThat(out.results().afdInitialMm()).isEqualByComparingTo("28");
         assertThat(out.results().afdFinalMm()).isEqualByComparingTo("23");
-        assertThat(out.results().idealIrrigationMm()).isEqualByComparingTo("5");
-        assertThat(out.results().irrigationRecommended()).isTrue();
+        assertThat(out.results().idealIrrigationMm()).isEqualByComparingTo("13");
+        // DH > 0, mas 3 dias desde o dia 1 e TR = 4: bloqueado pelo intervalo
+        assertThat(out.results().irrigationRecommended()).isFalse();
         assertThat(out.control().revision()).isEqualTo(1);
         assertThat(out.control().current()).isTrue();
+    }
+
+    @Test
+    @DisplayName("PA-07: balanço novo devolve cycleDay, TR e daysSinceReference; legado devolve os três nulos")
+    void newBalanceExposesTheCycleContextAndLegacyBalanceExposesNulls() {
+        WaterBalanceOutput day5 = h.query.findByDate(h.areaId, scenarioDate(5));
+        assertThat(day5.cycleDay()).isEqualTo(5);
+        assertThat(day5.inputs().minIrrigationIntervalDays()).isEqualTo(4);
+        assertThat(day5.inputs().daysSinceReference()).isEqualTo(4);
+        assertThat(day5.results().irrigationRecommended()).isTrue();
+
+        // balanço gravado pela regra antiga: sem contexto do ciclo, valores gravados devolvidos como estão
+        DailyWaterBalance base = h.current(5);
+        WaterBalanceInputs in = base.inputs();
+        WaterBalanceInputs legacyInputs = new WaterBalanceInputs(in.etp(), in.precipitation(),
+                in.appliedIrrigation(), in.fieldCapacity(), in.permanentWiltingPoint(), in.bulkDensity(),
+                in.rootDepth(), in.kc(), in.availabilityFactor(), in.sprinklerRate(), false,
+                in.previousAfdFinal(), null);
+        h.balances.insert(new DailyWaterBalance(UUID.randomUUID(), h.areaId, scenarioDate(6), base.cropId(),
+                base.soilProfileId(), base.managementPlanId(), legacyInputs, base.result(), base.calculatedAt(),
+                "water-balance", "1.0", 1, true));
+
+        WaterBalanceOutput legacy = h.query.findByDate(h.areaId, scenarioDate(6));
+
+        assertThat(legacy.cycleDay()).isNull();
+        assertThat(legacy.inputs().minIrrigationIntervalDays()).isNull();
+        assertThat(legacy.inputs().daysSinceReference()).isNull();
+        assertThat(legacy.control().methodologyVersion()).isEqualTo("1.0");
+        assertThat(legacy.results().idealIrrigationMm()).isEqualByComparingTo(day5.results().idealIrrigationMm());
+        assertThat(legacy.inputs().appliedIrrigationMm()).isEqualByComparingTo(day5.inputs().appliedIrrigationMm());
     }
 
     @Test

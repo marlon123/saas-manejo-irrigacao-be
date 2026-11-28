@@ -102,7 +102,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
   - **Portão de fase:** sem build. A fase fecha com o registro das perguntas enviadas e das respostas.
   - _Requirements: 1.8, 1.9, 2.13, 2.14, 2.15, 3.8, 3.10, 3.11_
 
-- [ ] 2. Fase 1: escrever o teste exploratório da condição do defeito (código NÃO corrigido)
+- [x] 2. Fase 1: escrever o teste exploratório da condição do defeito (código NÃO corrigido)
   - **Property 1: Bug Condition** - fórmula de DH, `cycleDay` derivado e bloqueio por intervalo mínimo a partir do último dia recomendado
   - **CRITICAL**: este teste DEVE FALHAR no código atual. A falha confirma o defeito.
   - **NÃO corrigir o teste nem o código quando falhar.**
@@ -124,7 +124,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
   - **Portão de fase:** rodar `clean test jacocoTestCoverageVerification`. Informar a falha dos casos 1 a 6 (rodados antes do `@Disabled`), os números do build com a classe desabilitada e a cobertura. Aguardar aprovação.
   - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.3, 2.4, 2.5, 2.6, 2.7, 2.10, 2.13_
 
-- [ ] 3. Fase 2: escrever os testes de preservação (código NÃO corrigido)
+- [x] 3. Fase 2: escrever os testes de preservação (código NÃO corrigido)
   - **Property 2: Preservation** - cálculo, apresentação, imutabilidade e fluxo inalterados
   - **IMPORTANT**: seguir a metodologia observation-first.
   - **Independência da referência antiga:** nenhum teste desta tarefa pode depender de qual dia é a referência do intervalo, nem da referência antiga, que o código atual nunca implementou. Escolher só entradas em que `isBugCondition` é falsa: primeiro dia do primeiro plano (qualquer TR, qualquer DH), `cycleDay = 1` de plano posterior **com DH ≤ 0**, e as grandezas que a correção não altera (ETc, CAD, AFDi, AFDf, Operating_Time) em qualquer dia. Dia de plano posterior com `cycleDay = 1` e DH > 0 **não** é preservação, porque passa a ser bloqueado. (No código atual o DH ainda se chama `idealIrrigation`.)
@@ -147,9 +147,9 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
   - **Portão de fase:** `clean test integrationTest jacocoTestCoverageVerification`. Informar totais de `test` e `integrationTest` (linha de base: 219 e 41 mais os novos), pulados (só a classe da tarefa 2) e cobertura. Aguardar aprovação.
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.10_
 
-- [ ] 4. Correção da regra do intervalo mínimo de rega (TR), do `cycleDay` derivado, da fórmula de DH e da referência pela última recomendação (migração V7)
+- [x] 4. Correção da regra do intervalo mínimo de rega (TR), do `cycleDay` derivado, da fórmula de DH e da referência pela última recomendação (migração V7)
 
-  - [ ] 4.1 Fase 3: migração V7 e TR no plano de manejo (ponta a ponta)
+  - [x] 4.1 Fase 3: migração V7 e TR no plano de manejo (ponta a ponta)
     - Criar `src/main/resources/db/migration/V7__management_plan_min_irrigation_interval.sql` conforme o `design.md` (seção Persistência): coluna `min_irrigation_interval_days` com `DEFAULT 1` seguido de `DROP DEFAULT`, CHECK de 1 a 10, `cycle_day_tr DROP NOT NULL`, colunas `cycle_day`, `min_irrigation_interval_days` e `days_since_reference` em `daily_water_balance`, as CHECKs (faixa, todas-ou-nenhuma, origem única `[DD-07]`) e o índice parcial `idx_daily_water_balance_plan_recommended` em `(management_plan_id, balance_date) WHERE is_current AND irrigation_recommended`. **Só DDL: nenhum `UPDATE` em `daily_water_balance`** (o trigger da V6 recusaria). Não recriar função nem triggers. **A V7 não cita a tabela do IM nem as colunas `applied_irrigation_mm` e `ideal_irrigation_mm`**, para a V8 não depender dela `[DD-08]`. Se o SQL final divergir do proposto no design, refazer a verificação da seção "Verificação da V7 contra os nomes da V8".
     - Criar `MinIrrigationInterval` (`domain/model/valueobjects`) com `fromDecimal(BigDecimal)`: compara com 1 e 10 antes de converter, rejeita parte fracionária e aceita `4.0` `[DD-04]`.
     - `ManagementPlan`: campo, getter, `validateMinIrrigationInterval` e `updateParameters(factor, rate, interval)`.
@@ -166,7 +166,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.4 (imutabilidade após V7), 3.7 (validações de plano)_
     - _Requirements: 2.1, 2.2, 3.4, 3.7_
 
-  - [ ] 4.2 Fase 4: domínio do balanço (calculador, contexto do ciclo, entradas e porta do repositório)
+  - [x] 4.2 Fase 4: domínio do balanço (calculador, contexto do ciclo, entradas e porta do repositório)
     - Criar `CycleContext` (`domain/waterbalance`) com as invariantes `0 <= daysSinceReference <= cycleDay − 1` e nenhum nulo `[DD-02]`.
     - `WaterBalanceInputs`: renomear `firstDayOfPlan` para `firstDayOfFirstPlan` `[DD-03]`, adicionar `cycleContext` (nulo só em legado) e a invariante `firstDayOfFirstPlan` ⇒ `cycleDay = 1`. O componente do IM continua com o nome vigente (`appliedIrrigation`) até a Fase 9.
     - `NoRecommendationReason`: novo `MIN_IRRIGATION_INTERVAL_NOT_REACHED`; Javadoc de `FIRST_DAY_OF_FIRST_CYCLE` passa a "independentemente do sinal de DH".
@@ -183,7 +183,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.1, 3.2, 3.3, 3.9 (Property 5 do design)_
     - _Requirements: 2.5, 2.6, 2.7, 2.8, 2.11, 2.13, 3.1, 3.2, 3.3, 3.9_
 
-  - [ ] 4.3 Fase 5: persistência do balanço e serviço (`cycleDay` derivado, referência pela última recomendação e reprocessamento)
+  - [x] 4.3 Fase 5: persistência do balanço e serviço (`cycleDay` derivado, referência pela última recomendação e reprocessamento)
     - `DailyWaterBalancePersistenceMapper`: `toEntity` grava `cycleDay`, `minIrrigationIntervalDays` e `daysSinceReference` a partir de `inputs.cycleContext()`, não grava `cycleDayTr`, e lança `IllegalStateException` se o contexto for nulo. `toDomain` monta o `CycleContext` quando `cycleDay != null`, senão deixa `null` e ignora `cycle_day_tr` `[PA-07]`. Atualizar o Javadoc.
     - `DailyWaterBalanceJpaRepository`: consulta JPQL `MAX(balanceDate)` das revisões correntes do plano com `irrigationRecommended = true` e data anterior a `:before`. `DailyWaterBalanceRepositoryAdapter`: implementar `findLastRecommendedDate`. Sem consulta à tabela do IM.
     - **Teste de uso do índice por EXPLAIN (decisão a registrar nesta tarefa):** decidir entre fazer ou descartar o teste que confere o uso de `idx_daily_water_balance_plan_recommended`. Critério: fazer, em integração, com volume de linhas suficiente, `ANALYZE` e `SET LOCAL enable_seqscan = off`, afirmando que o plano da consulta menciona o índice. Descartar se o resultado depender do planejador de forma instável (a V7 já tem o teste de existência e predicado do índice na 4.1). Registrar a decisão e o motivo no relatório da fase e em uma nota curta no `design.md`, na seção da consulta de referência. Não deixar o teste instável no build.
@@ -213,7 +213,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.4, 3.5, 3.6, 3.8 (ordem das verificações; reprocessamento tudo-ou-nada; IM sem mudança de valores)_
     - _Requirements: 2.3, 2.4, 2.9, 2.10, 2.11, 2.12, 2.13, 3.4, 3.5, 3.6, 3.8_
 
-  - [ ] 4.4 Fase 6: API do balanço, OpenAPI e testes de API existentes
+  - [x] 4.4 Fase 6: API do balanço, OpenAPI e testes de API existentes
     - `CalculateWaterBalanceRequest`: manter `Object cycleDay` com `@Schema(hidden = true)` só para detectar o envio. Atualizar a descrição de `date` e o `@Operation` de `/calculate` (o `cycleDay` é derivado; enviá-lo gera 400).
     - `DailyWaterBalanceResponse`: `cycleDay` como `Integer` anulável com descrição; `InputsResponse` com `minIrrigationIntervalDays` e `daysSinceReference` anuláveis; texto de `noRecommendationReason` com os dois motivos; `methodologyVersion` com exemplo "2.0". Ajustar `WaterBalanceDtoMapper` (`unmappedTargetPolicy = ERROR`). `GlobalExceptionHandler` sem mudança.
     - Atualizar: `WaterBalanceControllerTest`, `GlobalExceptionHandlerWaterBalanceErrorsTest`, `WaterBalanceCycleApiIntegrationTest` (Cenário A sem `cycleDay`, plano com TR, esperados da fórmula nova de DH e da referência pela recomendação, coluna `cycle_day`; a constante `SCENARIO_A_IDEAL_IRRIGATION` recebe os valores novos e `SCENARIO_A_CYCLE_DAYS` deixa de existir porque o `cycleDay` é derivado), `WaterBalanceReprocessApiIntegrationTest` (corpo de `calculate`, `cycle_day` no lugar de `cycle_day_tr`, ordem das revisões), `WaterBalanceErrorsApiIntegrationTest` (corpo com `cycleDay` gera 400; TR inválido no plano) e `WaterBalanceConcurrencyIntegrationTest`.
@@ -223,7 +223,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.6, 3.8 (demais endpoints sem mudança de contrato)_
     - _Requirements: 2.3, 2.9, 2.12, 3.6, 3.8_
 
-  - [ ] 4.5 Fase 7: testes de integração de ponta a ponta da regra nova
+  - [x] 4.5 Fase 7: testes de integração de ponta a ponta da regra nova
     - O IM é informado pela rota e pelo campo vigentes (`/applied-irrigation`, `appliedIrrigationMm`), e o DH é lido de `results.idealIrrigationMm`, ambos por constantes por classe. Na Fase 9 estes testes passam à rota e aos campos novos sem mudar valores.
     - **Critério 3.0 e cenário 3.1 pela API**, plano em 15/04/2026 com TR = 4 e IM = 0: `cycleDay`, `inputs.minIrrigationIntervalDays`, `inputs.daysSinceReference`, motivo, DH (8, 16, 24, 32, 40, 48, 56, 64, 72), Operating_Time e versão "2.0". Recomendações em 19/04 (8,0000000000 h) e 23/04 (14,4000000000 h); 16, 17 e 18/04 bloqueados.
     - **Cenário 3.2 pela API** (IM = 40 em 19/04): 19/04 com DH = 0; 20/04 recomendado (DH = 8, 1,6000000000 h, `daysSinceReference = 5`); 21 a 23/04 bloqueados; 24/04 recomendado (8,0000000000 h). Confirma que o IM não é referência e que soma em AFDf `[PA-19]`.
@@ -238,7 +238,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: Property 6 do design_
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, 3.4, 3.5, 3.6_
 
-  - [ ] 4.6 Verificar que o teste exploratório da condição do defeito agora passa
+  - [x] 4.6 Verificar que o teste exploratório da condição do defeito agora passa
     - **Property 1: Expected Behavior** - fórmula de DH, `cycleDay` derivado e bloqueio por intervalo mínimo a partir do último dia recomendado
     - **IMPORTANT**: reexecutar o MESMO teste da tarefa 2. Não escrever teste novo.
     - Remover o `@Disabled` de `WaterBalanceTrIntervalBugConditionTest` e adaptá-lo apenas na forma (API nova: TR = 4 no plano, sem `cycleDay` no corpo), mantendo os valores esperados do anexo (critério 3.0 e cenários 3.1, 3.2, 3.3 e 3.4). O caso 7 (TR = 1 e TR = 10) passa a ser possível e entra agora.
@@ -247,7 +247,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - **Portão de fase:** `clean test integrationTest jacocoTestCoverageVerification`. Informar totais e cobertura. Aguardar aprovação.
     - _Requirements: 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.13_
 
-  - [ ] 4.7 Verificar que os testes de preservação continuam passando
+  - [x] 4.7 Verificar que os testes de preservação continuam passando
     - **Property 2: Preservation** - cálculo, apresentação, imutabilidade e fluxo inalterados
     - **IMPORTANT**: reexecutar os MESMOS testes da tarefa 3. Não escrever testes novos. Só as adaptações de forma já feitas nas tarefas 4.1 a 4.5 são aceitas (TR no plano, sem `cycleDay` no corpo), sem mudar o que é afirmado.
     - **EXPECTED OUTCOME**: todos PASSAM (sem regressão).

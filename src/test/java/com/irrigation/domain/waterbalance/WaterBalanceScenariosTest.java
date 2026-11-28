@@ -11,6 +11,9 @@ import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.model.valueobjects.CycleDay;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
+import com.irrigation.support.TestData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,7 +47,14 @@ class WaterBalanceScenariosTest {
         return new BigDecimal(v);
     }
 
+    /** Dia isolado com contexto neutro (TR = 1): primeiro dia ou segundo dia com referência no dia anterior. */
     private WaterBalanceInputs inputs(Day d, String f, String rate, BigDecimal previousAfdFinal) {
+        boolean first = previousAfdFinal == null;
+        return inputs(d, f, rate, previousAfdFinal, TestData.neutralCycleContext(first));
+    }
+
+    private WaterBalanceInputs inputs(Day d, String f, String rate, BigDecimal previousAfdFinal,
+                                      CycleContext context) {
         boolean first = previousAfdFinal == null;
         return new WaterBalanceInputs(
                 new EtpDepth(bd(d.etp())),
@@ -58,16 +68,25 @@ class WaterBalanceScenariosTest {
                 new AvailabilityFactor(bd(f)),
                 new SprinklerRate(bd(rate)),
                 first,
-                previousAfdFinal);
+                previousAfdFinal,
+                context);
     }
 
-    /** Encadeia os dias passando a AFDf do dia anterior e confere cada linha. */
+    /**
+     * Encadeia os dias de um único plano com TR = 1 (cycleDay = i + 1, referência no último dia
+     * recomendado ou no primeiro dia) e confere cada linha.
+     */
     private void runChain(List<Day> days, List<Expected> rows, String f, String cad) {
         assertThat(days).hasSameSizeAs(rows);
         BigDecimal previous = null;
+        int reference = 0;
         for (int i = 0; i < days.size(); i++) {
             String label = "dia " + (i + 1);
-            WaterBalanceResult r = calculator.calculate(inputs(days.get(i), f, "6", previous));
+            CycleContext context = new CycleContext(new CycleDay(i + 1), new MinIrrigationInterval(1), i - reference);
+            WaterBalanceResult r = calculator.calculate(inputs(days.get(i), f, "6", previous, context));
+            if (r.recommended()) {
+                reference = i;
+            }
             Expected e = rows.get(i);
 
             assertThat(r.cad()).as(label + " CAD").isEqualByComparingTo(cad);
@@ -103,29 +122,30 @@ class WaterBalanceScenariosTest {
     void scenarioA() {
         List<Expected> rows = List.of(
                 new Expected("4.00", "36.00", "32.00", "4.00", false, "0", 0, 0),
-                new Expected("5.00", "32.00", "27.00", "5.00", true, "0.8333333333", 0, 50),
-                new Expected("6.00", "27.00", "28.00", "-1.00", false, "0", 0, 0),
-                new Expected("5.00", "28.00", "23.00", "5.00", true, "0.8333333333", 0, 50),
-                new Expected("8.00", "23.00", "27.00", "-4.00", false, "0", 0, 0),
-                new Expected("4.00", "27.00", "23.00", "4.00", true, "0.6666666667", 0, 40),
-                new Expected("12.00", "23.00", "11.00", "12.00", true, "2", 2, 0));
+                // DH a partir do dia 2 = CAD × F (36) − AFDf; TR = 1 recomenda sempre que DH > 0
+                new Expected("5.00", "32.00", "27.00", "9.00", true, "1.5000000000", 1, 30),
+                new Expected("6.00", "27.00", "28.00", "8.00", true, "1.3333333333", 1, 20),
+                new Expected("5.00", "28.00", "23.00", "13.00", true, "2.1666666667", 2, 10),
+                new Expected("8.00", "23.00", "27.00", "9.00", true, "1.5000000000", 1, 30),
+                new Expected("4.00", "27.00", "23.00", "13.00", true, "2.1666666667", 2, 10),
+                new Expected("12.00", "23.00", "11.00", "25.00", true, "4.1666666667", 4, 10));
 
         runChain(SCENARIO_A_DAYS, rows, "0.50", "72");
     }
 
     @Test
-    @DisplayName("Cenário A: horas apresentadas com 4 casas (0,8333; 0,6667; 2,0000)")
+    @DisplayName("Cenário A: horas apresentadas com 4 casas (1,5000; 2,1667; 4,1667)")
     void scenarioAPresentedHours() {
         WaterBalanceInputs day2 = inputs(SCENARIO_A_DAYS.get(1), "0.50", "6", bd("32"));
         WaterBalanceInputs day6 = inputs(SCENARIO_A_DAYS.get(5), "0.50", "6", bd("27"));
         WaterBalanceInputs day7 = inputs(SCENARIO_A_DAYS.get(6), "0.50", "6", bd("23"));
 
         assertThat(PresentationRounding.operatingTime(calculator.calculate(day2).operatingTimeHours()).hours())
-                .isEqualByComparingTo("0.8333");
+                .isEqualByComparingTo("1.5000");
         assertThat(PresentationRounding.operatingTime(calculator.calculate(day6).operatingTimeHours()).hours())
-                .isEqualByComparingTo("0.6667");
+                .isEqualByComparingTo("2.1667");
         assertThat(PresentationRounding.operatingTime(calculator.calculate(day7).operatingTimeHours()).hours())
-                .isEqualByComparingTo("2.0000");
+                .isEqualByComparingTo("4.1667");
     }
 
     @Test
@@ -136,7 +156,8 @@ class WaterBalanceScenariosTest {
                 new Day("5.00", "0", "0"));
         List<Expected> rows = List.of(
                 new Expected("4.00", "64.80", "80.80", "-16.00", false, "0", 0, 0),
-                new Expected("4.00", "80.80", "76.80", "4.00", true, "0.6666666667", 0, 40));
+                // DH = CAD × F (64,80) − AFDf (76,80) = −12: sem recomendação
+                new Expected("4.00", "80.80", "76.80", "-12.00", false, "0", 0, 0));
 
         runChain(days, rows, "0.90", "72");
 
@@ -152,9 +173,10 @@ class WaterBalanceScenariosTest {
             "2.5, 4, 0.6250, 38,  0, 38"
     })
     void scenarioC(String ideal, String rate, String hours, int totalMinutes, int wholeHours, int minutes) {
-        // Dia 2 de um plano: ETP = 20 gera ETc = 16; P = 16 - I produz exatamente o I desejado
+        // Dia 2 de um plano (AFDi = 30, CAD × F = 36): ETP = 20 gera ETc = 16 e AFDf = 14 + P.
+        // DH = 36 − AFDf = 22 − P, então P = 22 − DH produz exatamente o DH desejado
         // (P e ETP ficam com no máximo 2 casas decimais).
-        BigDecimal precipitation = bd("16").subtract(bd(ideal));
+        BigDecimal precipitation = bd("22").subtract(bd(ideal));
         Day day = new Day("20", precipitation.toPlainString(), "0");
         WaterBalanceInputs in = inputs(day, "0.50", rate, bd("30"));
 
@@ -182,8 +204,8 @@ class WaterBalanceScenariosTest {
     @ParameterizedTest(name = "Cenário C: I não positivo ({0}) gera 0 h 00 min")
     @CsvSource({"0", "-1.00", "-4.00"})
     void scenarioCNonPositiveIdeal(String ideal) {
-        // AFDf = AFDi - I; P entra no lugar de ETc para obter I = 0 ou negativo no dia 2.
-        BigDecimal needed = bd(ideal).negate(); // P + IR - ETc com ETP zero
+        // Dia 2 (AFDi = 30, CAD × F = 36), ETP zero: AFDf = 30 + P e DH = 6 − P, então P = 6 − DH.
+        BigDecimal needed = bd("6").subtract(bd(ideal));
         WaterBalanceInputs in = new WaterBalanceInputs(
                 new EtpDepth(bd("0")),
                 new PrecipitationDepth(needed),
@@ -196,7 +218,8 @@ class WaterBalanceScenariosTest {
                 new AvailabilityFactor(bd("0.50")),
                 new SprinklerRate(bd("6")),
                 false,
-                bd("30"));
+                bd("30"),
+                TestData.neutralCycleContext(false));
 
         WaterBalanceResult r = calculator.calculate(in);
 
@@ -219,14 +242,14 @@ class WaterBalanceScenariosTest {
                 new Day("6.25", "0", "0"));
         List<Expected> rows = List.of(
                 new Expected("4.00", "36.00", "32.00", "4.00", false, "0", 0, 0),
-                new Expected("6.00", "32.00", "26.00", "6.00", true, "1.0000000000", 1, 0),
-                new Expected("6.00", "26.00", "27.00", "-1.00", false, "0", 0, 0),
-                new Expected("5.00", "27.00", "22.00", "5.00", true, "0.8333333333", 0, 50));
+                new Expected("6.00", "32.00", "26.00", "10.00", true, "1.6666666667", 1, 40),
+                new Expected("6.00", "26.00", "27.00", "9.00", true, "1.5000000000", 1, 30),
+                new Expected("5.00", "27.00", "22.00", "14.00", true, "2.3333333333", 2, 20));
 
         runChain(days, rows, "0.50", "72");
 
         WaterBalanceResult day2 = calculator.calculate(inputs(days.get(1), "0.50", "6", bd("32")));
         assertThat(PresentationRounding.operatingTime(day2.operatingTimeHours()).hours())
-                .isEqualByComparingTo("1.0000");
+                .isEqualByComparingTo("1.6667");
     }
 }

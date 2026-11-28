@@ -77,7 +77,7 @@ class SingleActivePlanPropertyTest {
         }
 
         ManagementPlanInput input(int startDay, LocalDate end) {
-            return new ManagementPlanInput(cropId, soilId, BASE.plusDays(startDay), end, bd("0.5"), bd("10"));
+            return new ManagementPlanInput(cropId, soilId, BASE.plusDays(startDay), end, bd("0.5"), bd("10"), bd("4"));
         }
     }
 

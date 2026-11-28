@@ -5,13 +5,16 @@ import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
+import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.model.valueobjects.Kc;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
+import net.jqwik.api.Tuple;
 
 import java.math.BigDecimal;
 
@@ -49,14 +52,35 @@ final class WaterBalanceArbitraries {
         return Arbitraries.integers().between(1, 5_000_000).map(i -> BigDecimal.valueOf(i, 4));
     }
 
+    /** TR de 1 a 10. */
+    static Arbitrary<Integer> tr() {
+        return Arbitraries.integers().between(1, 10);
+    }
+
+    /**
+     * Contexto do ciclo válido: {@code cycleDay} de 1 a 60, TR de 1 a 10 e
+     * {@code 0 <= daysSinceReference <= cycleDay − 1}.
+     */
+    static Arbitrary<CycleContext> cycleContext() {
+        return Combinators.combine(Arbitraries.integers().between(1, 60), tr())
+                .as((day, tr) -> Tuple.of(day, tr))
+                .flatMap(t -> Arbitraries.integers().between(0, t.get1() - 1)
+                        .map(d -> new CycleContext(new CycleDay(t.get1()), new MinIrrigationInterval(t.get2()), d)));
+    }
+
+    /** Contexto do primeiro dia do primeiro plano: {@code cycleDay = 1} e referência na própria data. */
+    static Arbitrary<CycleContext> firstDayContext() {
+        return tr().map(tr -> new CycleContext(new CycleDay(1), new MinIrrigationInterval(tr), 0));
+    }
+
     /** Entradas válidas do calculador, para primeiro dia ou dia seguinte (AFDf anterior arbitrária). */
     static Arbitrary<WaterBalanceInputs> inputs(boolean firstDay) {
         Arbitrary<BigDecimal> previousAfdFinal = Arbitraries.bigDecimals()
                 .between(new BigDecimal("-5000"), new BigDecimal("5000")).ofScale(10);
         return Combinators.combine(
                         depthMm(), depthMm(), depthMm(), kc(), availabilityFactor(), sprinklerRate(),
-                        previousAfdFinal)
-                .as((etp, p, ir, kc, f, rate, prev) -> new WaterBalanceInputs(
+                        previousAfdFinal, firstDay ? firstDayContext() : cycleContext())
+                .as((etp, p, ir, kc, f, rate, prev, ctx) -> new WaterBalanceInputs(
                         new EtpDepth(etp),
                         new PrecipitationDepth(p),
                         new AppliedIrrigationDepth(ir),
@@ -68,6 +92,7 @@ final class WaterBalanceArbitraries {
                         new AvailabilityFactor(f),
                         new SprinklerRate(rate),
                         firstDay,
-                        firstDay ? null : prev));
+                        firstDay ? null : prev,
+                        ctx));
     }
 }

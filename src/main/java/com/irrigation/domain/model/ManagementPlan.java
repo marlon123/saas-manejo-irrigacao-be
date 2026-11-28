@@ -1,6 +1,7 @@
 package com.irrigation.domain.model;
 
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 
 import java.time.LocalDate;
@@ -9,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Aggregate root representando um plano de manejo: vínculo de uma área com uma cultura e um perfil de solo,
- * a partir de uma data, com o fator de disponibilidade (F) e a taxa de aplicação do aspersor.
+ * a partir de uma data, com o fator de disponibilidade (F), a taxa de aplicação do aspersor e o intervalo mínimo de rega (TR).
  * (Req 4.1–4.5) — invariantes aplicados na construção.
  * <p>
  * {@code endDate} é opcional; plano sem data final está ativo. {@code endDate} não pode ser anterior a
@@ -27,15 +28,19 @@ public class ManagementPlan {
     private LocalDate endDate;
     private AvailabilityFactor availabilityFactor;
     private SprinklerRate sprinklerRate;
+    private MinIrrigationInterval minIrrigationInterval;
 
     /** Cria um plano ativo (sem data final). */
     public ManagementPlan(UUID id, UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate,
-                          AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate) {
-        this(id, areaId, cropId, soilProfileId, startDate, null, availabilityFactor, sprinklerRate);
+                          AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
+                          MinIrrigationInterval minIrrigationInterval) {
+        this(id, areaId, cropId, soilProfileId, startDate, null, availabilityFactor, sprinklerRate,
+                minIrrigationInterval);
     }
 
     public ManagementPlan(UUID id, UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate,
-                          LocalDate endDate, AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate) {
+                          LocalDate endDate, AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
+                          MinIrrigationInterval minIrrigationInterval) {
         this.id = Objects.requireNonNull(id, "id não pode ser nulo");
         this.areaId = Objects.requireNonNull(areaId, "areaId não pode ser nulo");
         this.cropId = Objects.requireNonNull(cropId, "cropId não pode ser nulo");
@@ -46,19 +51,24 @@ public class ManagementPlan {
         this.endDate = endDate;
         validateAvailabilityFactor(availabilityFactor);
         validateSprinklerRate(sprinklerRate);
+        validateMinIrrigationInterval(minIrrigationInterval);
         this.availabilityFactor = availabilityFactor;
         this.sprinklerRate = sprinklerRate;
+        this.minIrrigationInterval = minIrrigationInterval;
     }
 
     /**
-     * Atualiza o fator de disponibilidade e a taxa do aspersor (Req 4.5).
+     * Atualiza o fator de disponibilidade, a taxa do aspersor e o intervalo mínimo de rega (Req 4.5).
      * Nada é alterado se alguma validação falhar.
      */
-    public void updateParameters(AvailabilityFactor newFactor, SprinklerRate newRate) {
+    public void updateParameters(AvailabilityFactor newFactor, SprinklerRate newRate,
+                                 MinIrrigationInterval newInterval) {
         validateAvailabilityFactor(newFactor);
         validateSprinklerRate(newRate);
+        validateMinIrrigationInterval(newInterval);
         this.availabilityFactor = newFactor;
         this.sprinklerRate = newRate;
+        this.minIrrigationInterval = newInterval;
     }
 
     /**
@@ -122,6 +132,18 @@ public class ManagementPlan {
         }
     }
 
+    /**
+     * Valida o intervalo mínimo de rega (TR): obrigatório. A faixa (inteiro de 1 a 10 dias) é garantida
+     * pelo value object {@link MinIrrigationInterval}.
+     *
+     * @throws IllegalArgumentException se o intervalo for nulo
+     */
+    public static void validateMinIrrigationInterval(MinIrrigationInterval interval) {
+        if (interval == null) {
+            throw new IllegalArgumentException("intervalo mínimo de rega (TR) é obrigatório");
+        }
+    }
+
     /** Plano sem data final. */
     public boolean isActive() { return endDate == null; }
 
@@ -134,4 +156,6 @@ public class ManagementPlan {
     public LocalDate getEndDate() { return endDate; }
     public AvailabilityFactor getAvailabilityFactor() { return availabilityFactor; }
     public SprinklerRate getSprinklerRate() { return sprinklerRate; }
+    /** Intervalo mínimo de rega (TR), em dias. */
+    public MinIrrigationInterval getMinIrrigationInterval() { return minIrrigationInterval; }
 }

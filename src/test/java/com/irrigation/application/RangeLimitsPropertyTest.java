@@ -17,6 +17,7 @@ import com.irrigation.application.validation.FieldViolation;
 import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.model.Area;
 import com.irrigation.domain.model.ManagementPlan;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
 import com.irrigation.support.InMemoryAppliedIrrigationRepository;
@@ -231,6 +232,62 @@ class RangeLimitsPropertyTest {
     }
 
     // =====================================================================================
+    // Intervalo mínimo de rega (TR): inteiro de 1 a 10, sem casas decimais
+    // =====================================================================================
+
+    @Provide
+    Arbitrary<BigDecimal> minIrrigationIntervalValues() {
+        Arbitrary<BigDecimal> integers = Arbitraries.integers().between(-5, 16).map(BigDecimal::valueOf);
+        Arbitrary<BigDecimal> withZeroFraction = Arbitraries.integers().between(0, 12)
+                .map(n -> new BigDecimal(n + ".0"));
+        Arbitrary<BigDecimal> fractional = Arbitraries.integers().between(0, 12)
+                .flatMap(n -> Arbitraries.integers().between(1, 99).map(c -> BigDecimal.valueOf(n * 100L + c, 2)));
+        Arbitrary<BigDecimal> huge = Arbitraries.of(new BigDecimal("1E+400"), new BigDecimal("-1E+400"),
+                new BigDecimal("99999999999999999999.5"));
+        return Arbitraries.frequencyOf(Tuple.of(4, integers), Tuple.of(2, withZeroFraction),
+                Tuple.of(3, fractional), Tuple.of(1, huge));
+    }
+
+    private static boolean isValidMinIrrigationInterval(BigDecimal v) {
+        return v.compareTo(BigDecimal.ONE) >= 0 && v.compareTo(BigDecimal.TEN) <= 0
+                && v.stripTrailingZeros().scale() <= 0;
+    }
+
+    // Feature: water-balance-tr-interval-rule, Property 2: TR validado de 1 a 10, inteiro
+    @Property
+    void minIrrigationIntervalAcceptsOnlyIntegersFromOneToTen(@ForAll("minIrrigationIntervalValues") BigDecimal value) {
+        if (isValidMinIrrigationInterval(value)) {
+            assertThat(MinIrrigationInterval.fromDecimal(value).value()).isEqualTo(value.intValueExact());
+        } else {
+            assertThatThrownBy(() -> MinIrrigationInterval.fromDecimal(value))
+                    .as("TR %s deve ser rejeitado", value)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    // Feature: water-balance-tr-interval-rule, Property 2: TR validado de 1 a 10, inteiro
+    @Property
+    void planServiceRejectsInvalidMinIrrigationIntervalWithTheFieldNameAndPersistsNothing(
+            @ForAll("minIrrigationIntervalValues") BigDecimal value) {
+        InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
+        InMemoryManagementPlanRepository plans = new InMemoryManagementPlanRepository();
+        Area area = areas.save(TestData.area());
+        ManagementPlanService service = planService(plans, areas);
+        ManagementPlanInput input = new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(),
+                TestData.TODAY.minusDays(10), null, bd("0.5"), bd("10"), value);
+
+        Outcome outcome = attempt(plans::count, () -> service.create(area.getId(), input));
+
+        if (isValidMinIrrigationInterval(value)) {
+            assertThat(outcome.violationFields()).isEmpty();
+            assertThat(outcome.persisted()).isTrue();
+        } else {
+            assertThat(outcome.violationFields()).containsExactly("minIrrigationIntervalDays");
+            assertThat(outcome.persisted()).isFalse();
+        }
+    }
+
+    // =====================================================================================
     // Cenários dos serviços
     // =====================================================================================
 
@@ -415,7 +472,7 @@ class RangeLimitsPropertyTest {
             ManagementPlanService service = planService(plans, areas);
             PlanValues pv = values.apply(value);
             ManagementPlanInput input = new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(),
-                    TestData.TODAY.minusDays(10), null, pv.factor(), pv.rate());
+                    TestData.TODAY.minusDays(10), null, pv.factor(), pv.rate(), bd("4"));
             return attempt(plans::count, () -> service.create(area.getId(), input));
         });
     }
@@ -430,7 +487,7 @@ class RangeLimitsPropertyTest {
                     area.getId(), UUID.randomUUID(), UUID.randomUUID(), TestData.TODAY.minusDays(10)));
             ManagementPlanService service = planService(plans, areas);
             PlanValues pv = values.apply(value);
-            ManagementPlanInput input = new ManagementPlanInput(null, null, null, null, pv.factor(), pv.rate());
+            ManagementPlanInput input = new ManagementPlanInput(null, null, null, null, pv.factor(), pv.rate(), bd("4"));
             // O plano guardado é identificado pela instância: uma gravação o substitui por outro objeto.
             Supplier<Object> snapshot = () -> List.of(plans.count(),
                     System.identityHashCode(plans.findById(plan.getId()).orElseThrow()));

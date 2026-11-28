@@ -9,6 +9,7 @@ import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.support.TestData;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -72,7 +73,8 @@ class EtcCadExactnessPropertyTest {
                 new AvailabilityFactor(new BigDecimal("0.5")),
                 new SprinklerRate(new BigDecimal("6")),
                 s.firstDay(),
-                s.firstDay() ? null : BigDecimal.TEN);
+                s.firstDay() ? null : BigDecimal.TEN,
+                TestData.neutralCycleContext(s.firstDay()));
 
         WaterBalanceResult result = calculator.calculate(inputs);
 

@@ -9,6 +9,7 @@ import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.SoilProfile;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.repository.AppliedIrrigationRepository;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.CropRepository;
@@ -138,7 +139,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         UUID soilId = newSoil().getId();
         ManagementPlan plan = plans.save(TestData.managementPlan(area.getId(), cropId, soilId, DAY));
 
-        plan.updateParameters(new AvailabilityFactor(bd("0.65")), new SprinklerRate(bd("12.5")));
+        plan.updateParameters(new AvailabilityFactor(bd("0.65")), new SprinklerRate(bd("12.5")), plan.getMinIrrigationInterval());
         plan.close(DAY.plusDays(20));
         plans.save(plan);
 
@@ -230,7 +231,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         weathers.upsert(TestData.dailyWeather(area.getId(), DAY, "1000", "0.01"));
         irrigations.upsert(TestData.appliedIrrigation(area.getId(), DAY, "1000"));
         ManagementPlan plan = plans.save(new ManagementPlan(UUID.randomUUID(), area.getId(), cropId, soilId, DAY,
-                new AvailabilityFactor(bd("0.0001")), new SprinklerRate(bd("500"))));
+                new AvailabilityFactor(bd("0.0001")), new SprinklerRate(bd("500")), new MinIrrigationInterval(4)));
 
         BigDecimal etpColumn = jdbc.queryForObject("SELECT etp_mm FROM daily_weather", BigDecimal.class);
         BigDecimal precipitationColumn = jdbc.queryForObject("SELECT precipitation_mm FROM daily_weather",
@@ -249,6 +250,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         ManagementPlan found = plans.findById(plan.getId()).orElseThrow();
         assertThat(found.getAvailabilityFactor().value()).isEqualByComparingTo("0.0001");
         assertThat(found.getSprinklerRate().value()).isEqualByComparingTo("500");
+        assertThat(found.getMinIrrigationInterval().value()).isEqualTo(4);
     }
 
     // ------------------------------------------------------------------------------------

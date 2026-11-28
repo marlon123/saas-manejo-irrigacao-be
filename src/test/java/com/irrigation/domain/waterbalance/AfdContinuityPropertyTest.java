@@ -9,6 +9,7 @@ import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.support.TestData;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -93,7 +94,8 @@ class AfdContinuityPropertyTest {
                 new AvailabilityFactor(p.factor()),
                 new SprinklerRate(d.sprinklerRate()),
                 previousAfdFinal == null,
-                previousAfdFinal);
+                previousAfdFinal,
+                TestData.neutralCycleContext(previousAfdFinal == null));
     }
 
     private List<WaterBalanceResult> run(Plan plan, List<Day> days) {

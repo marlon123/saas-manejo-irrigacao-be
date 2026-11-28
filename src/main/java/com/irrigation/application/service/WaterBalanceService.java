@@ -25,6 +25,7 @@ import com.irrigation.domain.repository.DailyWaterBalanceRepository;
 import com.irrigation.domain.repository.DailyWeatherRepository;
 import com.irrigation.domain.repository.ManagementPlanRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.WaterBalanceCalculator;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
@@ -37,8 +38,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,7 +51,8 @@ import java.util.UUID;
  *
  * <p>Ordem das verificações do cálculo (Req 11.6, A-03 e A-06):
  * <ol>
- *   <li>formato (400): data obrigatória e TR inteiro maior ou igual a 1, todas as violações juntas;</li>
+ *   <li>formato (400): data obrigatória e {@code cycleDay} recusado quando informado (é derivado do
+ *       plano), com as violações acumuladas;</li>
  *   <li>área (404);</li>
  *   <li>bloqueio da área (409 se outra operação a detém);</li>
  *   <li>plano da data: área sem plano (422), data anterior ao início do primeiro plano (400) e data fora
@@ -107,13 +112,15 @@ public class WaterBalanceService {
         ViolationCollector v = new ViolationCollector();
         v.require("areaId", areaId);
         LocalDate date = null;
-        CycleDay cycleDay = null;
         if (input == null) {
             v.add("date", "é obrigatório");
-            v.add("cycleDay", "é obrigatório");
         } else {
             date = v.require("date", input.date());
-            cycleDay = v.build("cycleDay", input.cycleDay(), CycleDay::new);
+            // O dia do ciclo é derivado do plano: qualquer valor enviado é recusado (PA-04, DD-05),
+            // acumulado com as demais violações de formato.
+            if (input.cycleDay() != null) {
+                v.add("cycleDay", "é derivado do plano de manejo e não deve ser informado");
+            }
         }
         v.throwIfAny();
 
@@ -144,9 +151,9 @@ public class WaterBalanceService {
 
         // 7. Histórico (Req 7.8 e 8.4)
         LocalDate firstPlanStart = firstPlanStart(areaId);
-        boolean firstDayOfPlan = date.equals(firstPlanStart);
+        boolean firstDayOfFirstPlan = date.equals(firstPlanStart);
         BigDecimal previousAfdFinal = null;
-        if (!firstDayOfPlan) {
+        if (!firstDayOfFirstPlan) {
             LocalDate previousDay = date.minusDays(1);
             Optional<LocalDate> gap = balances.firstMissingDate(areaId, firstPlanStart, previousDay);
             if (gap.isPresent()) {
@@ -161,12 +168,18 @@ public class WaterBalanceService {
         }
 
         // 8. Cálculo e gravação
-        WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfPlan, previousAfdFinal);
+        // Referência do intervalo: último dia recomendado do plano antes da data, ou o início do plano.
+        // No início do plano não há consulta (a referência é a própria data).
+        LocalDate referenceDate = date.equals(plan.getStartDate())
+                ? plan.getStartDate()
+                : balances.findLastRecommendedDate(plan.getId(), date).orElse(plan.getStartDate());
+        WaterBalanceInputs inputs = buildInputs(
+                data, plan, firstDayOfFirstPlan, previousAfdFinal, buildCycleContext(plan, date, referenceDate));
         WaterBalanceResult result = calculator.calculate(inputs);
 
         Instant calculatedAt = clock.instant();
         DailyWaterBalance saved = balances.insert(new DailyWaterBalance(
-                UUID.randomUUID(), areaId, date, crop.getId(), soil.getId(), plan.getId(), cycleDay,
+                UUID.randomUUID(), areaId, date, crop.getId(), soil.getId(), plan.getId(),
                 inputs, result, calculatedAt,
                 WaterBalanceCalculator.METHODOLOGY_ID, WaterBalanceCalculator.METHODOLOGY_VERSION,
                 FIRST_REVISION, true));
@@ -221,14 +234,16 @@ public class WaterBalanceService {
         Instant calculatedAt = clock.instant();
         List<DailyWaterBalance> revisions = new ArrayList<>(chain.size());
         DailyWaterBalance previousNew = null;
+        // Última data recomendada por plano, nas revisões novas desta mesma operação
+        Map<UUID, LocalDate> lastRecommended = new HashMap<>();
         for (DailyWaterBalance old : chain) {
             LocalDate date = old.date();
             ManagementPlan plan = resolvePlan(areaId, date);
             DayData data = loadDayData(areaId, date, plan);
 
-            boolean firstDayOfPlan = date.equals(firstPlanStart(areaId));
+            boolean firstDayOfFirstPlan = date.equals(firstPlanStart(areaId));
             BigDecimal previousAfdFinal = null;
-            if (!firstDayOfPlan) {
+            if (!firstDayOfFirstPlan) {
                 LocalDate previousDay = date.minusDays(1);
                 if (previousNew != null && previousNew.date().equals(previousDay)) {
                     previousAfdFinal = previousNew.result().afdFinal();
@@ -243,11 +258,25 @@ public class WaterBalanceService {
                 }
             }
 
-            WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfPlan, previousAfdFinal);
+            // Ao entrar num plano pela primeira vez na cadeia fora do seu início, a referência vem das
+            // revisões correntes anteriores à cadeia (inclusive legadas). O IM nunca atualiza a referência.
+            if (!lastRecommended.containsKey(plan.getId())) {
+                LocalDate seed = date.equals(plan.getStartDate())
+                        ? null
+                        : balances.findLastRecommendedDate(plan.getId(), startDate).orElse(null);
+                lastRecommended.put(plan.getId(), seed);
+            }
+            LocalDate tracked = lastRecommended.get(plan.getId());
+            LocalDate referenceDate = tracked != null ? tracked : plan.getStartDate();
+            WaterBalanceInputs inputs = buildInputs(
+                    data, plan, firstDayOfFirstPlan, previousAfdFinal, buildCycleContext(plan, date, referenceDate));
             WaterBalanceResult result = calculator.calculate(inputs);
+            if (result.recommended()) {
+                lastRecommended.put(plan.getId(), date);
+            }
             previousNew = new DailyWaterBalance(
                     UUID.randomUUID(), areaId, date, data.crop().getId(), data.soil().getId(), plan.getId(),
-                    old.cycleDay(), inputs, result, calculatedAt,
+                    inputs, result, calculatedAt,
                     WaterBalanceCalculator.METHODOLOGY_ID, WaterBalanceCalculator.METHODOLOGY_VERSION,
                     old.revision() + 1, true);
             revisions.add(previousNew);
@@ -317,8 +346,8 @@ public class WaterBalanceService {
     }
 
     /** Monta as entradas do calculador a partir dos dados do dia e do plano. */
-    private static WaterBalanceInputs buildInputs(DayData data, ManagementPlan plan, boolean firstDayOfPlan,
-                                                  BigDecimal previousAfdFinal) {
+    private static WaterBalanceInputs buildInputs(DayData data, ManagementPlan plan, boolean firstDayOfFirstPlan,
+                                                  BigDecimal previousAfdFinal, CycleContext cycleContext) {
         return new WaterBalanceInputs(
                 data.weather().getEtp(),
                 data.weather().getPrecipitation(),
@@ -330,8 +359,19 @@ public class WaterBalanceService {
                 data.crop().getKc(),
                 plan.getAvailabilityFactor(),
                 plan.getSprinklerRate(),
-                firstDayOfPlan,
-                previousAfdFinal);
+                firstDayOfFirstPlan,
+                previousAfdFinal,
+                cycleContext);
+    }
+
+    /**
+     * Deriva o contexto do ciclo: {@code cycleDay = data − início do plano + 1}, o TR do plano e a
+     * distância até a referência do intervalo.
+     */
+    private static CycleContext buildCycleContext(ManagementPlan plan, LocalDate date, LocalDate referenceDate) {
+        long cycleDay = ChronoUnit.DAYS.between(plan.getStartDate(), date) + 1;
+        long sinceReference = ChronoUnit.DAYS.between(referenceDate, date);
+        return new CycleContext(new CycleDay((int) cycleDay), plan.getMinIrrigationInterval(), (int) sinceReference);
     }
 
     /**

@@ -140,7 +140,7 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
                     throw new IllegalStateException("falha injetada no insert " + attempt);
                 }
                 toSave = new DailyWaterBalance(balance.id(), balance.areaId(), balance.date(), balance.cropId(),
-                        balance.soilProfileId(), balance.managementPlanId(), balance.cycleDay(), balance.inputs(),
+                        balance.soilProfileId(), balance.managementPlanId(), balance.inputs(),
                         balance.result(), balance.calculatedAt(), balance.methodologyId(),
                         balance.methodologyVersion(), 1, balance.current());
             }
@@ -169,6 +169,11 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
                 saved.add(doInsert(balance));
             }
             return saved;
+        }
+
+        @Override
+        public Optional<LocalDate> findLastRecommendedDate(UUID managementPlanId, LocalDate before) {
+            return delegate.findLastRecommendedDate(managementPlanId, before);
         }
 
         @Override
@@ -239,8 +244,7 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
     }
 
     private WaterBalanceOutput calculateDay(UUID areaId, int day) {
-        return service.calculate(areaId, new CalculateWaterBalanceInput(TestData.scenarioDate(day),
-                TestData.SCENARIO_A_CYCLE_DAYS.get(day - 1)));
+        return service.calculate(areaId, new CalculateWaterBalanceInput(TestData.scenarioDate(day), null));
     }
 
     private void calculateAllDays(UUID areaId) {

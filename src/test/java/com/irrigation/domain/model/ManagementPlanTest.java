@@ -2,6 +2,7 @@ package com.irrigation.domain.model;
 
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.support.TestData;
 import org.junit.jupiter.api.Test;
 
@@ -46,13 +47,13 @@ class ManagementPlanTest {
         SprinklerRate r = new SprinklerRate(bd("10"));
         UUID id = UUID.randomUUID();
 
-        assertThatThrownBy(() -> new ManagementPlan(null, id, id, id, START, f, r)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, null, id, id, START, f, r)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, null, id, START, f, r)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, null, START, f, r)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, null, f, r)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, null, r)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, f, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ManagementPlan(null, id, id, id, START, f, r, new MinIrrigationInterval(4))).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, null, id, id, START, f, r, new MinIrrigationInterval(4))).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, null, id, START, f, r, new MinIrrigationInterval(4))).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, null, START, f, r, new MinIrrigationInterval(4))).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, null, f, r, new MinIrrigationInterval(4))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, null, r, new MinIrrigationInterval(4))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, f, null, new MinIrrigationInterval(4))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -61,9 +62,9 @@ class ManagementPlanTest {
         AvailabilityFactor f = new AvailabilityFactor(bd("0.5"));
         SprinklerRate r = new SprinklerRate(bd("10"));
 
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, START.minusDays(1), f, r))
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, START.minusDays(1), f, r, new MinIrrigationInterval(4)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new ManagementPlan(id, id, id, id, START, START, f, r).getEndDate()).isEqualTo(START);
+        assertThat(new ManagementPlan(id, id, id, id, START, START, f, r, new MinIrrigationInterval(4)).getEndDate()).isEqualTo(START);
     }
 
     @Test
@@ -98,7 +99,7 @@ class ManagementPlanTest {
     void updateParametersReplacesBothValues() {
         ManagementPlan plan = activePlan();
 
-        plan.updateParameters(new AvailabilityFactor(bd("0.7")), new SprinklerRate(bd("12.5")));
+        plan.updateParameters(new AvailabilityFactor(bd("0.7")), new SprinklerRate(bd("12.5")), plan.getMinIrrigationInterval());
 
         assertThat(plan.getAvailabilityFactor().value()).isEqualByComparingTo("0.7");
         assertThat(plan.getSprinklerRate().value()).isEqualByComparingTo("12.5");
@@ -108,13 +109,58 @@ class ManagementPlanTest {
     void updateParametersIsAtomicWhenOneValueIsMissing() {
         ManagementPlan plan = activePlan();
 
-        assertThatThrownBy(() -> plan.updateParameters(new AvailabilityFactor(bd("0.9")), null))
+        assertThatThrownBy(() -> plan.updateParameters(new AvailabilityFactor(bd("0.9")), null, plan.getMinIrrigationInterval()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> plan.updateParameters(null, new SprinklerRate(bd("99"))))
+        assertThatThrownBy(() -> plan.updateParameters(null, new SprinklerRate(bd("99")), plan.getMinIrrigationInterval()))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(plan.getAvailabilityFactor().value()).isEqualByComparingTo("0.5");
         assertThat(plan.getSprinklerRate().value()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void newPlanKeepsTheMinIrrigationInterval() {
+        assertThat(activePlan().getMinIrrigationInterval().value()).isEqualTo(4);
+    }
+
+    @Test
+    void constructorRejectsMissingMinIrrigationInterval() {
+        UUID id = UUID.randomUUID();
+        AvailabilityFactor f = new AvailabilityFactor(bd("0.5"));
+        SprinklerRate r = new SprinklerRate(bd("10"));
+
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, f, r, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("TR");
+    }
+
+    @Test
+    void updateParametersReplacesTheMinIrrigationInterval() {
+        ManagementPlan plan = activePlan();
+
+        plan.updateParameters(plan.getAvailabilityFactor(), plan.getSprinklerRate(), new MinIrrigationInterval(9));
+
+        assertThat(plan.getMinIrrigationInterval().value()).isEqualTo(9);
+    }
+
+    @Test
+    void updateParametersKeepsEverythingWhenTheMinIrrigationIntervalIsMissing() {
+        ManagementPlan plan = activePlan();
+
+        assertThatThrownBy(() -> plan.updateParameters(new AvailabilityFactor(bd("0.9")),
+                new SprinklerRate(bd("12")), null)).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(plan.getAvailabilityFactor().value()).isEqualByComparingTo("0.5");
+        assertThat(plan.getSprinklerRate().value()).isEqualByComparingTo("10");
+        assertThat(plan.getMinIrrigationInterval().value()).isEqualTo(4);
+    }
+
+    @Test
+    void validateMinIrrigationIntervalAcceptsAValueAndRejectsNull() {
+        assertThatCode(() -> ManagementPlan.validateMinIrrigationInterval(new MinIrrigationInterval(1)))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> ManagementPlan.validateMinIrrigationInterval(null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

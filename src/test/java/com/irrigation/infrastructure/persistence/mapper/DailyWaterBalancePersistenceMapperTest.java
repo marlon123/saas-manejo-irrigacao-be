@@ -8,9 +8,11 @@ import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
 import com.irrigation.domain.model.valueobjects.Kc;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
@@ -26,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Testes de ida e volta do {@link DailyWaterBalancePersistenceMapper} (Req 12.11).
@@ -56,7 +59,14 @@ class DailyWaterBalancePersistenceMapperTest {
                 new AvailabilityFactor(bd("0.3333")),
                 new SprinklerRate(bd("12.5000")),
                 firstDay,
-                previousAfdFinal);
+                previousAfdFinal,
+                cycleContext(firstDay));
+    }
+
+    private static CycleContext cycleContext(boolean firstDay) {
+        return firstDay
+                ? new CycleContext(new CycleDay(1), new MinIrrigationInterval(4), 0)
+                : new CycleContext(new CycleDay(7), new MinIrrigationInterval(4), 3);
     }
 
     private static DailyWaterBalance balance(WaterBalanceInputs inputs, WaterBalanceResult result,
@@ -64,7 +74,7 @@ class DailyWaterBalancePersistenceMapperTest {
         return new DailyWaterBalance(
                 UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 3, 10),
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                new CycleDay(7), inputs, result, CALCULATED_AT,
+                inputs, result, CALCULATED_AT,
                 "test-methodology", "1.0.0", revision, current);
     }
 
@@ -97,7 +107,8 @@ class DailyWaterBalancePersistenceMapperTest {
         assertSameValue(actual.kc().value(), expected.kc().value());
         assertSameValue(actual.availabilityFactor().value(), expected.availabilityFactor().value());
         assertSameValue(actual.sprinklerRate().value(), expected.sprinklerRate().value());
-        assertThat(actual.firstDayOfPlan()).isEqualTo(expected.firstDayOfPlan());
+        assertThat(actual.firstDayOfFirstPlan()).isEqualTo(expected.firstDayOfFirstPlan());
+        assertThat(actual.cycleContext()).isEqualTo(expected.cycleContext());
         if (expected.previousAfdFinal() == null) {
             assertThat(actual.previousAfdFinal()).isNull();
         } else {
@@ -114,7 +125,6 @@ class DailyWaterBalancePersistenceMapperTest {
         assertThat(restored.cropId()).isEqualTo(original.cropId());
         assertThat(restored.soilProfileId()).isEqualTo(original.soilProfileId());
         assertThat(restored.managementPlanId()).isEqualTo(original.managementPlanId());
-        assertThat(restored.cycleDay()).isEqualTo(original.cycleDay());
         assertThat(restored.calculatedAt()).isEqualTo(original.calculatedAt());
         assertThat(restored.methodologyId()).isEqualTo(original.methodologyId());
         assertThat(restored.methodologyVersion()).isEqualTo(original.methodologyVersion());
@@ -205,7 +215,7 @@ class DailyWaterBalancePersistenceMapperTest {
         assertThat(entity.getNoRecommendationReason()).isEqualTo("FIRST_DAY_OF_FIRST_CYCLE");
 
         DailyWaterBalance restored = mapper.toDomain(entity);
-        assertThat(restored.inputs().firstDayOfPlan()).isTrue();
+        assertThat(restored.inputs().firstDayOfFirstPlan()).isTrue();
         assertThat(restored.inputs().previousAfdFinal()).isNull();
         assertThat(restored.result().noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
@@ -241,7 +251,7 @@ class DailyWaterBalancePersistenceMapperTest {
 
         DailyWaterBalance restored = mapper.toDomain(mapper.toEntity(original));
 
-        assertThat(restored.inputs().firstDayOfPlan()).isFalse();
+        assertThat(restored.inputs().firstDayOfFirstPlan()).isFalse();
         assertThat(restored.inputs().previousAfdFinal()).isNotNull();
         assertSameValue(restored.inputs().previousAfdFinal(), afdInitial);
         assertThat(restored.result().noRecommendationReason()).isNull();
@@ -301,5 +311,55 @@ class DailyWaterBalancePersistenceMapperTest {
         assertThat(entity.getCalculatedAt())
                 .isEqualTo(LocalDateTime.ofInstant(CALCULATED_AT, ZoneOffset.UTC));
         assertThat(mapper.toDomain(entity).calculatedAt()).isEqualTo(CALCULATED_AT);
+    }
+
+    @Test
+    @DisplayName("toEntity grava cycle_day, TR e dias desde a referencia e nao grava cycle_day_tr")
+    void toEntityWritesTheCycleContextColumnsAndNotTheLegacyColumn() {
+        BigDecimal afdInitial = bd("20.0000000000000");
+        WaterBalanceResult result = new WaterBalanceResult(
+                bd("5.0000000000000"), bd("82.3500000000000"), afdInitial, bd("14.0000000000000"),
+                bd("6.0000000000000"), true, null, bd("0.4800000000"));
+
+        DailyWaterBalanceEntity entity = mapper.toEntity(balance(inputs(false, afdInitial), result, 1, true));
+
+        assertThat(entity.getCycleDay()).isEqualTo(7);
+        assertThat(entity.getMinIrrigationIntervalDays()).isEqualTo(4);
+        assertThat(entity.getDaysSinceReference()).isEqualTo(3);
+        assertThat(entity.getCycleDayTr()).isNull();
+    }
+
+    @Test
+    @DisplayName("toEntity recusa balanco sem contexto do ciclo")
+    void toEntityRejectsBalanceWithoutCycleContext() {
+        WaterBalanceInputs withContext = inputs(false, bd("20"));
+        WaterBalanceInputs legacy = new WaterBalanceInputs(withContext.etp(), withContext.precipitation(),
+                withContext.appliedIrrigation(), withContext.fieldCapacity(), withContext.permanentWiltingPoint(),
+                withContext.bulkDensity(), withContext.rootDepth(), withContext.kc(),
+                withContext.availabilityFactor(), withContext.sprinklerRate(), false, bd("20"), null);
+        WaterBalanceResult result = new WaterBalanceResult(
+                bd("5"), bd("82"), bd("20"), bd("14"), bd("6"), true, null, bd("0.48"));
+
+        assertThatThrownBy(() -> mapper.toEntity(balance(legacy, result, 1, true)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("toDomain de balanco legado (cycle_day nulo) devolve contexto nulo e ignora cycle_day_tr")
+    void toDomainOfLegacyBalanceHasNullContextAndIgnoresLegacyCycleDay() {
+        BigDecimal afdInitial = bd("20.0000000000000");
+        WaterBalanceResult result = new WaterBalanceResult(
+                bd("5.0000000000000"), bd("82.3500000000000"), afdInitial, bd("14.0000000000000"),
+                bd("6.0000000000000"), true, null, bd("0.4800000000"));
+        DailyWaterBalanceEntity entity = mapper.toEntity(balance(inputs(false, afdInitial), result, 1, true));
+        entity.setCycleDay(null);
+        entity.setMinIrrigationIntervalDays(null);
+        entity.setDaysSinceReference(null);
+        entity.setCycleDayTr(5);
+
+        DailyWaterBalance restored = mapper.toDomain(entity);
+
+        assertThat(restored.inputs().cycleContext()).isNull();
+        assertThat(restored.result().recommended()).isTrue();
     }
 }

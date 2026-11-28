@@ -47,8 +47,19 @@ public class DailyWaterBalanceEntity {
     @Column(name = "management_plan_id", nullable = false, updatable = false)
     private UUID managementPlanId;
 
-    @Column(name = "cycle_day_tr", nullable = false, updatable = false)
-    private int cycleDayTr;
+    /** Dia do ciclo legado (antes da V7); anulável e substituído por {@code cycle_day}. */
+    @Column(name = "cycle_day_tr", nullable = true, updatable = false)
+    private Integer cycleDayTr;
+
+    /** Contexto do ciclo derivado do plano (V7); nulo em balanços gravados antes da V7. */
+    @Column(name = "cycle_day", nullable = true, updatable = false)
+    private Integer cycleDay;
+
+    @Column(name = "min_irrigation_interval_days", nullable = true, updatable = false)
+    private Integer minIrrigationIntervalDays;
+
+    @Column(name = "days_since_reference", nullable = true, updatable = false)
+    private Integer daysSinceReference;
 
     // Entradas (snapshot, mesma escala da coluna de origem)
     @Column(name = "etp_mm", nullable = false, updatable = false, precision = 8, scale = 3)
@@ -143,8 +154,16 @@ public class DailyWaterBalanceEntity {
     public void setSoilProfileId(UUID soilProfileId) { this.soilProfileId = soilProfileId; }
     public UUID getManagementPlanId() { return managementPlanId; }
     public void setManagementPlanId(UUID managementPlanId) { this.managementPlanId = managementPlanId; }
-    public int getCycleDayTr() { return cycleDayTr; }
-    public void setCycleDayTr(int cycleDayTr) { this.cycleDayTr = cycleDayTr; }
+    public Integer getCycleDayTr() { return cycleDayTr; }
+    public void setCycleDayTr(Integer cycleDayTr) { this.cycleDayTr = cycleDayTr; }
+    public Integer getCycleDay() { return cycleDay; }
+    public void setCycleDay(Integer cycleDay) { this.cycleDay = cycleDay; }
+    public Integer getMinIrrigationIntervalDays() { return minIrrigationIntervalDays; }
+    public void setMinIrrigationIntervalDays(Integer minIrrigationIntervalDays) {
+        this.minIrrigationIntervalDays = minIrrigationIntervalDays;
+    }
+    public Integer getDaysSinceReference() { return daysSinceReference; }
+    public void setDaysSinceReference(Integer daysSinceReference) { this.daysSinceReference = daysSinceReference; }
     public BigDecimal getEtpMm() { return etpMm; }
     public void setEtpMm(BigDecimal etpMm) { this.etpMm = etpMm; }
     public BigDecimal getPrecipitationMm() { return precipitationMm; }

@@ -9,6 +9,7 @@ import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.support.TestData;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -68,7 +69,8 @@ class OperatingTimePropertyTest {
                 new AvailabilityFactor(new BigDecimal("0.5")),
                 new SprinklerRate(s.rate()),
                 s.firstDay(),
-                s.firstDay() ? null : s.previousAfd());
+                s.firstDay() ? null : s.previousAfd(),
+                TestData.neutralCycleContext(s.firstDay()));
         return calculator.calculate(inputs);
     }
 

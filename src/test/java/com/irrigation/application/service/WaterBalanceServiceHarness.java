@@ -49,8 +49,8 @@ final class WaterBalanceServiceHarness {
 
     final InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
     final InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
-    final InMemoryDailyWaterBalanceRepository balances = new InMemoryDailyWaterBalanceRepository();
-    final InMemoryManagementPlanRepository plans = new InMemoryManagementPlanRepository().connectBalances(balances);
+    final InMemoryDailyWaterBalanceRepository balances;
+    final InMemoryManagementPlanRepository plans;
     final MapSoilRepository soils = new MapSoilRepository();
     final MapCropRepository crops = new MapCropRepository();
     final HideableWeatherRepository weather = new HideableWeatherRepository();
@@ -66,6 +66,13 @@ final class WaterBalanceServiceHarness {
     ManagementPlan plan;
 
     WaterBalanceServiceHarness() {
+        this(new InMemoryDailyWaterBalanceRepository());
+    }
+
+    /** Harness sobre um repositório de balanços fornecido (por exemplo, um que conta as consultas). */
+    WaterBalanceServiceHarness(InMemoryDailyWaterBalanceRepository balances) {
+        this.balances = balances;
+        this.plans = new InMemoryManagementPlanRepository().connectBalances(balances);
         service = new WaterBalanceService(areas, plans, soils, crops, weather, irrigation, balances, lock,
                 TestData.fixedClock());
         query = new WaterBalanceQueryService(balances, areas);
@@ -117,7 +124,7 @@ final class WaterBalanceServiceHarness {
 
     /** Altera o fator F do plano (mesmo plano, como na atualização de parâmetros do Req 4.5). */
     void replacePlanWithFactor(String f) {
-        plan.updateParameters(new AvailabilityFactor(bd(f)), plan.getSprinklerRate());
+        plan.updateParameters(new AvailabilityFactor(bd(f)), plan.getSprinklerRate(), plan.getMinIrrigationInterval());
     }
 
     /**
@@ -146,10 +153,9 @@ final class WaterBalanceServiceHarness {
         weather.upsert(TestData.dailyWeather(areaId, TestData.scenarioDate(dayNumber), etp, precipitation));
     }
 
-    /** Calcula o dia do Cenário A com o TR da tabela. */
+    /** Calcula o dia do Cenário A; o dia do ciclo é derivado do plano, então o corpo só leva a data. */
     WaterBalanceOutput calculateDay(int dayNumber) {
-        return service.calculate(areaId, new CalculateWaterBalanceInput(TestData.scenarioDate(dayNumber),
-                TestData.SCENARIO_A_CYCLE_DAYS.get(dayNumber - 1)));
+        return service.calculate(areaId, new CalculateWaterBalanceInput(TestData.scenarioDate(dayNumber), null));
     }
 
     /** Calcula os dias 1 a {@code days} em ordem. */

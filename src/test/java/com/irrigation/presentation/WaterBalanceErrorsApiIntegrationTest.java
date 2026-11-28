@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -195,8 +196,36 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void unknownAreaReturns404() throws Exception {
-        calculateExpecting(UUID.randomUUID(), DAY_1, 404);
+    void cycleDayInTheBodyReturns400WithViolationOnCycleDayAccumulatedWithDateAndPersistsNothing() throws Exception {
+        Setup s = setUp("cycleDay no corpo", "0.50");
+        registerDay(s.areaId(), DAY_1);
+        String url = "/api/v1/areas/" + s.areaId() + "/water-balance/calculate";
+
+        // cycleDay sozinho (número) e em formato de texto: ambos recusados, e nada é gravado.
+        for (String cycleDay : new String[]{"1", "\"1\""}) {
+            MvcResult result = mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"date\":\"" + DAY_1 + "\",\"cycleDay\":" + cycleDay + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andReturn();
+            assertThat((List<String>) JsonPath.read(body(result), "$.violations[*].field")).contains("cycleDay");
+        }
+        assertThat(balanceCount(s.areaId())).isZero();
+
+        // Acumula com a violação de date (obrigatória).
+        MvcResult both = mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"cycleDay\":1}"))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertThat((List<String>) JsonPath.read(body(both), "$.violations[*].field"))
+                .contains("date", "cycleDay");
+        assertThat(balanceCount(s.areaId())).isZero();
+
+        // Sem cycleDay o mesmo dia calcula normalmente (cycleDay = 1 derivado do plano).
+        MvcResult ok = calculateExpecting(s.areaId(), DAY_1, 201);
+        assertThat((Integer) JsonPath.read(body(ok), "$.cycleDay")).isEqualTo(1);
+    }
+
+    @Test
+    void unknownAreaReturns404() throws Exception {        calculateExpecting(UUID.randomUUID(), DAY_1, 404);
     }
 
     // ---------------------------------------------------------------- imutabilidade (Req 12.6)
@@ -287,7 +316,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
     private MvcResult calculateExpecting(UUID areaId, LocalDate date, int expectedStatus) throws Exception {
         return mvc.perform(post("/api/v1/areas/" + areaId + "/water-balance/calculate")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"" + date + "\",\"cycleDay\":1}"))
+                        .content("{\"date\":\"" + date + "\"}"))
                 .andExpect(status().is(expectedStatus))
                 .andReturn();
     }
@@ -326,7 +355,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
 
     private static String planBody(UUID cropId, UUID soilId, String fFactor, String rate) {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\""
-                + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + "}";
+                + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + ",\"minIrrigationIntervalDays\":4}";
     }
 
     /** Meteorologia e IR (zero) do dia. */

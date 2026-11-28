@@ -8,6 +8,7 @@ import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.infrastructure.persistence.entity.AppliedIrrigationEntity;
 import com.irrigation.infrastructure.persistence.entity.DailyWeatherEntity;
 import com.irrigation.infrastructure.persistence.entity.ManagementPlanEntity;
@@ -43,7 +44,7 @@ class WaterBalanceInputsPersistenceMappersTest {
     @Test
     void activePlanRoundTripKeepsAllFieldsAndNullEndDate() {
         ManagementPlan plan = new ManagementPlan(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), START, new AvailabilityFactor(bd("0.5500")), new SprinklerRate(bd("12.5")));
+                UUID.randomUUID(), START, new AvailabilityFactor(bd("0.5500")), new SprinklerRate(bd("12.5")), new MinIrrigationInterval(4));
 
         ManagementPlanEntity entity = planMapper.toEntity(plan);
         assertThat(entity.getEndDate()).isNull();
@@ -61,7 +62,7 @@ class WaterBalanceInputsPersistenceMappersTest {
     void closedPlanRoundTripKeepsEndDate() {
         LocalDate end = LocalDate.of(2026, 6, 30);
         ManagementPlan plan = new ManagementPlan(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), START, end, new AvailabilityFactor(BigDecimal.ONE), new SprinklerRate(bd("500")));
+                UUID.randomUUID(), START, end, new AvailabilityFactor(BigDecimal.ONE), new SprinklerRate(bd("500")), new MinIrrigationInterval(4));
 
         ManagementPlan back = planMapper.toDomain(planMapper.toEntity(plan));
 
@@ -73,7 +74,7 @@ class WaterBalanceInputsPersistenceMappersTest {
     @Test
     void closedPlanWithSameStartAndEndDateIsAccepted() {
         ManagementPlan plan = new ManagementPlan(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), START, START, new AvailabilityFactor(bd("0.3")), new SprinklerRate(bd("1")));
+                UUID.randomUUID(), START, START, new AvailabilityFactor(bd("0.3")), new SprinklerRate(bd("1")), new MinIrrigationInterval(4));
 
         assertSamePlan(planMapper.toDomain(planMapper.toEntity(plan)), plan);
     }
@@ -89,11 +90,13 @@ class WaterBalanceInputsPersistenceMappersTest {
         entity.setEndDate(null);
         entity.setAvailabilityFactor(bd("0.5000"));
         entity.setSprinklerRate(bd("12.5000"));
+        entity.setMinIrrigationIntervalDays(4);
 
         ManagementPlan plan = planMapper.toDomain(entity);
 
         assertThat(plan.getAvailabilityFactor().value()).isEqualByComparingTo("0.5");
         assertThat(plan.getSprinklerRate().value()).isEqualByComparingTo("12.5");
+        assertThat(plan.getMinIrrigationInterval().value()).isEqualTo(4);
         assertThat(plan.isActive()).isTrue();
     }
 

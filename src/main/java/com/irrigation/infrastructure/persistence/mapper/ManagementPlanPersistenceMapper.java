@@ -2,6 +2,7 @@ package com.irrigation.infrastructure.persistence.mapper;
 
 import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import com.irrigation.infrastructure.persistence.entity.ManagementPlanEntity;
 import org.springframework.stereotype.Component;
@@ -21,7 +22,8 @@ public class ManagementPlanPersistenceMapper {
                 entity.getStartDate(),
                 entity.getEndDate(),
                 new AvailabilityFactor(entity.getAvailabilityFactor()),
-                new SprinklerRate(entity.getSprinklerRate()));
+                new SprinklerRate(entity.getSprinklerRate()),
+                new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()));
     }
 
     public ManagementPlanEntity toEntity(ManagementPlan plan) {
@@ -34,6 +36,7 @@ public class ManagementPlanPersistenceMapper {
         entity.setEndDate(plan.getEndDate());
         entity.setAvailabilityFactor(plan.getAvailabilityFactor().value());
         entity.setSprinklerRate(plan.getSprinklerRate().value());
+        entity.setMinIrrigationIntervalDays(plan.getMinIrrigationInterval().value());
         return entity;
     }
 }

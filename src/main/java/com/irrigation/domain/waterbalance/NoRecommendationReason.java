@@ -6,6 +6,9 @@ package com.irrigation.domain.waterbalance;
  */
 public enum NoRecommendationReason {
 
-    /** Primeiro dia do primeiro ciclo do plano: não há recomendação, independentemente do sinal de I. */
-    FIRST_DAY_OF_FIRST_CYCLE
+    /** Primeiro dia do primeiro ciclo do plano: não há recomendação, independentemente do sinal de DH. */
+    FIRST_DAY_OF_FIRST_CYCLE,
+
+    /** DH positivo, mas o intervalo mínimo de rega (TR) desde a referência ainda não foi atingido. */
+    MIN_IRRIGATION_INTERVAL_NOT_REACHED
 }

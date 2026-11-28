@@ -1,10 +1,10 @@
 package com.irrigation.domain.model.valueobjects;
 
 /**
- * Value object representando o dia do ciclo (TR), um inteiro apenas registrado.
- * (A-04 — maior ou igual a 1, sem limite superior e sem verificação de sequência)
- * O limite inferior fica na constante {@link #MIN}, único ponto a mudar se o usuário decidir
- * alterar a regra (DP-03). Para criar um limite superior, basta acrescentar uma constante e a verificação.
+ * Value object representando o dia do ciclo: o dia do plano de manejo, contado a partir de 1 na data
+ * de início do plano (data − início do plano + 1). É derivado do plano, não informado pelo cliente.
+ * Maior ou igual a 1, sem limite superior. O limite inferior fica na constante {@link #MIN}.
+ * O intervalo mínimo de rega (TR) é representado por {@link MinIrrigationInterval}.
  */
 public record CycleDay(int value) {
 
@@ -12,7 +12,7 @@ public record CycleDay(int value) {
 
     public CycleDay {
         if (value < MIN) {
-            throw new IllegalArgumentException("dia do ciclo (TR) deve ser maior ou igual a " + MIN);
+            throw new IllegalArgumentException("dia do ciclo deve ser maior ou igual a " + MIN);
         }
     }
 }

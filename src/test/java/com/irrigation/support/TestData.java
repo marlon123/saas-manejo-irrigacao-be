@@ -16,6 +16,7 @@ import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
@@ -39,6 +40,7 @@ import com.irrigation.domain.model.valueobjects.IrrigationEfficiency;
 import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.VolumetricWaterContent;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -140,18 +142,18 @@ public final class TestData {
     /** Plano ativo (sem data final) com F = 0,5 e taxa = 10 mm/h. */
     public static ManagementPlan managementPlan(UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4));
     }
 
     /** Plano encerrado em {@code endDate}. */
     public static ManagementPlan managementPlan(UUID areaId, UUID cropId, UUID soilProfileId,
                                                 LocalDate startDate, LocalDate endDate) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate, endDate,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4));
     }
 
     public static ManagementPlanInput managementPlanInput(UUID cropId, UUID soilProfileId, LocalDate startDate) {
-        return new ManagementPlanInput(cropId, soilProfileId, startDate, null, bd("0.5"), bd("10"));
+        return new ManagementPlanInput(cropId, soilProfileId, startDate, null, bd("0.5"), bd("10"), bd("4"));
     }
 
     public static DailyWeather dailyWeather(UUID areaId, LocalDate date, String etpMm, String precipitationMm) {
@@ -182,14 +184,21 @@ public final class TestData {
     public static final List<String> SCENARIO_A_PRECIPITATION = List.of("0", "0", "2", "0", "0", "0", "0");
     /** IR dos dias 1 a 7 do Cenário A (mm). */
     public static final List<String> SCENARIO_A_IRRIGATION = List.of("0", "0", "5", "0", "12", "0", "0");
-    /** TR (dia do ciclo) informado nos dias 1 a 7 do Cenário A. */
-    public static final List<Integer> SCENARIO_A_CYCLE_DAYS = List.of(1, 2, 3, 1, 2, 3, 1);
     /** AFDi esperada nos dias 1 a 7 do Cenário A (mm). */
     public static final List<String> SCENARIO_A_AFD_INITIAL = List.of("36", "32", "27", "28", "23", "27", "23");
     /** AFDf esperada nos dias 1 a 7 do Cenário A (mm). */
     public static final List<String> SCENARIO_A_AFD_FINAL = List.of("32", "27", "28", "23", "27", "23", "11");
-    /** I = AFDi − AFDf esperada nos dias 1 a 7 do Cenário A (mm). */
-    public static final List<String> SCENARIO_A_IDEAL_IRRIGATION = List.of("4", "5", "-1", "5", "-4", "4", "12");
+    /**
+     * DH esperado nos dias 1 a 7 do Cenário A (mm), com TR = 4: no dia 1, AFDi − AFDf; a partir do dia 2,
+     * CAD × F (36) − AFDf.
+     */
+    public static final List<String> SCENARIO_A_IDEAL_IRRIGATION = List.of("4", "9", "8", "13", "9", "13", "25");
+    /**
+     * Recomendação esperada nos dias 1 a 7 do Cenário A com TR = 4: só o dia 5 (DH > 0 e 4 dias desde o dia 1).
+     * Os dias 2, 3, 4, 6 e 7 têm DH > 0 e ficam bloqueados pelo intervalo.
+     */
+    public static final List<Boolean> SCENARIO_A_RECOMMENDED =
+            List.of(false, false, false, false, true, false, false);
 
     /** Data do dia {@code dayNumber} (1 a n) da série dos cenários. */
     public static LocalDate scenarioDate(int dayNumber) {
@@ -212,7 +221,7 @@ public final class TestData {
     /** Plano do Cenário A: F = 0,50 e taxa do aspersor = 6 mm/h, ativo desde {@link #SCENARIO_START}. */
     public static ManagementPlan scenarioPlan(UUID areaId, UUID cropId, UUID soilProfileId) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, SCENARIO_START,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), new MinIrrigationInterval(4));
     }
 
     /** Meteorologia dos {@code days} primeiros dias do Cenário A (1 a 7). */
@@ -247,11 +256,23 @@ public final class TestData {
                 new EtpDepth(bd("5")), new PrecipitationDepth(bd("0")), new AppliedIrrigationDepth(bd("0")),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")), new RootDepth(bd("400")), new Kc(bd("0.8")),
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), first, bd("36"));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), first, bd("36"),
+                new CycleContext(new CycleDay(1), new MinIrrigationInterval(1), 0));
         WaterBalanceResult result = new WaterBalanceResult(bd("4"), bd("72"), bd("36"), bd("32"), bd("4"),
                 true, null, bd("0.6666666667"));
         return new DailyWaterBalance(UUID.randomUUID(), areaId, date, cropId, soilProfileId, planId,
-                new CycleDay(1), inputs, result, fixedClock().instant(), "water-balance", "1.0", revision, current);
+                inputs, result, fixedClock().instant(), "water-balance", "2.0", revision, current);
+    }
+
+    /**
+     * Contexto do ciclo neutro, para testes em que a regra do intervalo não importa: primeiro dia
+     * ({@code cycleDay = 1}, referência na data) ou dia seguinte com TR = 1 e referência no dia anterior
+     * ({@code cycleDay = 2}, {@code daysSinceReference = 1}), em que todo DH positivo recomenda.
+     */
+    public static CycleContext neutralCycleContext(boolean firstDay) {
+        return firstDay
+                ? new CycleContext(new CycleDay(1), new MinIrrigationInterval(1), 0)
+                : new CycleContext(new CycleDay(2), new MinIrrigationInterval(1), 1);
     }
 
     /** Balanço corrente, revisão 1. */

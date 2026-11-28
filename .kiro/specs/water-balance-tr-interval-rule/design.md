@@ -319,6 +319,8 @@ operatingTime ← recommended ? waterDeficit ÷ sprinklerRate (escala 10, HALF_E
   ```
   O filtro por plano já isola a área e implementa PA-05 (recomendações do plano anterior não contam). Dispensar `areaId` evita parâmetro redundante. A consulta não usa `manual_irrigation_mm`, `water_deficit_mm` nem a tabela `manual_irrigation`, conforme a regra de síntese (PA-19, confirmado): só a recomendação conta.
 
+  **Decisão sobre o teste de uso do índice (tarefa 4.3):** o teste por `EXPLAIN` foi **mantido** (`LastRecommendedDateIntegrationTest.theExecutionPlanUsesThePartialIndex`). Ele insere cerca de 4.000 linhas, roda `ANALYZE`, usa `SET LOCAL enable_seqscan = off` dentro de uma transação e afirma que o plano da consulta menciona `idx_daily_water_balance_plan_recommended`. Só esse índice atende o filtro por plano (os outros índices da tabela são por área e data), então o resultado não depende de estimativa de custo. Passou nas 4 execuções feitas na tarefa, sem oscilação. Se um dia ficar instável, descartar o teste: a existência e o predicado do índice já são conferidos na V7 (tarefa 4.1).
+
 #### 2. Serviço
 
 **Arquivo**: `src/main/java/com/irrigation/application/service/WaterBalanceService.java`

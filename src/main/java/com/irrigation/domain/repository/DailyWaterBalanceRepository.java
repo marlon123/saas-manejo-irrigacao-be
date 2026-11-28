@@ -42,6 +42,13 @@ public interface DailyWaterBalanceRepository {
     int markNotCurrent(UUID areaId, LocalDate fromDate);
 
     /**
+     * Maior {@code balance_date} anterior a {@code before} entre as revisões correntes do plano com
+     * {@code irrigationRecommended = true}. Só a recomendação conta: o IM e o DH não participam.
+     * O filtro por plano isola a área e ignora as recomendações do plano anterior.
+     */
+    Optional<LocalDate> findLastRecommendedDate(UUID managementPlanId, LocalDate before);
+
+    /**
      * Primeira data do período (inclusivo) sem balanço corrente, se houver.
      */
     Optional<LocalDate> firstMissingDate(UUID areaId, LocalDate fromDate, LocalDate toDate);

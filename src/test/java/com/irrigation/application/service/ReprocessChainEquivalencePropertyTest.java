@@ -5,6 +5,8 @@ import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
+import com.irrigation.domain.model.valueobjects.CycleDay;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.WaterBalanceCalculator;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
@@ -76,7 +78,18 @@ class ReprocessChainEquivalencePropertyTest {
         // cadeia esperada, calculada do zero com os dados atuais
         List<WaterBalanceResult> expected = new ArrayList<>();
         BigDecimal previousAfdFinal = start == 1 ? null : h.current(start - 1).result().afdFinal();
+        // referência do intervalo (oráculo simples sobre a lista de dias recomendados): o último dia
+        // recomendado do plano antes da data inicial, ou o primeiro dia do plano
+        int reference = 1;
+        for (int d = 1; d < start; d++) {
+            if (before.get(d - 1).result().recommended()) {
+                reference = d;
+            }
+        }
+        List<CycleContext> expectedContexts = new ArrayList<>();
         for (int d = start; d <= calculatedDays; d++) {
+            CycleContext context = new CycleContext(new CycleDay(d), h.plan.getMinIrrigationInterval(), d - reference);
+            expectedContexts.add(context);
             WaterBalanceInputs in = new WaterBalanceInputs(
                     new EtpDepth(h.weather.findByAreaAndDate(h.areaId, scenarioDate(d)).orElseThrow()
                             .getEtp().value()),
@@ -87,10 +100,13 @@ class ReprocessChainEquivalencePropertyTest {
                     h.soil.getFieldCapacityGravimetric(), h.soil.getPermanentWiltingPointGravimetric(),
                     h.soil.getBulkDensity(), h.crop.getRootDepth(), h.crop.getKc(),
                     new AvailabilityFactor(h.plan.getAvailabilityFactor().value()), h.plan.getSprinklerRate(),
-                    previousAfdFinal == null, previousAfdFinal);
+                    previousAfdFinal == null, previousAfdFinal, context);
             WaterBalanceResult r = CALCULATOR.calculate(in);
             expected.add(r);
             previousAfdFinal = r.afdFinal();
+            if (r.recommended()) {
+                reference = d;
+            }
         }
 
         h.reprocessFrom(start);
@@ -102,7 +118,7 @@ class ReprocessChainEquivalencePropertyTest {
             assertResultEquals(now.result(), expected.get(d - start));
             assertThat(now.revision()).isEqualTo(old.revision() + 1);
             assertThat(now.current()).isTrue();
-            assertThat(now.cycleDay()).isEqualTo(old.cycleDay());
+            assertThat(now.inputs().cycleContext()).isEqualTo(expectedContexts.get(d - start));
             assertThat(now.id()).isNotEqualTo(old.id());
             List<DailyWaterBalance> revisions = h.balances.findRevisions(h.areaId, scenarioDate(d));
             assertThat(revisions).extracting(DailyWaterBalance::revision).containsExactly(2, 1);
@@ -145,7 +161,7 @@ class ReprocessChainEquivalencePropertyTest {
             DailyWaterBalance old = before.get(d - 1);
             assertResultEquals(now.result(), old.result());
             assertThat(now.revision()).isEqualTo(old.revision() + 1);
-            assertThat(now.cycleDay()).isEqualTo(old.cycleDay());
+            assertThat(now.inputs().cycleContext()).isEqualTo(old.inputs().cycleContext());
             assertThat(h.balances.findRevisions(h.areaId, scenarioDate(d)).get(1)).isEqualTo(old.markNotCurrent());
         }
         for (int d = 1; d < start; d++) {

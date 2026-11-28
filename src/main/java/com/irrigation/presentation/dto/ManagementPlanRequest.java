@@ -10,8 +10,8 @@ import java.util.UUID;
  * Corpo de requisição para criar ou atualizar um plano de manejo (Req 4 do módulo de balanço hídrico).
  *
  * <p>Sem anotações de obrigatoriedade ou faixa: o serviço valida e devolve todas as violações juntas em
- * {@code violations[]}. Na atualização, só {@code fFactor}, {@code sprinklerRateMmPerHour} e {@code endDate}
- * mudam.
+ * {@code violations[]}. Na atualização, só {@code fFactor}, {@code sprinklerRateMmPerHour},
+ * {@code minIrrigationIntervalDays} e {@code endDate} mudam.
  */
 @Schema(description = "Dados para criar ou atualizar um plano de manejo da área")
 public record ManagementPlanRequest(
@@ -28,5 +28,8 @@ public record ManagementPlanRequest(
                 example = "0.50")
         BigDecimal fFactor,
         @Schema(description = "Taxa do aspersor em mm/h, maior que 0 (obrigatória)", example = "5.00")
-        BigDecimal sprinklerRateMmPerHour) {
+        BigDecimal sprinklerRateMmPerHour,
+        @Schema(description = "Intervalo mínimo de rega (TR) em dias, inteiro de 1 a 10 (obrigatório)",
+                example = "4", minimum = "1", maximum = "10")
+        BigDecimal minIrrigationIntervalDays) {
 }

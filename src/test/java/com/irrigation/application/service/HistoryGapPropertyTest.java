@@ -61,8 +61,7 @@ class HistoryGapPropertyTest {
 
         List<DailyWaterBalance> before = balances.snapshot();
         LocalDate date = TestData.scenarioDate(targetDay);
-        CalculateWaterBalanceInput input = new CalculateWaterBalanceInput(date,
-                TestData.SCENARIO_A_CYCLE_DAYS.get(targetDay - 1));
+        CalculateWaterBalanceInput input = new CalculateWaterBalanceInput(date, null);
 
         if (firstMissing != null) {
             String missingDate = TestData.scenarioDate(firstMissing).toString();

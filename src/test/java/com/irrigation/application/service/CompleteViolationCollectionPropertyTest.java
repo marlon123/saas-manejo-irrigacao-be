@@ -214,7 +214,7 @@ class CompleteViolationCollectionPropertyTest {
         mark(expected, "fFactor", f);
         mark(expected, "sprinklerRateMmPerHour", rate);
         return new Case<>(new PlanRequest(area.value(),
-                new ManagementPlanInput(crop.value(), soil.value(), startDate, endDate, f.value(), rate.value())),
+                new ManagementPlanInput(crop.value(), soil.value(), startDate, endDate, f.value(), rate.value(), bd("4"))),
                 expected);
     }
 
@@ -248,7 +248,7 @@ class CompleteViolationCollectionPropertyTest {
                     mark(expected, "sprinklerRateMmPerHour", rate);
                     // planId viaja em "areaId" do registro auxiliar apenas para o teste escolher o id do plano
                     return new Case<>(new PlanRequest(area.value(),
-                            new ManagementPlanInput(plan.value(), null, null, null, f.value(), rate.value())),
+                            new ManagementPlanInput(plan.value(), null, null, null, f.value(), rate.value(), bd("4"))),
                             expected);
                 });
     }
@@ -269,7 +269,7 @@ class CompleteViolationCollectionPropertyTest {
         UUID planId = c.input().input().cropId() == null ? null : seeded.id();
         UUID areaId = c.input().areaId() == null ? null : realArea;
         ManagementPlanInput in = new ManagementPlanInput(null, null, null, null,
-                c.input().input().fFactor(), c.input().input().sprinklerRateMmPerHour());
+                c.input().input().fFactor(), c.input().input().sprinklerRateMmPerHour(), bd("4"));
 
         assertExactViolations(() -> f.service().update(areaId, planId, in), c.expected());
 
@@ -351,24 +351,27 @@ class CompleteViolationCollectionPropertyTest {
         Arbitrary<Opt<LocalDate>> date = Arbitraries.oneOf(
                 Arbitraries.integers().between(0, 400).map(i -> new Opt<>(BASE.plusDays(i), false)),
                 Arbitraries.just(new Opt<LocalDate>(null, true)));
-        Arbitrary<Opt<Integer>> cycleDay = opt(Arrays.asList(1, 2, 90, 365), Arrays.asList(null, 0, -1, -30));
+        // O cycleDay é derivado do plano e não deve ser informado (PA-04, DD-05): qualquer valor não nulo
+        // gera a violação cycleDay, acumulada com a de date. Nulo e ausente são válidos.
+        Arbitrary<Opt<Object>> cycleDay = Arbitraries.oneOf(
+                Arbitraries.just(new Opt<Object>(null, false)),
+                Arbitraries.integers().between(-5, 400).map(i -> new Opt<Object>(i, true)),
+                Arbitraries.strings().alpha().ofMaxLength(5).map(s -> new Opt<Object>(s, true)));
         // corpo ausente (input nulo) é sorteado junto com os campos
         Arbitrary<Boolean> noBody = Arbitraries.frequency(Tuple.of(1, true), Tuple.of(9, false));
-        return Combinators.combine(uuidOpt(), date, cycleDay, noBody).as((area, d, tr, missingBody) -> {
+        return Combinators.combine(uuidOpt(), date, cycleDay, noBody).as((area, d, cd, missingBody) -> {
             Set<String> expected = new HashSet<>();
             mark(expected, "areaId", area);
             if (missingBody) {
                 expected.add("date");
-                expected.add("cycleDay");
                 return new Case<>(new CalculationRequest(area.value(), null), expected);
             }
             mark(expected, "date", d);
-            mark(expected, "cycleDay", tr);
+            mark(expected, "cycleDay", cd);
             return new Case<>(new CalculationRequest(area.value(),
-                    new CalculateWaterBalanceInput(d.value(), tr.value())), expected);
+                    new CalculateWaterBalanceInput(d.value(), cd.value())), expected);
         });
     }
-
     private record CalculationFixture(InMemoryDailyWaterBalanceRepository balances, FakeAreaOperationLock lock,
                                       WaterBalanceService service) {
         static CalculationFixture create() {

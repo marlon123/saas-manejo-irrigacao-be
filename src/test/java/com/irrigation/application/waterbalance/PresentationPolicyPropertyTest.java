@@ -16,6 +16,7 @@ import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import com.irrigation.support.TestData;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -173,7 +174,8 @@ class PresentationPolicyPropertyTest {
                 base.availabilityFactor(),
                 base.sprinklerRate(),
                 false,
-                previousAfd);
+                previousAfd,
+                TestData.neutralCycleContext(false));
     }
 
     @Provide
@@ -231,6 +233,7 @@ class PresentationPolicyPropertyTest {
                         new AvailabilityFactor(f),
                         new SprinklerRate(rate),
                         true,
-                        null));
+                        null,
+                        TestData.neutralCycleContext(true)));
     }
 }

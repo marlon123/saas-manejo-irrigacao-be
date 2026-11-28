@@ -302,4 +302,33 @@ class BackwardCompatibilityApiIntegrationTest extends PostgresIntegrationTest {
         JsonNode createPlan = paths.get(areaBase + "/management-plans").get("post").get("responses");
         assertThat(createPlan.has("422")).isTrue();
     }
+
+    @Test
+    void openApiDescribesTheDerivedCycleDayAndTheNewBalanceFieldsWithoutCycleDayInTheRequest() throws Exception {
+        String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode docs = mapper.readTree(body);
+        JsonNode schemas = docs.at("/components/schemas");
+
+        // O corpo de /calculate documenta só a data; o cycleDay é derivado e não faz parte do contrato.
+        JsonNode requestProperties = schemas.at("/CalculateWaterBalanceRequest/properties");
+        assertThat(requestProperties.has("date")).isTrue();
+        assertThat(requestProperties.has("cycleDay")).isFalse();
+        assertThat(requestProperties.at("/date/description").asText()).contains("cycleDay").contains("400");
+        assertThat(docs.at("/paths/~1api~1v1~1areas~1{areaId}~1water-balance~1calculate/post/description").asText())
+                .contains("cycleDay").contains("derivado").contains("400");
+        assertThat(schemas.at("/ReprocessWaterBalanceRequest/properties").has("cycleDay")).isFalse();
+
+        // Resposta: cycleDay anulável e os dois campos novos de inputs.
+        assertThat(schemas.at("/DailyWaterBalanceResponse/properties/cycleDay/type").asText()).isEqualTo("integer");
+        assertThat(schemas.at("/DailyWaterBalanceResponse/properties/cycleDay/nullable").asBoolean()).isTrue();
+        JsonNode inputs = schemas.at("/InputsResponse/properties");
+        for (String field : new String[]{"minIrrigationIntervalDays", "daysSinceReference"}) {
+            assertThat(inputs.at("/" + field + "/type").asText()).as("tipo de %s", field).isEqualTo("integer");
+            assertThat(inputs.at("/" + field + "/nullable").asBoolean()).as("nullable %s", field).isTrue();
+        }
+        assertThat(schemas.at("/ResultsResponse/properties/noRecommendationReason/description").asText())
+                .contains("FIRST_DAY_OF_FIRST_CYCLE").contains("MIN_IRRIGATION_INTERVAL_NOT_REACHED");
+        assertThat(schemas.at("/ControlResponse/properties/methodologyVersion/example").asText()).isEqualTo("2.0");
+    }
 }

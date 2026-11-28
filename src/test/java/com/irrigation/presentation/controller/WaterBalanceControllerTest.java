@@ -15,6 +15,8 @@ import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
 import com.irrigation.domain.model.valueobjects.Kc;
@@ -105,13 +107,16 @@ class WaterBalanceControllerTest {
                 new AppliedIrrigationDepth(bd("2.7")),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")), new RootDepth(bd("400")), new Kc(bd("0.8")),
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), reason != null, reason != null ? null : bd("36"));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), reason != null, reason != null ? null : bd("36"),
+                reason != null
+                        ? new CycleContext(new CycleDay(1), new MinIrrigationInterval(4), 0)
+                        : new CycleContext(new CycleDay(3), new MinIrrigationInterval(4), 2));
         WaterBalanceResult result = new WaterBalanceResult(
                 bd("4.005"), bd("72.0049"), bd("36.1234"), bd("32.6674"), bd("3.456"),
                 recommended, reason, bd(operatingHours));
         return new DailyWaterBalance(UUID.randomUUID(), AREA_ID, date, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), new CycleDay(3), inputs, result, TestData.fixedClock().instant(),
-                "water-balance", "1.0", revision, current);
+                UUID.randomUUID(), inputs, result, TestData.fixedClock().instant(),
+                "water-balance", "2.0", revision, current);
     }
 
     private static DailyWaterBalance balance(LocalDate date, int revision, boolean current) {
@@ -123,7 +128,7 @@ class WaterBalanceControllerTest {
     }
 
     private static String calculateBody() {
-        return "{\"date\":\"2026-04-10\",\"cycleDay\":3}";
+        return "{\"date\":\"2026-04-10\"}";
     }
 
     /** Verifica a política de arredondamento do Req 15 sobre o objeto de balanço em {@code prefix}. */
@@ -155,10 +160,11 @@ class WaterBalanceControllerTest {
                 .andExpect(jsonPath("$.areaId").value(AREA_ID.toString()))
                 .andExpect(jsonPath("$.date").value("2026-04-10"))
                 .andExpect(jsonPath("$.cycleDay").value(3))
-                .andExpect(jsonPath("$.inputs").exists())
+                .andExpect(jsonPath("$.inputs.minIrrigationIntervalDays").value(4))
+                .andExpect(jsonPath("$.inputs.daysSinceReference").value(2))
                 .andExpect(jsonPath("$.results").exists())
                 .andExpect(jsonPath("$.control.methodologyId").value("water-balance"))
-                .andExpect(jsonPath("$.control.methodologyVersion").value("1.0"))
+                .andExpect(jsonPath("$.control.methodologyVersion").value("2.0"))
                 .andExpect(jsonPath("$.control.revision").value(1))
                 .andExpect(jsonPath("$.control.current").value(true))
                 .andExpect(jsonPath("$.control.calculatedAt").exists());
@@ -206,14 +212,14 @@ class WaterBalanceControllerTest {
                 .andExpect(status().isCreated());
 
         verify(service).calculate(eq(AREA_ID),
-                eq(new com.irrigation.application.dto.CalculateWaterBalanceInput(DAY, 3)));
+                eq(new com.irrigation.application.dto.CalculateWaterBalanceInput(DAY, null)));
     }
 
     @Test
     void calculateReturns400WithAllViolations() throws Exception {
         when(service.calculate(eq(AREA_ID), any())).thenThrow(new ValidationFailedException(List.of(
                 new FieldViolation("date", "é obrigatório"),
-                new FieldViolation("cycleDay", "é obrigatório"))));
+                new FieldViolation("cycleDay", "não deve ser informado"))));
 
         mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
@@ -225,7 +231,7 @@ class WaterBalanceControllerTest {
     @Test
     void calculateReturns400ForAnInvalidDateFormat() throws Exception {
         mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"10/04/2026\",\"cycleDay\":3}"))
+                        .content("{\"date\":\"10/04/2026\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM))
                 .andExpect(jsonPath("$.violations[0].field").value("date"));
@@ -234,8 +240,56 @@ class WaterBalanceControllerTest {
     }
 
     @Test
-    void calculateReturns400ForAMalformedBody() throws Exception {
-        mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON).content("{"))
+    void calculatePassesAnInformedCycleDayToTheServiceWhichRefusesItWith400() throws Exception {
+        when(service.calculate(eq(AREA_ID), any())).thenThrow(new ValidationFailedException(List.of(
+                new FieldViolation("cycleDay", "é derivado do plano e não deve ser informado"))));
+
+        mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"2026-04-10\",\"cycleDay\":3}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM))
+                .andExpect(jsonPath("$.violations[0].field").value("cycleDay"));
+
+        verify(service).calculate(eq(AREA_ID),
+                eq(new com.irrigation.application.dto.CalculateWaterBalanceInput(DAY, 3)));
+    }
+
+    @Test
+    void legacyBalanceIsReturnedWithNullCycleDayAndNullIntervalFields() throws Exception {
+        DailyWaterBalance current = balance(DAY, 1, true);
+        WaterBalanceInputs legacyInputs = new WaterBalanceInputs(
+                current.inputs().etp(), current.inputs().precipitation(), current.inputs().appliedIrrigation(),
+                current.inputs().fieldCapacity(), current.inputs().permanentWiltingPoint(),
+                current.inputs().bulkDensity(), current.inputs().rootDepth(), current.inputs().kc(),
+                current.inputs().availabilityFactor(), current.inputs().sprinklerRate(),
+                false, bd("36"), null);
+        DailyWaterBalance legacy = new DailyWaterBalance(current.id(), AREA_ID, DAY, current.managementPlanId(),
+                current.cropId(), current.soilProfileId(), legacyInputs, current.result(), current.calculatedAt(),
+                "water-balance", "1.0", 1, true);
+        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(legacy));
+
+        mvc.perform(get(BASE + "/2026-04-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cycleDay").value(nullValue()))
+                .andExpect(jsonPath("$.inputs.minIrrigationIntervalDays").value(nullValue()))
+                .andExpect(jsonPath("$.inputs.daysSinceReference").value(nullValue()))
+                .andExpect(jsonPath("$.control.methodologyVersion").value("1.0"));
+    }
+
+    @Test
+    void calculateReturnsTheIntervalNotReachedReason() throws Exception {
+        when(service.calculate(eq(AREA_ID), any())).thenReturn(WaterBalanceOutput.from(
+                balance(DAY, 1, true, "0", false, NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED)));
+
+        mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON).content(calculateBody()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.results.irrigationRecommended").value(false))
+                .andExpect(jsonPath("$.results.noRecommendationReason").value("MIN_IRRIGATION_INTERVAL_NOT_REACHED"));
+    }
+
+    @Test
+    void calculateReturns400ForAMalformedBody() throws Exception {        mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM));
     }

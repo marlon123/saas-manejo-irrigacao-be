@@ -21,7 +21,7 @@ import java.util.UUID;
  * @param id               identificador do registro
  * @param areaId           área
  * @param date             data do balanço
- * @param cycleDay         dia do ciclo (TR)
+ * @param cycleDay         dia do plano de manejo, derivado; nulo em balanço legado
  * @param managementPlanId plano de manejo usado
  * @param cropId           cultura usada
  * @param soilProfileId    perfil de solo usado
@@ -33,7 +33,7 @@ public record WaterBalanceOutput(
         UUID id,
         UUID areaId,
         LocalDate date,
-        int cycleDay,
+        Integer cycleDay,
         UUID managementPlanId,
         UUID cropId,
         UUID soilProfileId,
@@ -52,9 +52,13 @@ public record WaterBalanceOutput(
             BigDecimal rootDepthMm,
             BigDecimal kc,
             BigDecimal fFactor,
-            BigDecimal sprinklerRateMmPerHour) {
+            BigDecimal sprinklerRateMmPerHour,
+            Integer minIrrigationIntervalDays,
+            Integer daysSinceReference) {
 
         static WaterBalanceInputsOutput from(WaterBalanceInputs in) {
+            // TR e distância até a referência vêm do contexto do ciclo; nulos em balanço legado.
+            var context = in.cycleContext();
             return new WaterBalanceInputsOutput(
                     PresentationRounding.roundMm(in.etp().value()),
                     PresentationRounding.roundMm(in.precipitation().value()),
@@ -65,7 +69,9 @@ public record WaterBalanceOutput(
                     PresentationRounding.roundMm(in.rootDepth().value()),
                     in.kc().value(),
                     in.availabilityFactor().value(),
-                    in.sprinklerRate().value());
+                    in.sprinklerRate().value(),
+                    context == null ? null : context.minIrrigationInterval().value(),
+                    context == null ? null : context.daysSinceReference());
         }
     }
 
@@ -117,7 +123,7 @@ public record WaterBalanceOutput(
                 balance.id(),
                 balance.areaId(),
                 balance.date(),
-                balance.cycleDay().value(),
+                balance.inputs().cycleContext() == null ? null : balance.inputs().cycleContext().cycleDay().value(),
                 balance.managementPlanId(),
                 balance.cropId(),
                 balance.soilProfileId(),

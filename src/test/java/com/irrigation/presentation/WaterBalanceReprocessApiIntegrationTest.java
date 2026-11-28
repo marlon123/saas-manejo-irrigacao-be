@@ -45,7 +45,6 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
     private static final String[] ETP = {"5.00", "6.25", "7.50", "6.25", "10.00", "5.00", "15.00"};
     private static final String[] P = {"0", "0", "2", "0", "0", "0", "0"};
     private static final String[] IR = {"0", "0", "5", "0", "12", "0", "0"};
-    private static final int[] CYCLE_DAY = {1, 2, 3, 1, 2, 3, 1};
 
     @Autowired
     MockMvc mvc;
@@ -70,27 +69,27 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
             assertThat((Integer) JsonPath.read(json, "$[" + i + "].control.revision")).isEqualTo(2);
             assertThat((Boolean) JsonPath.read(json, "$[" + i + "].control.current")).isTrue();
         }
-        // dia 2: AFDi 32, AFDf 26, I = 6, 1,0000 h
+        // dia 2: AFDi 32, AFDf 26, DH = 36 - 26 = 10, bloqueado pelo TR = 4 (0,0000 h)
         assertThat(dec(json, "$[0].results.afdInitialMm")).isEqualByComparingTo("32");
         assertThat(dec(json, "$[0].results.etcMm")).isEqualByComparingTo("6");
         assertThat(dec(json, "$[0].results.afdFinalMm")).isEqualByComparingTo("26");
-        assertThat(dec(json, "$[0].results.idealIrrigationMm")).isEqualByComparingTo("6");
-        assertThat(dec(json, "$[0].results.operatingTime.hours")).isEqualByComparingTo("1.0000");
-        assertThat(json).contains("\"hours\":1.0000");
-        // dia 3: AFDi 26, AFDf 27, I = -1
+        assertThat(dec(json, "$[0].results.idealIrrigationMm")).isEqualByComparingTo("10");
+        assertThat(dec(json, "$[0].results.operatingTime.hours")).isEqualByComparingTo("0.0000");
+        assertThat(json).contains("\"hours\":0.0000");
+        // dia 3: AFDi 26, AFDf 27, DH = 9
         assertThat(dec(json, "$[1].results.afdInitialMm")).isEqualByComparingTo("26");
         assertThat(dec(json, "$[1].results.afdFinalMm")).isEqualByComparingTo("27");
-        assertThat(dec(json, "$[1].results.idealIrrigationMm")).isEqualByComparingTo("-1");
-        // dia 4: AFDi 27, AFDf 22, I = 5
+        assertThat(dec(json, "$[1].results.idealIrrigationMm")).isEqualByComparingTo("9");
+        // dia 4: AFDi 27, AFDf 22, DH = 14
         assertThat(dec(json, "$[2].results.afdInitialMm")).isEqualByComparingTo("27");
         assertThat(dec(json, "$[2].results.afdFinalMm")).isEqualByComparingTo("22");
-        assertThat(dec(json, "$[2].results.idealIrrigationMm")).isEqualByComparingTo("5");
+        assertThat(dec(json, "$[2].results.idealIrrigationMm")).isEqualByComparingTo("14");
 
         // banco: valores sem arredondamento da revisão 2 corrente
         Map<String, Object> db2 = persistedRow(areaId, date(2), 2);
         assertThat((BigDecimal) db2.get("afd_final_mm")).isEqualByComparingTo("26");
-        assertThat((BigDecimal) db2.get("ideal_irrigation_mm")).isEqualByComparingTo("6");
-        assertThat((BigDecimal) db2.get("operating_time_hours")).isEqualByComparingTo("1");
+        assertThat((BigDecimal) db2.get("ideal_irrigation_mm")).isEqualByComparingTo("10");
+        assertThat((BigDecimal) db2.get("operating_time_hours")).isEqualByComparingTo("0");
         assertThat(db2.get("is_current")).isEqualTo(true);
         Map<String, Object> db3 = persistedRow(areaId, date(3), 2);
         assertThat((BigDecimal) db3.get("afd_initial_mm")).isEqualByComparingTo("26");
@@ -103,7 +102,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         Map<String, Object> old2 = persistedRow(areaId, date(2), 1);
         assertThat(old2.get("is_current")).isEqualTo(false);
         assertThat((BigDecimal) old2.get("afd_final_mm")).isEqualByComparingTo("27");
-        assertThat((BigDecimal) old2.get("operating_time_hours")).isEqualByComparingTo("0.8333333333");
+        assertThat((BigDecimal) old2.get("operating_time_hours")).isEqualByComparingTo("0");
         for (int day = 2; day <= 7; day++) {
             assertThat(persistedRow(areaId, date(day), 1).get("is_current")).isEqualTo(false);
         }
@@ -165,7 +164,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
                         .isEqualByComparingTo((BigDecimal) b.get(column));
             }
             assertThat(a.get("irrigation_recommended")).isEqualTo(b.get("irrigation_recommended"));
-            assertThat(a.get("cycle_day_tr")).isEqualTo(b.get("cycle_day_tr"));
+            assertThat(a.get("cycle_day")).isEqualTo(b.get("cycle_day"));
             assertThat(a.get("revision")).isEqualTo(i == 0 ? 1 : 2);
         }
     }
@@ -233,11 +232,10 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         for (int round = 0; round < rounds; round++) {
             int day = 8 + round;
             registerDay(areaId, date(day), "6.00", "0", "0");
-            int cycleDay = (day - 1) % 3 + 1;
 
             List<Integer> statuses = runConcurrently(
-                    () -> calculate(areaId, date(day), cycleDay),
-                    () -> calculate(areaId, date(day), cycleDay));
+                    () -> calculate(areaId, date(day)),
+                    () -> calculate(areaId, date(day)));
 
             assertThat(statuses.stream().filter(s -> s == 201).count()).as("sucessos %s", statuses).isEqualTo(1);
             assertThat(statuses).allMatch(s -> s == 201 || s == 409 || s == 422);
@@ -253,10 +251,9 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         for (int round = 0; round < 3; round++) {
             int day = 8 + round;
             registerDay(areaId, date(day), "6.00", "0", "0");
-            int cycleDay = (day - 1) % 3 + 1;
 
             List<Integer> statuses = runConcurrently(
-                    () -> calculate(areaId, date(day), cycleDay),
+                    () -> calculate(areaId, date(day)),
                     () -> reprocess(areaId, date(2)).andReturn().getResponse().getStatus());
 
             assertThat(statuses).allMatch(s -> s == 200 || s == 201 || s == 409 || s == 422);
@@ -337,9 +334,9 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     /** Calcula um dia e devolve o código HTTP. */
-    private int calculate(UUID areaId, LocalDate date, int cycleDay) throws Exception {
+    private int calculate(UUID areaId, LocalDate date) throws Exception {
         return mvc.perform(post(base(areaId) + "/calculate").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"" + date + "\",\"cycleDay\":" + cycleDay + "}"))
+                        .content("{\"date\":\"" + date + "\"}"))
                 .andReturn().getResponse().getStatus();
     }
 
@@ -350,7 +347,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
             registerDay(areaId, date(day), ETP[day - 1], P[day - 1], IR[day - 1]);
         }
         for (int day = 1; day <= 7; day++) {
-            assertThat(calculate(areaId, date(day), CYCLE_DAY[day - 1])).isEqualTo(201);
+            assertThat(calculate(areaId, date(day))).isEqualTo(201);
         }
         return areaId;
     }
@@ -365,7 +362,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         UUID areaId = create("/api/v1/areas", "{\"name\":\"" + areaName + "\"}");
         create("/api/v1/areas/" + areaId + "/management-plans", "{\"cropId\":\"" + cropId + "\","
                 + "\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + DAY_1 + "\","
-                + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":6}");
+                + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":6,\"minIrrigationIntervalDays\":4}");
         return areaId;
     }
 

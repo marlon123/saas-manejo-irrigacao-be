@@ -8,9 +8,11 @@ import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
 import com.irrigation.domain.model.valueobjects.Kc;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.WaterBalanceCalculator;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
@@ -54,7 +56,7 @@ class BalancePersistenceRoundTripPropertyTest {
         assertThat(restored.cropId()).isEqualTo(original.cropId());
         assertThat(restored.soilProfileId()).isEqualTo(original.soilProfileId());
         assertThat(restored.managementPlanId()).isEqualTo(original.managementPlanId());
-        assertThat(restored.cycleDay()).isEqualTo(original.cycleDay());
+        assertThat(restored.inputs().cycleContext()).isEqualTo(original.inputs().cycleContext());
 
         // entradas
         WaterBalanceInputs a = restored.inputs();
@@ -69,7 +71,7 @@ class BalancePersistenceRoundTripPropertyTest {
         same(a.kc().value(), e.kc().value(), "Kc");
         same(a.availabilityFactor().value(), e.availabilityFactor().value(), "F");
         same(a.sprinklerRate().value(), e.sprinklerRate().value(), "taxa");
-        assertThat(a.firstDayOfPlan()).isEqualTo(e.firstDayOfPlan());
+        assertThat(a.firstDayOfFirstPlan()).isEqualTo(e.firstDayOfFirstPlan());
         if (e.previousAfdFinal() == null) {
             assertThat(a.previousAfdFinal()).isNull();
         } else {
@@ -101,6 +103,31 @@ class BalancePersistenceRoundTripPropertyTest {
         assertThat(restored.current()).isEqualTo(original.current());
     }
 
+    // Feature: water-balance-tr-interval-rule, Property 4: leitura de balanço legado sem recálculo
+    @Property(tries = 200)
+    void legacyRowIsReadWithNullContextAndTheStoredValues(@ForAll("balances") DailyWaterBalance original,
+                                                          @ForAll @net.jqwik.api.constraints.IntRange(min = 1, max = 400) int legacyCycleDay) {
+        var entity = mapper.toEntity(original);
+        // a regra nova nunca grava cycle_day_tr
+        assertThat(entity.getCycleDayTr()).isNull();
+        // linha gravada antes da V7: cycle_day_tr preenchido e as três colunas novas nulas
+        entity.setCycleDay(null);
+        entity.setMinIrrigationIntervalDays(null);
+        entity.setDaysSinceReference(null);
+        entity.setCycleDayTr(legacyCycleDay);
+
+        DailyWaterBalance restored = mapper.toDomain(entity);
+
+        assertThat(restored.inputs().cycleContext()).isNull();
+        same(restored.result().afdInitial(), original.result().afdInitial(), "AFDi");
+        same(restored.result().afdFinal(), original.result().afdFinal(), "AFDf");
+        same(restored.result().idealIrrigation(), original.result().idealIrrigation(), "DH");
+        same(restored.inputs().appliedIrrigation().value(), original.inputs().appliedIrrigation().value(), "IM");
+        assertThat(restored.result().recommended()).isEqualTo(original.result().recommended());
+        assertThat(restored.result().noRecommendationReason()).isEqualTo(original.result().noRecommendationReason());
+        assertThat(restored.inputs().firstDayOfFirstPlan()).isEqualTo(original.inputs().firstDayOfFirstPlan());
+    }
+
     private static void same(BigDecimal actual, BigDecimal expected, String field) {
         assertThat(actual).as(field).isNotNull();
         assertThat(actual.compareTo(expected))
@@ -116,9 +143,9 @@ class BalancePersistenceRoundTripPropertyTest {
                         UUID.randomUUID(), UUID.randomUUID(),
                         LocalDate.of(2026, 1, 1).plusDays(cycleDay),
                         UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                        new CycleDay(cycleDay), in, calculator.calculate(in),
+                        in, calculator.calculate(in),
                         Instant.parse("2026-03-10T12:34:56.789Z").plusMillis(cycleDay * 1000L),
-                        "water-balance", "1.0.0", revision, current));
+                        "water-balance", "2.0", revision, current));
     }
 
     private Arbitrary<WaterBalanceInputs> inputs() {
@@ -146,8 +173,18 @@ class BalancePersistenceRoundTripPropertyTest {
         Arbitrary<BigDecimal[]> crop = Combinators.combine(kc, f, rate)
                 .as((k, ff, r) -> new BigDecimal[]{k, ff, r});
 
-        return Combinators.combine(soil, weather, crop, previousAfdFinal, Arbitraries.of(true, false))
-                .as((s, w, c, prev, firstDay) -> new WaterBalanceInputs(
+        // contexto do ciclo: cycleDay de 1 a 60, TR de 1 a 10, 0 <= dias desde a referencia <= cycleDay - 1
+        Arbitrary<CycleContext> context = Combinators.combine(
+                        Arbitraries.integers().between(2, 60), Arbitraries.integers().between(1, 10),
+                        Arbitraries.integers().between(0, 1000))
+                .as((day, tr, seed) -> new CycleContext(new CycleDay(day), new MinIrrigationInterval(tr),
+                        seed % day));
+        Arbitrary<CycleContext> firstDayContext = Arbitraries.integers().between(1, 10)
+                .map(tr -> new CycleContext(new CycleDay(1), new MinIrrigationInterval(tr), 0));
+
+        return Combinators.combine(soil, weather, crop, previousAfdFinal, Arbitraries.of(true, false),
+                        context, firstDayContext)
+                .as((s, w, c, prev, firstDay, ctx, firstCtx) -> new WaterBalanceInputs(
                         new EtpDepth(w[0]),
                         new PrecipitationDepth(w[1]),
                         new AppliedIrrigationDepth(w[2]),
@@ -159,6 +196,7 @@ class BalancePersistenceRoundTripPropertyTest {
                         new AvailabilityFactor(c[1]),
                         new SprinklerRate(c[2]),
                         firstDay,
-                        firstDay ? null : prev));
+                        firstDay ? null : prev,
+                        firstDay ? firstCtx : ctx));
     }
 }

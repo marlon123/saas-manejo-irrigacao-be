@@ -17,7 +17,7 @@ public record DailyWaterBalanceResponse(
         @Schema(description = "Identificador do registro") UUID id,
         @Schema(description = "Identificador da área") UUID areaId,
         @Schema(description = "Data do balanço", example = "2026-04-10") LocalDate date,
-        @Schema(description = "Dia do ciclo (TR)", example = "42") int cycleDay,
+        @Schema(description = "Dia do ciclo derivado do plano (data − início do plano + 1); nulo em balanços anteriores à regra do intervalo", example = "42", nullable = true) Integer cycleDay,
         @Schema(description = "Plano de manejo usado") UUID managementPlanId,
         @Schema(description = "Cultura usada") UUID cropId,
         @Schema(description = "Perfil de solo usado") UUID soilProfileId,
@@ -36,7 +36,11 @@ public record DailyWaterBalanceResponse(
             @Schema(description = "Profundidade radicular Z em mm") BigDecimal rootDepthMm,
             @Schema(description = "Coeficiente de cultura Kc (adimensional)") BigDecimal kc,
             @Schema(description = "Fator de disponibilidade F (adimensional)") BigDecimal fFactor,
-            @Schema(description = "Taxa do aspersor em mm/h") BigDecimal sprinklerRateMmPerHour) {
+            @Schema(description = "Taxa do aspersor em mm/h") BigDecimal sprinklerRateMmPerHour,
+            @Schema(description = "Intervalo mínimo de rega TR do plano, em dias; nulo em balanços anteriores à regra do intervalo", example = "4", nullable = true)
+            Integer minIrrigationIntervalDays,
+            @Schema(description = "Dias desde a referência do intervalo (último dia recomendado do plano ou primeiro dia do plano); nulo em balanços anteriores à regra do intervalo", example = "3", nullable = true)
+            Integer daysSinceReference) {
     }
 
     @Schema(description = "Tempo de funcionamento")
@@ -54,7 +58,7 @@ public record DailyWaterBalanceResponse(
             @Schema(description = "Água facilmente disponível final em mm") BigDecimal afdFinalMm,
             @Schema(description = "Irrigação ideal I (resultado) em mm") BigDecimal idealIrrigationMm,
             @Schema(description = "Indica se há recomendação de irrigar") boolean irrigationRecommended,
-            @Schema(description = "Motivo de não haver recomendação; nulo quando há", nullable = true)
+            @Schema(description = "Motivo de não haver recomendação; nulo quando há. Valores: FIRST_DAY_OF_FIRST_CYCLE (primeiro dia do primeiro plano da área) e MIN_IRRIGATION_INTERVAL_NOT_REACHED (intervalo mínimo de rega ainda não cumprido). Pode ser nulo sem recomendação quando o déficit hídrico não é positivo.", nullable = true)
             String noRecommendationReason,
             @Schema(description = "Tempo de funcionamento do sistema") OperatingTimeResponse operatingTime) {
     }
@@ -63,7 +67,7 @@ public record DailyWaterBalanceResponse(
     public record ControlResponse(
             @Schema(description = "Instante do cálculo (UTC)") Instant calculatedAt,
             @Schema(description = "Identificador da metodologia") String methodologyId,
-            @Schema(description = "Versão da metodologia") String methodologyVersion,
+            @Schema(description = "Versão da metodologia", example = "2.0") String methodologyVersion,
             @Schema(description = "Número da revisão, a partir de 1") int revision,
             @Schema(description = "Indica se esta é a revisão corrente") boolean current) {
     }

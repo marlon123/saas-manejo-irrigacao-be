@@ -9,6 +9,7 @@ import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.support.TestData;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -93,7 +94,8 @@ class FirstDayAfdInitialPropertyTest {
                 new AvailabilityFactor(s.factor()),
                 new SprinklerRate(d.sprinklerRate()),
                 first,
-                previousAfdFinal);
+                previousAfdFinal,
+                TestData.neutralCycleContext(first));
     }
 
     // Feature: irrigation-water-balance-module, Property 3: AFDi do primeiro dia
@@ -144,7 +146,8 @@ class FirstDayAfdInitialPropertyTest {
                 new AvailabilityFactor(soil.factor()),
                 new SprinklerRate(day.sprinklerRate()),
                 true,
-                previous))
+                previous,
+                TestData.neutralCycleContext(true)))
                 .isInstanceOf(IllegalArgumentException.class);
 
         // e o resultado do primeiro dia é o mesmo, qualquer que seja o valor anterior disponível

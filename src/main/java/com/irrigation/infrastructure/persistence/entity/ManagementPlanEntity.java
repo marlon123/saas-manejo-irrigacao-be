@@ -42,6 +42,9 @@ public class ManagementPlanEntity {
     @Column(name = "sprinkler_rate_mm_h", nullable = false, precision = 10, scale = 4)
     private BigDecimal sprinklerRate;
 
+    @Column(name = "min_irrigation_interval_days", nullable = false)
+    private int minIrrigationIntervalDays;
+
     protected ManagementPlanEntity() {
         // exigido pelo JPA
     }
@@ -62,6 +65,10 @@ public class ManagementPlanEntity {
     public void setAvailabilityFactor(BigDecimal availabilityFactor) { this.availabilityFactor = availabilityFactor; }
     public BigDecimal getSprinklerRate() { return sprinklerRate; }
     public void setSprinklerRate(BigDecimal sprinklerRate) { this.sprinklerRate = sprinklerRate; }
+    public int getMinIrrigationIntervalDays() { return minIrrigationIntervalDays; }
+    public void setMinIrrigationIntervalDays(int minIrrigationIntervalDays) {
+        this.minIrrigationIntervalDays = minIrrigationIntervalDays;
+    }
 
     public static ManagementPlanEntity newInstance() {
         return new ManagementPlanEntity();

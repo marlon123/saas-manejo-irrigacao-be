@@ -11,6 +11,8 @@ import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
 import com.irrigation.domain.model.valueobjects.Kc;
@@ -94,11 +96,11 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
                 new GravimetricWaterContent(bd("30.50")), new GravimetricWaterContent(bd("15.25")),
                 new BulkDensity(bd("1.350")), new RootDepth(bd("400.00")), new Kc(bd("0.85")),
                 new AvailabilityFactor(bd("0.3333")), new SprinklerRate(bd("12.5000")),
-                false, afdInitial);
+                false, afdInitial, new CycleContext(new CycleDay(3), new MinIrrigationInterval(1), 2));
         WaterBalanceResult result = new WaterBalanceResult(bd("4.0000000000001"), bd("72.0000000000000"),
                 afdInitial, afdFinal, afdInitial.subtract(afdFinal), true, null, bd("0.6666666667"));
         return new DailyWaterBalance(UUID.randomUUID(), f.areaId(), date, f.cropId(), f.soilId(), f.planId(),
-                new CycleDay(3), inputs, result, TestData.fixedClock().instant(), "water-balance", "1.0", 1, true);
+                inputs, result, TestData.fixedClock().instant(), "water-balance", "2.0", 1, true);
     }
 
     // ------------------------------------------------------------------------------------
@@ -137,12 +139,12 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         WaterBalanceResult result = new WaterBalanceResult(bd("5"), bd("72"), bd("27"), bd("28"), bd("-1"),
                 false, null, BigDecimal.ZERO);
         DailyWaterBalance negative = new DailyWaterBalance(base.id(), base.areaId(), base.date(), base.cropId(),
-                base.soilProfileId(), base.managementPlanId(), base.cycleDay(),
+                base.soilProfileId(), base.managementPlanId(),
                 new WaterBalanceInputs(base.inputs().etp(), base.inputs().precipitation(),
                         base.inputs().appliedIrrigation(), base.inputs().fieldCapacity(),
                         base.inputs().permanentWiltingPoint(), base.inputs().bulkDensity(),
                         base.inputs().rootDepth(), base.inputs().kc(), base.inputs().availabilityFactor(),
-                        base.inputs().sprinklerRate(), false, bd("27")),
+                        base.inputs().sprinklerRate(), false, bd("27"), base.inputs().cycleContext()),
                 result, base.calculatedAt(), base.methodologyId(), base.methodologyVersion(), 1, true);
 
         balances.insert(negative);

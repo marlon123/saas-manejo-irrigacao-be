@@ -8,9 +8,11 @@ import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.GravimetricWaterContent;
 import com.irrigation.domain.model.valueobjects.Kc;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
+import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
@@ -22,10 +24,15 @@ import java.time.ZoneOffset;
 /**
  * Converte entre {@link DailyWaterBalanceEntity} (persistência) e {@link DailyWaterBalance} (domínio).
  *
- * <p>A tabela não tem colunas para {@code firstDayOfPlan} nem {@code previousAfdFinal}. Elas são
- * reconstruídas sem perda: o primeiro dia do plano é o único caso com motivo
+ * <p>A tabela não tem colunas para {@code firstDayOfFirstPlan} nem {@code previousAfdFinal}. Elas são
+ * reconstruídas sem perda: o primeiro dia do primeiro plano é o único caso com motivo
  * {@link NoRecommendationReason#FIRST_DAY_OF_FIRST_CYCLE}, e nos demais dias a AFDi é, por
  * definição, a AFDf anterior. Na gravação, essas duas entradas não são persistidas.
+ *
+ * <p>O contexto do ciclo é gravado em {@code cycle_day}, {@code min_irrigation_interval_days} e
+ * {@code days_since_reference}. Balanço legado (V6, {@code cycle_day} nulo) é lido com contexto nulo e o
+ * {@code cycle_day_tr} antigo não é exposto. A gravação de balanço sem contexto lança
+ * {@link IllegalStateException}.
  */
 @Component
 public class DailyWaterBalancePersistenceMapper {
@@ -48,7 +55,8 @@ public class DailyWaterBalancePersistenceMapper {
                 new AvailabilityFactor(entity.getFFactor()),
                 new SprinklerRate(entity.getSprinklerRateMmH()),
                 firstDay,
-                firstDay ? null : entity.getAfdInitialMm());
+                firstDay ? null : entity.getAfdInitialMm(),
+                toCycleContext(entity));
 
         WaterBalanceResult result = new WaterBalanceResult(
                 entity.getEtcMm(),
@@ -67,7 +75,6 @@ public class DailyWaterBalancePersistenceMapper {
                 entity.getCropId(),
                 entity.getSoilProfileId(),
                 entity.getManagementPlanId(),
-                new CycleDay(entity.getCycleDayTr()),
                 inputs,
                 result,
                 entity.getCalculatedAt().toInstant(ZoneOffset.UTC),
@@ -75,6 +82,17 @@ public class DailyWaterBalancePersistenceMapper {
                 entity.getMethodologyVersion(),
                 entity.getRevision(),
                 entity.isCurrent());
+    }
+
+    /** Balanço legado (sem {@code cycle_day}) devolve contexto nulo e ignora {@code cycle_day_tr}. */
+    private static CycleContext toCycleContext(DailyWaterBalanceEntity entity) {
+        if (entity.getCycleDay() == null) {
+            return null;
+        }
+        return new CycleContext(
+                new CycleDay(entity.getCycleDay()),
+                new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()),
+                entity.getDaysSinceReference());
     }
 
     public DailyWaterBalanceEntity toEntity(DailyWaterBalance balance) {
@@ -88,7 +106,14 @@ public class DailyWaterBalancePersistenceMapper {
         entity.setCropId(balance.cropId());
         entity.setSoilProfileId(balance.soilProfileId());
         entity.setManagementPlanId(balance.managementPlanId());
-        entity.setCycleDayTr(balance.cycleDay().value());
+        CycleContext context = in.cycleContext();
+        if (context == null) {
+            throw new IllegalStateException("Balanço sem contexto do ciclo não pode ser gravado");
+        }
+        // cycle_day_tr (legado) não é gravado: a constraint de origem única exige só um dos dois formatos
+        entity.setCycleDay(context.cycleDay().value());
+        entity.setMinIrrigationIntervalDays(context.minIrrigationInterval().value());
+        entity.setDaysSinceReference(context.daysSinceReference());
 
         entity.setEtpMm(in.etp().value());
         entity.setPrecipitationMm(in.precipitation().value());

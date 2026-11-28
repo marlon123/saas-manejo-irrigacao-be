@@ -1,0 +1,120 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "2. Fase 1: escrever o teste exploratório da condição do defeito (código NÃO corrigido)": [
+      {
+        "executionId": "03c20247-fc4d-46e7-9417-a26d7422fb81",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795815761070
+      },
+      {
+        "executionId": "03c20247-fc4d-46e7-9417-a26d7422fb81",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795816126967
+      }
+    ],
+    "3. Fase 2: escrever os testes de preservação (código NÃO corrigido)": [
+      {
+        "executionId": "840e64e9-988f-4f8f-9286-ba27f7365b7f",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795816297921
+      },
+      {
+        "executionId": "523bf416-2687-49d0-adb2-0392f09a6c8a",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795816900768
+      }
+    ],
+    "4.1 Fase 3: migração V7 e TR no plano de manejo (ponta a ponta)": [
+      {
+        "executionId": "933d6a49-51f0-4f1e-9c45-7863c3d13d9b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795816983121
+      },
+      {
+        "executionId": "933d6a49-51f0-4f1e-9c45-7863c3d13d9b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795818067196
+      }
+    ],
+    "4.2 Fase 4: domínio do balanço (calculador, contexto do ciclo, entradas e porta do repositório)": [
+      {
+        "executionId": "6b1b36b5-fa4b-4f30-a1d2-a1157f036789",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795818520128
+      },
+      {
+        "executionId": "6b1b36b5-fa4b-4f30-a1d2-a1157f036789",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795820777162
+      }
+    ],
+    "4.3 Fase 5: persistência do balanço e serviço (`cycleDay` derivado, referência pela última recomendação e reprocessamento)": [
+      {
+        "executionId": "6b1b36b5-fa4b-4f30-a1d2-a1157f036789",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795820780288
+      },
+      {
+        "executionId": "6b1b36b5-fa4b-4f30-a1d2-a1157f036789",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795822494407
+      }
+    ],
+    "4.4 Fase 6: API do balanço, OpenAPI e testes de API existentes": [
+      {
+        "executionId": "01a83e46-fa08-4ddc-828f-c55cce0a5e0d",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795823635852
+      },
+      {
+        "executionId": "01a83e46-fa08-4ddc-828f-c55cce0a5e0d",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795824040217
+      }
+    ],
+    "4.5 Fase 7: testes de integração de ponta a ponta da regra nova": [
+      {
+        "executionId": "2a0bac51-256b-4a5c-9753-945bb2cb5b5b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795824305173
+      },
+      {
+        "executionId": "2a0bac51-256b-4a5c-9753-945bb2cb5b5b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795824865883
+      }
+    ],
+    "4.6 Verificar que o teste exploratório da condição do defeito agora passa": [
+      {
+        "executionId": "54666b45-10e2-4abc-aaab-71d09b65efad",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795828060305
+      },
+      {
+        "executionId": "54666b45-10e2-4abc-aaab-71d09b65efad",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795828410191
+      }
+    ],
+    "4.7 Verificar que os testes de preservação continuam passando": [
+      {
+        "executionId": "3b2fc60f-6677-4b7d-9c9a-fdb0a00e8b0b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795828619005
+      },
+      {
+        "executionId": "3b2fc60f-6677-4b7d-9c9a-fdb0a00e8b0b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795828972712
+      }
+    ],
+    "4. Correção da regra do intervalo mínimo de rega (TR), do `cycleDay` derivado, da fórmula de DH e da referência pela última recomendação (migração V7)": [
+      {
+        "executionId": "3b2fc60f-6677-4b7d-9c9a-fdb0a00e8b0b",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795828972883
+      }
+    ]
+  }
+}

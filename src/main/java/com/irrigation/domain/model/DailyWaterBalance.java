@@ -1,6 +1,5 @@
 package com.irrigation.domain.model;
 
-import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 
@@ -13,8 +12,9 @@ import java.util.UUID;
  * Balanço hídrico diário de uma área. Registro imutável: a única mudança permitida é
  * {@link #markNotCurrent()}, que devolve uma cópia com {@code current = false}.
  *
- * <p>{@code inputs} é o snapshot de todas as entradas usadas no cálculo (ETP, P, IR, CC, PMP, D, Z, Kc, F,
- * taxa do aspersor, indicador de primeiro dia e AFDf anterior), e {@code result} guarda os resultados sem
+ * <p>{@code inputs} é o snapshot de todas as entradas usadas no cálculo (ETP, P, IM, CC, PMP, D, Z, Kc, F,
+ * taxa do aspersor, indicador de primeiro dia, AFDf anterior e contexto do ciclo, de onde vem o dia do
+ * ciclo; nulo em balanço legado), e {@code result} guarda os resultados sem
  * arredondamento. Cada recálculo gera uma nova revisão; a revisão anterior deixa de ser a corrente.
  *
  * @param id                 identificador do registro
@@ -23,7 +23,6 @@ import java.util.UUID;
  * @param cropId             cultura usada no cálculo
  * @param soilProfileId      perfil de solo usado no cálculo
  * @param managementPlanId   plano de manejo usado no cálculo
- * @param cycleDay           dia do ciclo (TR)
  * @param inputs             snapshot das entradas
  * @param result             resultados do cálculo
  * @param calculatedAt       instante do cálculo (UTC)
@@ -41,7 +40,6 @@ public record DailyWaterBalance(
         UUID cropId,
         UUID soilProfileId,
         UUID managementPlanId,
-        CycleDay cycleDay,
         WaterBalanceInputs inputs,
         WaterBalanceResult result,
         Instant calculatedAt,
@@ -57,7 +55,6 @@ public record DailyWaterBalance(
         Objects.requireNonNull(cropId, "cropId não pode ser nulo");
         Objects.requireNonNull(soilProfileId, "soilProfileId não pode ser nulo");
         Objects.requireNonNull(managementPlanId, "managementPlanId não pode ser nulo");
-        Objects.requireNonNull(cycleDay, "cycleDay não pode ser nulo");
         Objects.requireNonNull(inputs, "inputs não pode ser nulo");
         Objects.requireNonNull(result, "result não pode ser nulo");
         Objects.requireNonNull(calculatedAt, "calculatedAt não pode ser nulo");
@@ -70,7 +67,7 @@ public record DailyWaterBalance(
 
     /** Devolve uma cópia deste balanço marcada como não corrente; o original não é alterado. */
     public DailyWaterBalance markNotCurrent() {
-        return new DailyWaterBalance(id, areaId, date, cropId, soilProfileId, managementPlanId, cycleDay,
+        return new DailyWaterBalance(id, areaId, date, cropId, soilProfileId, managementPlanId,
                 inputs, result, calculatedAt, methodologyId, methodologyVersion, revision, false);
     }
 }

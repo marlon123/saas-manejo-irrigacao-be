@@ -106,7 +106,7 @@ class HistoryImmutabilityPropertyTest {
         switch (c.kind()) {
             case 0 -> h.replacePlanWithFactor(tenths(c.a() % 10 + 1));
             case 1 -> h.plan.updateParameters(h.plan.getAvailabilityFactor(),
-                    new SprinklerRate(bd(String.valueOf(c.a() % 50 + 1))));
+                    new SprinklerRate(bd(String.valueOf(c.a() % 50 + 1))), h.plan.getMinIrrigationInterval());
             case 2 -> h.replaceSoil(String.valueOf(20 + c.a() % 21), String.valueOf(5 + c.b() % 15),
                     "1." + (c.c() % 6));
             case 3 -> h.replaceCrop(tenths(c.a() % 15 + 1), String.valueOf(100 + c.b() % 901));

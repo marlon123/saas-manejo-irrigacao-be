@@ -99,7 +99,7 @@ class PreconditionsAggregationPropertyTest {
 
         WaterBalanceService service = new WaterBalanceService(areas, plans, soils, crops, weather, irrigations,
                 balances, new FakeAreaOperationLock(), fixedClock());
-        CalculateWaterBalanceInput input = new CalculateWaterBalanceInput(date, 1);
+        CalculateWaterBalanceInput input = new CalculateWaterBalanceInput(date, null);
 
         Map<Code, List<String>> expected = new EnumMap<>(Code.class);
         if (weatherMissing) {

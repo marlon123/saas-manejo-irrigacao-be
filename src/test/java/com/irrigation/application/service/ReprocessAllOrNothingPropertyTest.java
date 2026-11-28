@@ -119,7 +119,7 @@ class ReprocessAllOrNothingPropertyTest {
         h.balances.failOnInsertNumber(1);
 
         Throwable thrown = catchThrowable(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(
-                TestData.scenarioDate(chain.start()), TestData.SCENARIO_A_CYCLE_DAYS.get(chain.start() - 1))));
+                TestData.scenarioDate(chain.start()), null)));
 
         assertThat(thrown).isInstanceOf(InjectedFailureException.class);
         assertThat(h.balances.snapshot()).isEqualTo(before);
