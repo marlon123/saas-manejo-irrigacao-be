@@ -65,8 +65,8 @@ final class ForeignKeyViolationTranslator {
         if (name.contains("daily_weather")) {
             return "dados meteorológicos diários";
         }
-        if (name.contains("applied_irrigation")) {
-            return "irrigações reais";
+        if (name.contains("manual_irrigation")) {
+            return "irrigações manuais";
         }
         if (name.contains("water_balance")) {
             return "balanços hídricos";

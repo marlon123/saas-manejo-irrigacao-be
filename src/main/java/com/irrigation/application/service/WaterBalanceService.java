@@ -10,14 +10,14 @@ import com.irrigation.domain.exception.EntityNotFoundException;
 import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Code;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Precondition;
-import com.irrigation.domain.model.AppliedIrrigation;
+import com.irrigation.domain.model.ManualIrrigation;
 import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.DailyWeather;
 import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.SoilProfile;
 import com.irrigation.domain.model.valueobjects.CycleDay;
-import com.irrigation.domain.repository.AppliedIrrigationRepository;
+import com.irrigation.domain.repository.ManualIrrigationRepository;
 import com.irrigation.domain.repository.AreaOperationLock;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.CropRepository;
@@ -58,7 +58,7 @@ import java.util.UUID;
  *   <li>plano da data: área sem plano (422), data anterior ao início do primeiro plano (400) e data fora
  *       de qualquer plano (422);</li>
  *   <li>balanço corrente já existente na data (422);</li>
- *   <li>pré-condições de dados, agregadas em uma única resposta 422: meteorologia, Irrigação Real
+ *   <li>pré-condições de dados, agregadas em uma única resposta 422: meteorologia, Irrigação Manual
  *       (zero conta como presente), campos do solo e campos da cultura;</li>
  *   <li>lacuna de histórico (422 com a primeira data sem cálculo);</li>
  *   <li>cálculo pelo {@link WaterBalanceCalculator} e gravação como revisão 1 corrente.</li>
@@ -81,7 +81,7 @@ public class WaterBalanceService {
     private final SoilProfileRepository soilProfiles;
     private final CropRepository crops;
     private final DailyWeatherRepository weatherRepository;
-    private final AppliedIrrigationRepository irrigationRepository;
+    private final ManualIrrigationRepository irrigationRepository;
     private final DailyWaterBalanceRepository balances;
     private final AreaOperationLock areaLock;
     private final WaterBalanceCalculator calculator;
@@ -90,7 +90,7 @@ public class WaterBalanceService {
     public WaterBalanceService(AreaRepository areas, ManagementPlanRepository plans,
                                SoilProfileRepository soilProfiles, CropRepository crops,
                                DailyWeatherRepository weatherRepository,
-                               AppliedIrrigationRepository irrigationRepository,
+                               ManualIrrigationRepository irrigationRepository,
                                DailyWaterBalanceRepository balances, AreaOperationLock areaLock,
                                Clock clock) {
         this.areas = areas;
@@ -193,7 +193,7 @@ public class WaterBalanceService {
      *
      * <p>Ordem: formato (400), área (404), bloqueio (409), data inicial com revisão corrente (422).
      * Calcula em memória a data inicial e todas as datas posteriores que já têm revisão corrente, com
-     * cadastros, meteorologia e Irrigação Real atuais. Qualquer pré-condição violada aborta com 422 e a
+     * cadastros, meteorologia e Irrigação Manual atuais. Qualquer pré-condição violada aborta com 422 e a
      * data violadora, sem gravar nada. Em sucesso, na mesma transação, marca as correntes como não
      * correntes e insere as revisões n+1. Dias nunca calculados não são calculados.
      *
@@ -290,16 +290,16 @@ public class WaterBalanceService {
     }
 
     /** Dados atuais de um dia, já validados contra as pré-condições do Req 11. */
-    private record DayData(DailyWeather weather, AppliedIrrigation irrigation, SoilProfile soil, Crop crop) {
+    private record DayData(DailyWeather weather, ManualIrrigation irrigation, SoilProfile soil, Crop crop) {
     }
 
     /**
-     * Carrega meteorologia, Irrigação Real, solo e cultura do plano e verifica as pré-condições de dados
+     * Carrega meteorologia, Irrigação Manual, solo e cultura do plano e verifica as pré-condições de dados
      * (Req 11.1 a 11.5), agregando todas as faltas em uma única {@link PreconditionsNotMetException}.
      */
     private DayData loadDayData(UUID areaId, LocalDate date, ManagementPlan plan) {
         Optional<DailyWeather> weather = weatherRepository.findByAreaAndDate(areaId, date);
-        Optional<AppliedIrrigation> irrigation = irrigationRepository.findByAreaAndDate(areaId, date);
+        Optional<ManualIrrigation> irrigation = irrigationRepository.findByAreaAndDate(areaId, date);
         SoilProfile soil = soilProfiles.findById(plan.getSoilProfileId())
                 .orElseThrow(() -> new EntityNotFoundException("Solo", plan.getSoilProfileId()));
         Crop crop = crops.findById(plan.getCropId())
@@ -311,8 +311,8 @@ public class WaterBalanceService {
                     "Não há meteorologia diária (ETP e precipitação) da área na data " + date));
         }
         if (irrigation.isEmpty()) {
-            missing.add(new Precondition(Code.APPLIED_IRRIGATION_MISSING,
-                    "Não há Irrigação Real da área na data " + date));
+            missing.add(new Precondition(Code.MANUAL_IRRIGATION_MISSING,
+                    "Não há Irrigação Manual da área na data " + date));
         }
         List<String> soilFields = new ArrayList<>();
         if (soil.getFieldCapacityGravimetric() == null) {

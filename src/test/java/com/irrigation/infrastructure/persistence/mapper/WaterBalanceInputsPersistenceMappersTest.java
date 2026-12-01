@@ -1,15 +1,15 @@
 package com.irrigation.infrastructure.persistence.mapper;
 
-import com.irrigation.domain.model.AppliedIrrigation;
+import com.irrigation.domain.model.ManualIrrigation;
 import com.irrigation.domain.model.DailyWeather;
 import com.irrigation.domain.model.ManagementPlan;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
-import com.irrigation.infrastructure.persistence.entity.AppliedIrrigationEntity;
+import com.irrigation.infrastructure.persistence.entity.ManualIrrigationEntity;
 import com.irrigation.infrastructure.persistence.entity.DailyWeatherEntity;
 import com.irrigation.infrastructure.persistence.entity.ManagementPlanEntity;
 import org.junit.jupiter.api.Test;
@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Mapeadores de persistência das entradas do balanço hídrico (plano de manejo, meteorologia diária e
- * irrigação real): domínio → entidade → domínio preserva todos os campos. Testes puros, sem banco.
+ * irrigação manual): domínio → entidade → domínio preserva todos os campos. Testes puros, sem banco.
  * Os valores com escala 3 simulam o que o PostgreSQL devolve de colunas NUMERIC(.., 3), por exemplo
  * 12.500, que os value objects de 2 casas aceitam porque zeros à direita não contam.
  */
@@ -33,7 +33,7 @@ class WaterBalanceInputsPersistenceMappersTest {
 
     private final ManagementPlanPersistenceMapper planMapper = new ManagementPlanPersistenceMapper();
     private final DailyWeatherPersistenceMapper weatherMapper = new DailyWeatherPersistenceMapper();
-    private final AppliedIrrigationPersistenceMapper irrigationMapper = new AppliedIrrigationPersistenceMapper();
+    private final ManualIrrigationPersistenceMapper irrigationMapper = new ManualIrrigationPersistenceMapper();
 
     private static BigDecimal bd(String value) {
         return new BigDecimal(value);
@@ -154,45 +154,45 @@ class WaterBalanceInputsPersistenceMappersTest {
                 .isEqualTo(expected);
     }
 
-    // ---------- Irrigação real ----------
+    // ---------- Irrigação manual ----------
 
     @Test
     void irrigationRoundTripKeepsAllFields() {
-        AppliedIrrigation irrigation = new AppliedIrrigation(UUID.randomUUID(), UUID.randomUUID(), DATE,
-                new AppliedIrrigationDepth(bd("8.75")));
+        ManualIrrigation irrigation = new ManualIrrigation(UUID.randomUUID(), UUID.randomUUID(), DATE,
+                new ManualIrrigationDepth(bd("8.75")));
 
-        AppliedIrrigationEntity entity = irrigationMapper.toEntity(irrigation);
-        assertThat(entity.getIrrigationDate()).isEqualTo(DATE);
-        assertThat(entity.getAppliedIrrigationMm()).isEqualByComparingTo("8.75");
+        ManualIrrigationEntity entity = irrigationMapper.toEntity(irrigation);
+        assertThat(entity.getManualIrrigationDate()).isEqualTo(DATE);
+        assertThat(entity.getManualIrrigationMm()).isEqualByComparingTo("8.75");
 
         assertSameIrrigation(irrigationMapper.toDomain(entity), irrigation);
     }
 
     @Test
     void irrigationRoundTripKeepsZeroAsPresentValue() {
-        AppliedIrrigation irrigation = new AppliedIrrigation(UUID.randomUUID(), UUID.randomUUID(), DATE,
-                new AppliedIrrigationDepth(BigDecimal.ZERO));
+        ManualIrrigation irrigation = new ManualIrrigation(UUID.randomUUID(), UUID.randomUUID(), DATE,
+                new ManualIrrigationDepth(BigDecimal.ZERO));
 
-        AppliedIrrigationEntity entity = irrigationMapper.toEntity(irrigation);
-        assertThat(entity.getAppliedIrrigationMm()).isNotNull().isEqualByComparingTo("0");
+        ManualIrrigationEntity entity = irrigationMapper.toEntity(irrigation);
+        assertThat(entity.getManualIrrigationMm()).isNotNull().isEqualByComparingTo("0");
 
-        AppliedIrrigation back = irrigationMapper.toDomain(entity);
+        ManualIrrigation back = irrigationMapper.toDomain(entity);
         assertThat(back.getDepth().value()).isEqualByComparingTo("0");
         assertSameIrrigation(back, irrigation);
     }
 
     @Test
     void irrigationFromEntityWithScaleThreeAcceptsTrailingZeros() {
-        AppliedIrrigationEntity entity = AppliedIrrigationEntity.newInstance();
+        ManualIrrigationEntity entity = ManualIrrigationEntity.newInstance();
         entity.setId(UUID.randomUUID());
         entity.setAreaId(UUID.randomUUID());
-        entity.setIrrigationDate(DATE);
-        entity.setAppliedIrrigationMm(bd("12.500"));
+        entity.setManualIrrigationDate(DATE);
+        entity.setManualIrrigationMm(bd("12.500"));
 
         assertThat(irrigationMapper.toDomain(entity).getDepth().value()).isEqualByComparingTo("12.5");
     }
 
-    private static void assertSameIrrigation(AppliedIrrigation actual, AppliedIrrigation expected) {
+    private static void assertSameIrrigation(ManualIrrigation actual, ManualIrrigation expected) {
         assertThat(actual).usingRecursiveComparison()
                 .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
                 .isEqualTo(expected);

@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -64,7 +64,7 @@ class EtcCadExactnessPropertyTest {
         WaterBalanceInputs inputs = new WaterBalanceInputs(
                 new EtpDepth(s.etp()),
                 new PrecipitationDepth(BigDecimal.ZERO),
-                new AppliedIrrigationDepth(BigDecimal.ZERO),
+                new ManualIrrigationDepth(BigDecimal.ZERO),
                 new GravimetricWaterContent(s.cc()),
                 new GravimetricWaterContent(s.pmp()),
                 new BulkDensity(s.density()),

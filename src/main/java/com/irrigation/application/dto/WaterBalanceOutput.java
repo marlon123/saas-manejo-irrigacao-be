@@ -15,8 +15,8 @@ import java.util.UUID;
  * Saída de um balanço hídrico diário, em três grupos: {@code inputs}, {@code results} e {@code control}.
  *
  * <p>O arredondamento de apresentação (Requisitos 15.4 a 15.7) é aplicado só na montagem deste DTO, por
- * {@link PresentationRounding}. O valor persistido nunca é alterado. {@code idealIrrigationMm} (I, resultado) e
- * {@code appliedIrrigationMm} (IR, entrada) são campos distintos (Requisito 9.5).
+ * {@link PresentationRounding}. O valor persistido nunca é alterado. {@code waterDeficitMm} (DH, resultado) e
+ * {@code manualIrrigationMm} (IM, entrada) são campos distintos (Requisito 9.5).
  *
  * @param id               identificador do registro
  * @param areaId           área
@@ -45,7 +45,7 @@ public record WaterBalanceOutput(
     public record WaterBalanceInputsOutput(
             BigDecimal etpMm,
             BigDecimal precipitationMm,
-            BigDecimal appliedIrrigationMm,
+            BigDecimal manualIrrigationMm,
             BigDecimal fieldCapacityPct,
             BigDecimal wiltingPointPct,
             BigDecimal bulkDensityGCm3,
@@ -62,7 +62,7 @@ public record WaterBalanceOutput(
             return new WaterBalanceInputsOutput(
                     PresentationRounding.roundMm(in.etp().value()),
                     PresentationRounding.roundMm(in.precipitation().value()),
-                    PresentationRounding.roundMm(in.appliedIrrigation().value()),
+                    PresentationRounding.roundMm(in.manualIrrigation().value()),
                     in.fieldCapacity().value(),
                     in.permanentWiltingPoint().value(),
                     in.bulkDensity().value(),
@@ -90,7 +90,7 @@ public record WaterBalanceOutput(
             BigDecimal cadMm,
             BigDecimal afdInitialMm,
             BigDecimal afdFinalMm,
-            BigDecimal idealIrrigationMm,
+            BigDecimal waterDeficitMm,
             boolean irrigationRecommended,
             String noRecommendationReason,
             OperatingTimeOutput operatingTime) {
@@ -101,7 +101,7 @@ public record WaterBalanceOutput(
                     PresentationRounding.roundMm(r.cad()),
                     PresentationRounding.roundMm(r.afdInitial()),
                     PresentationRounding.roundMm(r.afdFinal()),
-                    PresentationRounding.roundMm(r.idealIrrigation()),
+                    PresentationRounding.roundMm(r.waterDeficit()),
                     r.recommended(),
                     r.noRecommendationReason() == null ? null : r.noRecommendationReason().name(),
                     OperatingTimeOutput.from(r.operatingTimeHours()));

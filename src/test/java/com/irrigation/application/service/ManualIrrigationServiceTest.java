@@ -1,11 +1,11 @@
 package com.irrigation.application.service;
 
-import com.irrigation.application.dto.AppliedIrrigationInput;
-import com.irrigation.application.dto.AppliedIrrigationOutput;
+import com.irrigation.application.dto.ManualIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.validation.FieldViolation;
 import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.exception.EntityNotFoundException;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryRecommendationRepository;
 import com.irrigation.support.TestData;
@@ -20,21 +20,21 @@ import static com.irrigation.support.TestData.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Testes unitários do {@link AppliedIrrigationService} (Req 6, 11.6), sem Spring nem Docker. */
-class AppliedIrrigationServiceTest {
+/** Testes unitários do {@link ManualIrrigationService} (Req 6, 11.6), sem Spring nem Docker. */
+class ManualIrrigationServiceTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 11, 1);
 
-    private InMemoryAppliedIrrigationRepository repository;
+    private InMemoryManualIrrigationRepository repository;
     private InMemoryAreaRepository areas;
-    private AppliedIrrigationService service;
+    private ManualIrrigationService service;
     private UUID areaId;
 
     @BeforeEach
     void setUp() {
-        repository = new InMemoryAppliedIrrigationRepository();
+        repository = new InMemoryManualIrrigationRepository();
         areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        service = new AppliedIrrigationService(repository, areas, TestData.fixedClock());
+        service = new ManualIrrigationService(repository, areas, TestData.fixedClock());
         areaId = areas.save(TestData.area()).getId();
     }
 
@@ -44,101 +44,101 @@ class AppliedIrrigationServiceTest {
 
     @Test
     void upsertCreatesTheRecord() {
-        AppliedIrrigationOutput out = service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "12.50"));
+        ManualIrrigationOutput out = service.upsert(areaId, TestData.manualIrrigationInput(DAY, "12.50"));
 
         assertThat(out.areaId()).isEqualTo(areaId);
         assertThat(out.date()).isEqualTo(DAY);
-        assertThat(out.appliedIrrigationMm()).isEqualByComparingTo("12.5");
+        assertThat(out.manualIrrigationMm()).isEqualByComparingTo("12.5");
         assertThat(repository.count()).isEqualTo(1);
     }
 
     @Test
     void upsertReplacesTheValueKeepingASingleRow() {
-        AppliedIrrigationOutput first = service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "10"));
+        ManualIrrigationOutput first = service.upsert(areaId, TestData.manualIrrigationInput(DAY, "10"));
 
-        AppliedIrrigationOutput second = service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "7.25"));
+        ManualIrrigationOutput second = service.upsert(areaId, TestData.manualIrrigationInput(DAY, "7.25"));
 
         assertThat(repository.count()).isEqualTo(1);
         assertThat(second.id()).isEqualTo(first.id());
-        assertThat(service.findByDate(areaId, DAY).appliedIrrigationMm()).isEqualByComparingTo("7.25");
+        assertThat(service.findByDate(areaId, DAY).manualIrrigationMm()).isEqualByComparingTo("7.25");
     }
 
     @Test
     void explicitZeroIsAccepted() {
-        AppliedIrrigationOutput out = service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "0"));
+        ManualIrrigationOutput out = service.upsert(areaId, TestData.manualIrrigationInput(DAY, "0"));
 
-        assertThat(out.appliedIrrigationMm()).isEqualByComparingTo("0");
+        assertThat(out.manualIrrigationMm()).isEqualByComparingTo("0");
         assertThat(repository.count()).isEqualTo(1);
     }
 
     @Test
     void zeroOverwritesAPreviousPositiveValue() {
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "10"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY, "10"));
 
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "0"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY, "0"));
 
-        assertThat(service.findByDate(areaId, DAY).appliedIrrigationMm()).isEqualByComparingTo("0");
+        assertThat(service.findByDate(areaId, DAY).manualIrrigationMm()).isEqualByComparingTo("0");
     }
 
     @Test
     void omittedIrrigationIsRejectedWithoutAssumingZero() {
-        assertThatThrownBy(() -> service.upsert(areaId, new AppliedIrrigationInput(DAY, null)))
+        assertThatThrownBy(() -> service.upsert(areaId, new ManualIrrigationInput(DAY, null)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
-                        assertThat(fields(e)).containsExactly("appliedIrrigationMm"));
+                        assertThat(fields(e)).containsExactly("manualIrrigationMm"));
         assertThat(repository.count()).isZero();
     }
 
     @Test
     void omittedIrrigationDoesNotOverwriteAnExistingRecord() {
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "10"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY, "10"));
 
-        assertThatThrownBy(() -> service.upsert(areaId, new AppliedIrrigationInput(DAY, null)))
+        assertThatThrownBy(() -> service.upsert(areaId, new ManualIrrigationInput(DAY, null)))
                 .isInstanceOf(ValidationFailedException.class);
 
-        assertThat(service.findByDate(areaId, DAY).appliedIrrigationMm()).isEqualByComparingTo("10");
+        assertThat(service.findByDate(areaId, DAY).manualIrrigationMm()).isEqualByComparingTo("10");
     }
 
     @Test
     void missingDateAndIrrigationAreReportedTogether() {
-        assertThatThrownBy(() -> service.upsert(areaId, new AppliedIrrigationInput(null, null)))
+        assertThatThrownBy(() -> service.upsert(areaId, new ManualIrrigationInput(null, null)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
-                        assertThat(fields(e)).containsExactlyInAnyOrder("date", "appliedIrrigationMm"));
+                        assertThat(fields(e)).containsExactlyInAnyOrder("date", "manualIrrigationMm"));
         assertThatThrownBy(() -> service.upsert(areaId, null))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
-                        assertThat(fields(e)).containsExactlyInAnyOrder("date", "appliedIrrigationMm"));
+                        assertThat(fields(e)).containsExactlyInAnyOrder("date", "manualIrrigationMm"));
     }
 
     @Test
     void negativeAndOutOfRangeValuesAreRejected() {
-        assertThatThrownBy(() -> service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "-1")))
+        assertThatThrownBy(() -> service.upsert(areaId, TestData.manualIrrigationInput(DAY, "-1")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
-                        assertThat(fields(e)).containsExactly("appliedIrrigationMm"));
-        assertThatThrownBy(() -> service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "1000.01")))
+                        assertThat(fields(e)).containsExactly("manualIrrigationMm"));
+        assertThatThrownBy(() -> service.upsert(areaId, TestData.manualIrrigationInput(DAY, "1000.01")))
                 .isInstanceOf(ValidationFailedException.class);
         assertThat(repository.count()).isZero();
     }
 
     @Test
     void futureDateIsRejectedAndTodayIsAccepted() {
-        assertThatThrownBy(() -> service.upsert(areaId, TestData.appliedIrrigationInput(TODAY.plusDays(1), "5")))
+        assertThatThrownBy(() -> service.upsert(areaId, TestData.manualIrrigationInput(TODAY.plusDays(1), "5")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("date"));
         assertThat(repository.count()).isZero();
 
-        service.upsert(areaId, TestData.appliedIrrigationInput(TODAY, "5"));
+        service.upsert(areaId, TestData.manualIrrigationInput(TODAY, "5"));
 
         assertThat(repository.count()).isEqualTo(1);
     }
 
     @Test
     void validationErrorWinsOverMissingArea() {
-        assertThatThrownBy(() -> service.upsert(UUID.randomUUID(), new AppliedIrrigationInput(DAY, null)))
+        assertThatThrownBy(() -> service.upsert(UUID.randomUUID(), new ManualIrrigationInput(DAY, null)))
                 .isInstanceOf(ValidationFailedException.class);
     }
 
     @Test
     void upsertForUnknownAreaIs404AndPersistsNothing() {
-        assertThatThrownBy(() -> service.upsert(UUID.randomUUID(), TestData.appliedIrrigationInput(DAY, "5")))
+        assertThatThrownBy(() -> service.upsert(UUID.randomUUID(), TestData.manualIrrigationInput(DAY, "5")))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(repository.count()).isZero();
     }
@@ -147,12 +147,12 @@ class AppliedIrrigationServiceTest {
 
     @Test
     void findByPeriodReturnsInclusiveRangeInAscendingOrder() {
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY.plusDays(2), "3"));
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY, "1"));
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY.plusDays(1), "2"));
-        service.upsert(areaId, TestData.appliedIrrigationInput(DAY.plusDays(5), "9"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY.plusDays(2), "3"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY, "1"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY.plusDays(1), "2"));
+        service.upsert(areaId, TestData.manualIrrigationInput(DAY.plusDays(5), "9"));
 
-        assertThat(service.findByPeriod(areaId, DAY, DAY.plusDays(2))).extracting(AppliedIrrigationOutput::date)
+        assertThat(service.findByPeriod(areaId, DAY, DAY.plusDays(2))).extracting(ManualIrrigationOutput::date)
                 .containsExactly(DAY, DAY.plusDays(1), DAY.plusDays(2));
     }
 

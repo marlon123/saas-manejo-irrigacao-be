@@ -2,7 +2,7 @@ package com.irrigation.infrastructure.persistence;
 
 import com.irrigation.domain.exception.BusinessRuleException;
 import com.irrigation.domain.model.Area;
-import com.irrigation.domain.model.AppliedIrrigation;
+import com.irrigation.domain.model.ManualIrrigation;
 import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWeather;
 import com.irrigation.domain.model.ManagementPlan;
@@ -10,7 +10,7 @@ import com.irrigation.domain.model.SoilProfile;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
-import com.irrigation.domain.repository.AppliedIrrigationRepository;
+import com.irrigation.domain.repository.ManualIrrigationRepository;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.DailyWeatherRepository;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Persistência do plano de manejo, da meteorologia diária e da Irrigação Real contra o PostgreSQL real:
+ * Persistência do plano de manejo, da meteorologia diária e da Irrigação Manual contra o PostgreSQL real:
  * round trip dos agregados, concorrência (Req 4.7, 4.8, 5.7, 6.7) e exclusão de cadastros referenciados
  * (Req 1.13, 2.9, 3.5).
  *
@@ -60,7 +60,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
     @Autowired
     DailyWeatherRepository weathers;
     @Autowired
-    AppliedIrrigationRepository irrigations;
+    ManualIrrigationRepository irrigations;
 
     private Area newArea() {
         return areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"));
@@ -185,18 +185,18 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
     }
 
     @Test
-    void appliedIrrigationRoundTripsAndUpsertReplacesKeepingTheOriginalId() {
+    void manualIrrigationRoundTripsAndUpsertReplacesKeepingTheOriginalId() {
         Area area = newArea();
-        AppliedIrrigation first = TestData.appliedIrrigation(area.getId(), DAY, "0");
+        ManualIrrigation first = TestData.manualIrrigation(area.getId(), DAY, "0");
 
         assertSameAggregate(irrigations.upsert(first), first);
         assertSameAggregate(irrigations.findByAreaAndDate(area.getId(), DAY).orElseThrow(), first);
 
-        AppliedIrrigation replaced = irrigations.upsert(TestData.appliedIrrigation(area.getId(), DAY, "18.75"));
+        ManualIrrigation replaced = irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY, "18.75"));
 
         assertThat(replaced.getId()).isEqualTo(first.getId());
         assertThat(replaced.getDepth().value()).isEqualByComparingTo("18.75");
-        assertThat(count("applied_irrigation")).isEqualTo(1);
+        assertThat(count("manual_irrigation")).isEqualTo(1);
     }
 
     @Test
@@ -205,20 +205,20 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         Area other = newArea();
         for (int offset : new int[] {4, 0, 2, 1, 3}) {
             weathers.upsert(TestData.dailyWeather(area.getId(), DAY.plusDays(offset), "1", "0"));
-            irrigations.upsert(TestData.appliedIrrigation(area.getId(), DAY.plusDays(offset), "2"));
+            irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY.plusDays(offset), "2"));
         }
         weathers.upsert(TestData.dailyWeather(other.getId(), DAY.plusDays(1), "9", "9"));
-        irrigations.upsert(TestData.appliedIrrigation(other.getId(), DAY.plusDays(1), "9"));
+        irrigations.upsert(TestData.manualIrrigation(other.getId(), DAY.plusDays(1), "9"));
 
         assertThat(weathers.findByAreaAndPeriod(area.getId(), DAY.plusDays(1), DAY.plusDays(3)))
                 .extracting(DailyWeather::getDate).containsExactly(DAY.plusDays(1), DAY.plusDays(2), DAY.plusDays(3));
         assertThat(irrigations.findByAreaAndPeriod(area.getId(), DAY, DAY.plusDays(1)))
-                .extracting(AppliedIrrigation::getDate).containsExactly(DAY, DAY.plusDays(1));
+                .extracting(ManualIrrigation::getDate).containsExactly(DAY, DAY.plusDays(1));
         assertThat(weathers.findByAreaAndPeriod(area.getId(), DAY.plusDays(10), DAY.plusDays(20))).isEmpty();
     }
 
     /**
-     * As colunas de meteorologia e IR são NUMERIC(8,3) e as de plano NUMERIC(5,4) e NUMERIC(10,4): o banco devolve
+     * As colunas de meteorologia e IM são NUMERIC(8,3) e as de plano NUMERIC(5,4) e NUMERIC(10,4): o banco devolve
      * 5,250 para 5.25. O value object conta casas sem os zeros à direita, então o valor lido continua válido
      * e numericamente igual ao gravado, inclusive nos limites.
      */
@@ -229,14 +229,14 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         UUID soilId = newSoil().getId();
 
         weathers.upsert(TestData.dailyWeather(area.getId(), DAY, "1000", "0.01"));
-        irrigations.upsert(TestData.appliedIrrigation(area.getId(), DAY, "1000"));
+        irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY, "1000"));
         ManagementPlan plan = plans.save(new ManagementPlan(UUID.randomUUID(), area.getId(), cropId, soilId, DAY,
                 new AvailabilityFactor(bd("0.0001")), new SprinklerRate(bd("500")), new MinIrrigationInterval(4)));
 
         BigDecimal etpColumn = jdbc.queryForObject("SELECT etp_mm FROM daily_weather", BigDecimal.class);
         BigDecimal precipitationColumn = jdbc.queryForObject("SELECT precipitation_mm FROM daily_weather",
                 BigDecimal.class);
-        BigDecimal irrigationColumn = jdbc.queryForObject("SELECT applied_irrigation_mm FROM applied_irrigation",
+        BigDecimal irrigationColumn = jdbc.queryForObject("SELECT manual_irrigation_mm FROM manual_irrigation",
                 BigDecimal.class);
         assertThat(etpColumn.scale()).isEqualTo(3);
         assertThat(precipitationColumn.scale()).isEqualTo(3);
@@ -283,25 +283,25 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
     }
 
     @Test
-    void concurrentAppliedIrrigationUpsertsForTheSameKeyLeaveOneRow() throws Exception {
+    void concurrentManualIrrigationUpsertsForTheSameKeyLeaveOneRow() throws Exception {
         Area area = newArea();
         int rounds = 15;
         for (int round = 0; round < rounds; round++) {
             LocalDate date = DAY.plusDays(round);
-            AppliedIrrigation a = TestData.appliedIrrigation(area.getId(), date, "10");
-            AppliedIrrigation b = TestData.appliedIrrigation(area.getId(), date, "20.5");
+            ManualIrrigation a = TestData.manualIrrigation(area.getId(), date, "10");
+            ManualIrrigation b = TestData.manualIrrigation(area.getId(), date, "20.5");
 
             List<Object> outcomes = race(() -> irrigations.upsert(a), () -> irrigations.upsert(b));
 
             assertThat(outcomes).as("rodada %d", round)
-                    .allSatisfy(o -> assertThat(o).isInstanceOf(AppliedIrrigation.class));
-            List<AppliedIrrigation> rows = irrigations.findByAreaAndPeriod(area.getId(), date, date);
+                    .allSatisfy(o -> assertThat(o).isInstanceOf(ManualIrrigation.class));
+            List<ManualIrrigation> rows = irrigations.findByAreaAndPeriod(area.getId(), date, date);
             assertThat(rows).hasSize(1);
             assertThat(rows.get(0).getId()).isIn(a.getId(), b.getId());
             BigDecimal depth = rows.get(0).getDepth().value();
             assertThat(depth.compareTo(bd("10")) == 0 || depth.compareTo(bd("20.5")) == 0).isTrue();
         }
-        assertThat(count("applied_irrigation")).isEqualTo(rounds);
+        assertThat(count("manual_irrigation")).isEqualTo(rounds);
     }
 
     @Test
@@ -354,15 +354,15 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
     }
 
     @Test
-    void deletingAnAreaReferencedByAppliedIrrigationIsRefused() {
+    void deletingAnAreaReferencedByManualIrrigationIsRefused() {
         Area area = newArea();
-        irrigations.upsert(TestData.appliedIrrigation(area.getId(), DAY, "0"));
+        irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY, "0"));
 
         assertThatThrownBy(() -> areas.deleteById(area.getId()))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("irrigações reais");
+                .hasMessageContaining("irrigações manuais");
         assertThat(areas.existsById(area.getId())).isTrue();
-        assertThat(count("applied_irrigation")).isEqualTo(1);
+        assertThat(count("manual_irrigation")).isEqualTo(1);
     }
 
     @Test

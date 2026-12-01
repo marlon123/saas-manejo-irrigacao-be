@@ -1,7 +1,7 @@
 package com.irrigation.infrastructure.persistence.mapper;
 
 import com.irrigation.domain.model.DailyWaterBalance;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -46,7 +46,7 @@ public class DailyWaterBalancePersistenceMapper {
         WaterBalanceInputs inputs = new WaterBalanceInputs(
                 new EtpDepth(entity.getEtpMm()),
                 new PrecipitationDepth(entity.getPrecipitationMm()),
-                new AppliedIrrigationDepth(entity.getAppliedIrrigationMm()),
+                new ManualIrrigationDepth(entity.getManualIrrigationMm()),
                 new GravimetricWaterContent(entity.getFieldCapacityPct()),
                 new GravimetricWaterContent(entity.getWiltingPointPct()),
                 new BulkDensity(entity.getBulkDensityGCm3()),
@@ -63,7 +63,7 @@ public class DailyWaterBalancePersistenceMapper {
                 entity.getCadMm(),
                 entity.getAfdInitialMm(),
                 entity.getAfdFinalMm(),
-                entity.getIdealIrrigationMm(),
+                entity.getWaterDeficitMm(),
                 entity.isIrrigationRecommended(),
                 reason,
                 entity.getOperatingTimeHours());
@@ -117,7 +117,7 @@ public class DailyWaterBalancePersistenceMapper {
 
         entity.setEtpMm(in.etp().value());
         entity.setPrecipitationMm(in.precipitation().value());
-        entity.setAppliedIrrigationMm(in.appliedIrrigation().value());
+        entity.setManualIrrigationMm(in.manualIrrigation().value());
         entity.setFieldCapacityPct(in.fieldCapacity().value());
         entity.setWiltingPointPct(in.permanentWiltingPoint().value());
         entity.setBulkDensityGCm3(in.bulkDensity().value());
@@ -130,7 +130,7 @@ public class DailyWaterBalancePersistenceMapper {
         entity.setCadMm(out.cad());
         entity.setAfdInitialMm(out.afdInitial());
         entity.setAfdFinalMm(out.afdFinal());
-        entity.setIdealIrrigationMm(out.idealIrrigation());
+        entity.setWaterDeficitMm(out.waterDeficit());
         entity.setIrrigationRecommended(out.recommended());
         entity.setNoRecommendationReason(
                 out.noRecommendationReason() == null ? null : out.noRecommendationReason().name());

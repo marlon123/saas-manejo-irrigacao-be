@@ -3,14 +3,14 @@ package com.irrigation.support;
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.CalculationParameters;
 import com.irrigation.application.dto.CropInput;
-import com.irrigation.application.dto.AppliedIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.CropStageInput;
 import com.irrigation.application.dto.DailyWeatherInput;
 import com.irrigation.application.dto.ManagementPlanInput;
-import com.irrigation.domain.model.AppliedIrrigation;
+import com.irrigation.domain.model.ManualIrrigation;
 import com.irrigation.domain.model.DailyWeather;
 import com.irrigation.domain.model.ManagementPlan;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -165,12 +165,12 @@ public final class TestData {
         return new DailyWeatherInput(date, bd(etpMm), bd(precipitationMm));
     }
 
-    public static AppliedIrrigation appliedIrrigation(UUID areaId, LocalDate date, String depthMm) {
-        return new AppliedIrrigation(UUID.randomUUID(), areaId, date, new AppliedIrrigationDepth(bd(depthMm)));
+    public static ManualIrrigation manualIrrigation(UUID areaId, LocalDate date, String depthMm) {
+        return new ManualIrrigation(UUID.randomUUID(), areaId, date, new ManualIrrigationDepth(bd(depthMm)));
     }
 
-    public static AppliedIrrigationInput appliedIrrigationInput(LocalDate date, String depthMm) {
-        return new AppliedIrrigationInput(date, bd(depthMm));
+    public static ManualIrrigationInput manualIrrigationInput(LocalDate date, String depthMm) {
+        return new ManualIrrigationInput(date, bd(depthMm));
     }
 
     // ------------------------------------------------ Balanço hídrico (Fase 4)
@@ -182,8 +182,8 @@ public final class TestData {
     public static final List<String> SCENARIO_A_ETP = List.of("5.00", "6.25", "7.50", "6.25", "10.00", "5.00", "15.00");
     /** P dos dias 1 a 7 do Cenário A (mm). */
     public static final List<String> SCENARIO_A_PRECIPITATION = List.of("0", "0", "2", "0", "0", "0", "0");
-    /** IR dos dias 1 a 7 do Cenário A (mm). */
-    public static final List<String> SCENARIO_A_IRRIGATION = List.of("0", "0", "5", "0", "12", "0", "0");
+    /** IM dos dias 1 a 7 do Cenário A (mm). */
+    public static final List<String> SCENARIO_A_MANUAL_IRRIGATION = List.of("0", "0", "5", "0", "12", "0", "0");
     /** AFDi esperada nos dias 1 a 7 do Cenário A (mm). */
     public static final List<String> SCENARIO_A_AFD_INITIAL = List.of("36", "32", "27", "28", "23", "27", "23");
     /** AFDf esperada nos dias 1 a 7 do Cenário A (mm). */
@@ -192,7 +192,7 @@ public final class TestData {
      * DH esperado nos dias 1 a 7 do Cenário A (mm), com TR = 4: no dia 1, AFDi − AFDf; a partir do dia 2,
      * CAD × F (36) − AFDf.
      */
-    public static final List<String> SCENARIO_A_IDEAL_IRRIGATION = List.of("4", "9", "8", "13", "9", "13", "25");
+    public static final List<String> SCENARIO_A_WATER_DEFICIT = List.of("4", "9", "8", "13", "9", "13", "25");
     /**
      * Recomendação esperada nos dias 1 a 7 do Cenário A com TR = 4: só o dia 5 (DH > 0 e 4 dias desde o dia 1).
      * Os dias 2, 3, 4, 6 e 7 têm DH > 0 e ficam bloqueados pelo intervalo.
@@ -234,12 +234,12 @@ public final class TestData {
         return list;
     }
 
-    /** Irrigação aplicada dos {@code days} primeiros dias do Cenário A; só os dias com IR maior que zero. */
-    public static List<AppliedIrrigation> scenarioAppliedIrrigations(UUID areaId, int days) {
-        List<AppliedIrrigation> list = new java.util.ArrayList<>();
+    /** Irrigação aplicada dos {@code days} primeiros dias do Cenário A; só os dias com IM maior que zero. */
+    public static List<ManualIrrigation> scenarioManualIrrigations(UUID areaId, int days) {
+        List<ManualIrrigation> list = new java.util.ArrayList<>();
         for (int i = 0; i < days; i++) {
-            if (bd(SCENARIO_A_IRRIGATION.get(i)).signum() > 0) {
-                list.add(appliedIrrigation(areaId, scenarioDate(i + 1), SCENARIO_A_IRRIGATION.get(i)));
+            if (bd(SCENARIO_A_MANUAL_IRRIGATION.get(i)).signum() > 0) {
+                list.add(manualIrrigation(areaId, scenarioDate(i + 1), SCENARIO_A_MANUAL_IRRIGATION.get(i)));
             }
         }
         return list;
@@ -253,7 +253,7 @@ public final class TestData {
                                                       LocalDate date, int revision, boolean current) {
         boolean first = false;
         WaterBalanceInputs inputs = new WaterBalanceInputs(
-                new EtpDepth(bd("5")), new PrecipitationDepth(bd("0")), new AppliedIrrigationDepth(bd("0")),
+                new EtpDepth(bd("5")), new PrecipitationDepth(bd("0")), new ManualIrrigationDepth(bd("0")),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")), new RootDepth(bd("400")), new Kc(bd("0.8")),
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), first, bd("36"),

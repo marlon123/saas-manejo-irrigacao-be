@@ -1,20 +1,20 @@
 package com.irrigation.application.dto;
 
-import com.irrigation.domain.model.AppliedIrrigation;
+import com.irrigation.domain.model.ManualIrrigation;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Representação de saída da irrigação real (IR) aplicada numa área e data, em mm. */
-public record AppliedIrrigationOutput(
+/** Representação de saída da irrigação manual (IM) aplicada numa área e data, em mm. */
+public record ManualIrrigationOutput(
         UUID id,
         UUID areaId,
         LocalDate date,
-        BigDecimal appliedIrrigationMm) {
+        BigDecimal manualIrrigationMm) {
 
-    public static AppliedIrrigationOutput from(AppliedIrrigation irrigation) {
-        return new AppliedIrrigationOutput(
+    public static ManualIrrigationOutput from(ManualIrrigation irrigation) {
+        return new ManualIrrigationOutput(
                 irrigation.getId(),
                 irrigation.getAreaId(),
                 irrigation.getDate(),

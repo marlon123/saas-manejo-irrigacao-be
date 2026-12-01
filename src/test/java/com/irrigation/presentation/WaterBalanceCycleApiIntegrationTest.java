@@ -39,8 +39,8 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
     MockMvc mvc;
 
     /** Uma linha da tabela do cenário: entradas e valores esperados. */
-    private record Row(int day, String etp, String p, String ir, String etc, String afdi, String afdf,
-                       String ideal, boolean recommended, String reason, String hoursPersisted,
+    private record Row(int day, String etp, String p, String im, String etc, String afdi, String afdf,
+                       String deficit, boolean recommended, String reason, String hoursPersisted,
                        String hoursShown, int wholeHours, int minutes) {
     }
 
@@ -82,7 +82,7 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
             assertThat((BigDecimal) db.get("etc_mm")).isEqualByComparingTo(row.etc());
             assertThat((BigDecimal) db.get("afd_initial_mm")).isEqualByComparingTo(row.afdi());
             assertThat((BigDecimal) db.get("afd_final_mm")).isEqualByComparingTo(row.afdf());
-            assertThat((BigDecimal) db.get("ideal_irrigation_mm")).isEqualByComparingTo(row.ideal());
+            assertThat((BigDecimal) db.get("water_deficit_mm")).isEqualByComparingTo(row.deficit());
             assertThat(db.get("irrigation_recommended")).isEqualTo(row.recommended());
             assertThat(db.get("no_recommendation_reason")).isEqualTo(row.reason());
             assertThat((BigDecimal) db.get("operating_time_hours")).isEqualByComparingTo(row.hoursPersisted());
@@ -168,13 +168,13 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
         assertThat((BigDecimal) db1.get("afd_initial_mm")).isEqualByComparingTo("64.8");
         assertThat((BigDecimal) db1.get("afd_final_mm")).isEqualByComparingTo("80.8");
         assertThat((BigDecimal) db1.get("afd_final_mm")).isGreaterThan((BigDecimal) db1.get("cad_mm"));
-        assertThat((BigDecimal) db1.get("ideal_irrigation_mm")).isEqualByComparingTo("-16");
+        assertThat((BigDecimal) db1.get("water_deficit_mm")).isEqualByComparingTo("-16");
 
         Map<String, Object> db2 = persisted(areaId, DAY_1.plusDays(1));
         assertThat((BigDecimal) db2.get("afd_initial_mm")).isEqualByComparingTo("80.8");
         assertThat((BigDecimal) db2.get("afd_final_mm")).isEqualByComparingTo("76.8");
         // DH = CAD x F (64,8) - AFDf (76,8) = -12 a partir do cycleDay = 2: sem recomendacao
-        assertThat((BigDecimal) db2.get("ideal_irrigation_mm")).isEqualByComparingTo("-12");
+        assertThat((BigDecimal) db2.get("water_deficit_mm")).isEqualByComparingTo("-12");
         assertThat((BigDecimal) db2.get("operating_time_hours")).isEqualByComparingTo("0");
         assertThat(db2.get("irrigation_recommended")).isEqualTo(false);
         assertThat((BigDecimal) db2.get("f_factor")).isEqualByComparingTo("0.9");
@@ -188,7 +188,7 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(dec(json, "$.results.etcMm")).isEqualByComparingTo(row.etc());
         assertThat(dec(json, "$.results.afdInitialMm")).isEqualByComparingTo(row.afdi());
         assertThat(dec(json, "$.results.afdFinalMm")).isEqualByComparingTo(row.afdf());
-        assertThat(dec(json, "$.results.idealIrrigationMm")).isEqualByComparingTo(row.ideal());
+        assertThat(dec(json, "$.results.waterDeficitMm")).isEqualByComparingTo(row.deficit());
         assertThat((Boolean) JsonPath.read(json, "$.results.irrigationRecommended")).isEqualTo(row.recommended());
         assertThat((Object) JsonPath.read(json, "$.results.noRecommendationReason")).isEqualTo(row.reason());
         assertThat(dec(json, "$.results.operatingTime.hours")).isEqualByComparingTo(row.hoursShown());
@@ -201,7 +201,7 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
         // escalas de apresentação no texto da resposta: 2 casas em mm e 4 em horas
         assertThat(json).contains("\"afdInitialMm\":" + scaled(row.afdi(), 2));
         assertThat(json).contains("\"afdFinalMm\":" + scaled(row.afdf(), 2));
-        assertThat(json).contains("\"idealIrrigationMm\":" + scaled(row.ideal(), 2));
+        assertThat(json).contains("\"waterDeficitMm\":" + scaled(row.deficit(), 2));
         assertThat(json).contains("\"etcMm\":" + scaled(row.etc(), 2));
         assertThat(json).contains("\"hours\":" + row.hoursShown());
     }
@@ -241,15 +241,15 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
         return areaId;
     }
 
-    /** Registra meteorologia e Irrigação Real do dia (data no corpo). */
+    /** Registra meteorologia e Irrigação Manual do dia (data no corpo). */
     private void registerDay(UUID areaId, Row row) throws Exception {
         LocalDate date = DAY_1.plusDays(row.day() - 1);
         mvc.perform(post("/api/v1/areas/" + areaId + "/daily-weather").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"" + date + "\",\"etpMm\":" + row.etp()
                                 + ",\"precipitationMm\":" + row.p() + "}"))
                 .andExpect(status().isOk());
-        mvc.perform(post("/api/v1/areas/" + areaId + "/applied-irrigation").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"" + date + "\",\"appliedIrrigationMm\":" + row.ir() + "}"))
+        mvc.perform(post("/api/v1/areas/" + areaId + "/manual-irrigation").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"" + date + "\",\"manualIrrigationMm\":" + row.im() + "}"))
                 .andExpect(status().isOk());
     }
 

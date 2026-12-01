@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -62,7 +62,7 @@ class WaterBalanceTrIntervalCalculatorPropertyTest {
 
     private WaterBalanceInputs inputs(Chain chain, DayData d, BigDecimal previousAfdFinal, CycleContext context) {
         return new WaterBalanceInputs(
-                new EtpDepth(d.etp()), new PrecipitationDepth(d.precipitation()), new AppliedIrrigationDepth(d.im()),
+                new EtpDepth(d.etp()), new PrecipitationDepth(d.precipitation()), new ManualIrrigationDepth(d.im()),
                 new GravimetricWaterContent(new BigDecimal("30")), new GravimetricWaterContent(new BigDecimal("20")),
                 new BulkDensity(new BigDecimal("1.00")), new RootDepth(new BigDecimal("400")),
                 new Kc(BigDecimal.ONE), new AvailabilityFactor(chain.factor()),
@@ -95,12 +95,12 @@ class WaterBalanceTrIntervalCalculatorPropertyTest {
         for (int i = 0; i < results.size(); i++) {
             WaterBalanceResult r = results.get(i);
             if (r.recommended()) {
-                assertThat(r.idealIrrigation().signum()).isPositive();
+                assertThat(r.waterDeficit().signum()).isPositive();
                 // a primeira recomendação só pode ocorrer a TR dias do primeiro dia, as seguintes a TR da anterior
                 assertThat(i - reference).as("dia %d", i + 1).isGreaterThanOrEqualTo(chain.tr());
                 reference = i;
             } else if (r.noRecommendationReason() == NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED) {
-                assertThat(r.idealIrrigation().signum()).isPositive();
+                assertThat(r.waterDeficit().signum()).isPositive();
                 assertThat(i - reference).isLessThan(chain.tr());
                 assertThat(r.operatingTimeHours()).isEqualByComparingTo(BigDecimal.ZERO);
             }
@@ -120,7 +120,7 @@ class WaterBalanceTrIntervalCalculatorPropertyTest {
             assertThat(small.recommended()).isTrue();
         }
         // o TR só decide a recomendação: DH e AFD não mudam
-        assertThat(large.idealIrrigation().compareTo(small.idealIrrigation())).isZero();
+        assertThat(large.waterDeficit().compareTo(small.waterDeficit())).isZero();
         assertThat(large.afdFinal().compareTo(small.afdFinal())).isZero();
     }
 
@@ -136,7 +136,7 @@ class WaterBalanceTrIntervalCalculatorPropertyTest {
     }
 
     private WaterBalanceInputs withTr(WaterBalanceInputs in, CycleContext base, int tr) {
-        return new WaterBalanceInputs(in.etp(), in.precipitation(), in.appliedIrrigation(), in.fieldCapacity(),
+        return new WaterBalanceInputs(in.etp(), in.precipitation(), in.manualIrrigation(), in.fieldCapacity(),
                 in.permanentWiltingPoint(), in.bulkDensity(), in.rootDepth(), in.kc(), in.availabilityFactor(),
                 in.sprinklerRate(), in.firstDayOfFirstPlan(), in.previousAfdFinal(),
                 new CycleContext(base.cycleDay(), new MinIrrigationInterval(tr), base.daysSinceReference()));
@@ -161,10 +161,10 @@ class WaterBalanceTrIntervalCalculatorPropertyTest {
             if (i == 0) {
                 assertThat(r.recommended()).isFalse();
                 assertThat(r.noRecommendationReason()).isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
-                assertThat(r.idealIrrigation().compareTo(afdInitial.subtract(afdFinal))).isZero();
+                assertThat(r.waterDeficit().compareTo(afdInitial.subtract(afdFinal))).isZero();
             } else {
                 BigDecimal deficit = cadTimesF.subtract(afdFinal);
-                assertThat(r.idealIrrigation().compareTo(deficit)).isZero();
+                assertThat(r.waterDeficit().compareTo(deficit)).isZero();
                 // com TR = 1 a recomendação é exatamente DH > 0 (a referência é no máximo o dia anterior)
                 assertThat(r.recommended()).as("dia %d", i + 1).isEqualTo(deficit.signum() > 0);
                 assertThat(r.noRecommendationReason()).isNull();
@@ -184,8 +184,8 @@ class WaterBalanceTrIntervalCalculatorPropertyTest {
 
         BigDecimal cadTimesF = r.cad().multiply(in.availabilityFactor().value());
         BigDecimal reference = in.cycleContext().cycleDay().value() == 1 ? in.previousAfdFinal() : cadTimesF;
-        assertThat(r.idealIrrigation().compareTo(reference.subtract(r.afdFinal()))).isZero();
+        assertThat(r.waterDeficit().compareTo(reference.subtract(r.afdFinal()))).isZero();
         // o mesmo conjunto de entradas dá o mesmo DH
-        assertThat(calculator.calculate(in).idealIrrigation().compareTo(r.idealIrrigation())).isZero();
+        assertThat(calculator.calculate(in).waterDeficit().compareTo(r.waterDeficit())).isZero();
     }
 }

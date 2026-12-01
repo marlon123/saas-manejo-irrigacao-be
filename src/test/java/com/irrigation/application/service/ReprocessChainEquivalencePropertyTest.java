@@ -1,7 +1,7 @@
 package com.irrigation.application.service;
 
 import com.irrigation.domain.model.DailyWaterBalance;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
@@ -25,8 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Propriedade 20: o reprocessamento equivale à cadeia recalculada com o {@link WaterBalanceCalculator}.
  *
- * <p>Para séries arbitrárias já calculadas (Cenário A com ETP, P e IR gerados) e uma data inicial
- * arbitrária, depois de alterar ETP, P, IR e F, cada dia calculado a partir da data inicial deve ter uma nova
+ * <p>Para séries arbitrárias já calculadas (Cenário A com ETP, P e IM gerados) e uma data inicial
+ * arbitrária, depois de alterar ETP, P, IM e F, cada dia calculado a partir da data inicial deve ter uma nova
  * revisão corrente com exatamente os valores da cadeia recalculada (AFDi do primeiro dia = AFDf corrente do
  * dia anterior, ou CAD × F no primeiro dia do plano; demais = AFDf da nova revisão do dia anterior). As
  * revisões antigas ficam intactas e não correntes, os dias anteriores à data inicial não mudam e os dias
@@ -67,7 +67,7 @@ class ReprocessChainEquivalencePropertyTest {
             if (changeDay.get(d - 1)) {
                 h.weather.upsert(com.irrigation.support.TestData.dailyWeather(h.areaId, scenarioDate(d),
                         mm(newEtp.get(d - 1)), mm(newPrecipitation.get(d - 1))));
-                h.irrigation.upsert(com.irrigation.support.TestData.appliedIrrigation(h.areaId, scenarioDate(d),
+                h.irrigation.upsert(com.irrigation.support.TestData.manualIrrigation(h.areaId, scenarioDate(d),
                         mm(newIrrigation.get(d - 1))));
             }
         }
@@ -95,7 +95,7 @@ class ReprocessChainEquivalencePropertyTest {
                             .getEtp().value()),
                     new PrecipitationDepth(h.weather.findByAreaAndDate(h.areaId, scenarioDate(d)).orElseThrow()
                             .getPrecipitation().value()),
-                    new AppliedIrrigationDepth(h.irrigation.findByAreaAndDate(h.areaId, scenarioDate(d))
+                    new ManualIrrigationDepth(h.irrigation.findByAreaAndDate(h.areaId, scenarioDate(d))
                             .orElseThrow().getDepth().value()),
                     h.soil.getFieldCapacityGravimetric(), h.soil.getPermanentWiltingPointGravimetric(),
                     h.soil.getBulkDensity(), h.crop.getRootDepth(), h.crop.getKc(),
@@ -170,7 +170,7 @@ class ReprocessChainEquivalencePropertyTest {
         assertThat(h.balances.countCurrent()).isEqualTo(calculatedDays);
     }
 
-    /** Cenário A (área, solo, cultura e plano) com meteorologia e IR gerados para os 7 dias. */
+    /** Cenário A (área, solo, cultura e plano) com meteorologia e IM gerados para os 7 dias. */
     private static WaterBalanceServiceHarness seededHarness(List<Integer> etp, List<Integer> precipitation,
                                                             List<Integer> irrigation) {
         WaterBalanceServiceHarness h = new WaterBalanceServiceHarness();
@@ -178,7 +178,7 @@ class ReprocessChainEquivalencePropertyTest {
         for (int d = 1; d <= DAYS; d++) {
             h.weather.upsert(com.irrigation.support.TestData.dailyWeather(h.areaId, scenarioDate(d),
                     mm(etp.get(d - 1)), mm(precipitation.get(d - 1))));
-            h.irrigation.upsert(com.irrigation.support.TestData.appliedIrrigation(h.areaId, scenarioDate(d),
+            h.irrigation.upsert(com.irrigation.support.TestData.manualIrrigation(h.areaId, scenarioDate(d),
                     mm(irrigation.get(d - 1))));
         }
         return h;
@@ -189,7 +189,7 @@ class ReprocessChainEquivalencePropertyTest {
         assertThat(actual.cad()).isEqualByComparingTo(expected.cad());
         assertThat(actual.afdInitial()).isEqualByComparingTo(expected.afdInitial());
         assertThat(actual.afdFinal()).isEqualByComparingTo(expected.afdFinal());
-        assertThat(actual.idealIrrigation()).isEqualByComparingTo(expected.idealIrrigation());
+        assertThat(actual.waterDeficit()).isEqualByComparingTo(expected.waterDeficit());
         assertThat(actual.recommended()).isEqualTo(expected.recommended());
         assertThat(actual.noRecommendationReason()).isEqualTo(expected.noRecommendationReason());
         assertThat(actual.operatingTimeHours()).isEqualByComparingTo(expected.operatingTimeHours());

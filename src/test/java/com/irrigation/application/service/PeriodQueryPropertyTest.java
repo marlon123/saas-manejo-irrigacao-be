@@ -1,12 +1,12 @@
 package com.irrigation.application.service;
 
-import com.irrigation.application.dto.AppliedIrrigationOutput;
+import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.dto.DailyWeatherOutput;
 import com.irrigation.application.dto.WaterBalanceOutput;
 import com.irrigation.application.pagination.PagedResult;
 import com.irrigation.application.validation.FieldViolation;
 import com.irrigation.application.validation.ValidationFailedException;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryDailyWaterBalanceRepository;
 import com.irrigation.support.InMemoryDailyWeatherRepository;
@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Propriedade 15: consulta por período de meteorologia, Irrigação Real e balanços correntes.
+ * Propriedade 15: consulta por período de meteorologia, Irrigação Manual e balanços correntes.
  *
  * <p>Para conjuntos arbitrários de registros e períodos [from, to], a consulta devolve exatamente os
  * registros do período (inclusivo) em ordem cronológica crescente; a paginação (padrões página 0, tamanho 20,
@@ -126,23 +126,23 @@ class PeriodQueryPropertyTest {
         assertThat(ChronoUnit.DAYS.between(from, from.plusDays(365)) + 1).isEqualTo(366);
     }
 
-    // ------------------------------------------------------------ Irrigação Real
+    // ------------------------------------------------------------ Irrigação Manual
 
     // Feature: irrigation-water-balance-module, Property 15: Consulta por período
     @Property(tries = 100)
     void irrigationPeriodReturnsExactlyTheRecordsInRangeInAscendingOrder(
             @ForAll("offsets") Set<Integer> offsets, @ForAll("periods") int[] period) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        AppliedIrrigationService service = new AppliedIrrigationService(
-                new InMemoryAppliedIrrigationRepository(), areas, TestData.fixedClock());
+        ManualIrrigationService service = new ManualIrrigationService(
+                new InMemoryManualIrrigationRepository(), areas, TestData.fixedClock());
         UUID areaId = areas.save(TestData.area()).getId();
         for (int o : new HashSet<>(offsets)) {
-            service.upsert(areaId, TestData.appliedIrrigationInput(day(o), "3"));
+            service.upsert(areaId, TestData.manualIrrigationInput(day(o), "3"));
         }
 
-        List<AppliedIrrigationOutput> result = service.findByPeriod(areaId, day(period[0]), day(period[1]));
+        List<ManualIrrigationOutput> result = service.findByPeriod(areaId, day(period[0]), day(period[1]));
 
-        assertThat(result).extracting(AppliedIrrigationOutput::date)
+        assertThat(result).extracting(ManualIrrigationOutput::date)
                 .containsExactlyElementsOf(expectedDates(offsets, period[0], period[1]));
     }
 
@@ -153,8 +153,8 @@ class PeriodQueryPropertyTest {
             @ForAll @net.jqwik.api.constraints.IntRange(min = 1, max = 400) int gap,
             @ForAll @net.jqwik.api.constraints.IntRange(min = 367, max = 800) int tooLong) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        AppliedIrrigationService service = new AppliedIrrigationService(
-                new InMemoryAppliedIrrigationRepository(), areas, TestData.fixedClock());
+        ManualIrrigationService service = new ManualIrrigationService(
+                new InMemoryManualIrrigationRepository(), areas, TestData.fixedClock());
         UUID areaId = areas.save(TestData.area()).getId();
 
         LocalDate from = day(period[0]);

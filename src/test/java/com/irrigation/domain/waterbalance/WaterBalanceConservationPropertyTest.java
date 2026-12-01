@@ -34,21 +34,21 @@ class WaterBalanceConservationPropertyTest {
         WaterBalanceResult r = calculator.calculate(in);
 
         BigDecimal p = in.precipitation().value();
-        BigDecimal ir = in.appliedIrrigation().value();
+        BigDecimal im = in.manualIrrigation().value();
         BigDecimal etc = in.kc().value().multiply(in.etp().value());
-        BigDecimal delta = p.add(ir).subtract(etc);
+        BigDecimal delta = p.add(im).subtract(etc);
 
         assertThat(r.etc().compareTo(etc)).isZero();
         assertThat(r.afdFinal().subtract(r.afdInitial()).compareTo(delta)).isZero();
         assertThat(r.afdFinal().compareTo(r.afdInitial().add(delta))).isZero();
         if (in.cycleContext().cycleDay().value() == 1) {
-            assertThat(r.idealIrrigation().compareTo(r.afdInitial().subtract(r.afdFinal()))).isZero();
-            assertThat(r.idealIrrigation().compareTo(etc.subtract(p).subtract(ir))).isZero();
+            assertThat(r.waterDeficit().compareTo(r.afdInitial().subtract(r.afdFinal()))).isZero();
+            assertThat(r.waterDeficit().compareTo(etc.subtract(p).subtract(im))).isZero();
         } else {
             BigDecimal cadTimesF = r.cad().multiply(in.availabilityFactor().value());
-            assertThat(r.idealIrrigation().compareTo(cadTimesF.subtract(r.afdFinal()))).isZero();
+            assertThat(r.waterDeficit().compareTo(cadTimesF.subtract(r.afdFinal()))).isZero();
             // DH − (AFDi − AFDf) = CAD × F − AFDi: o desvio da AFDi em relação ao nível de referência
-            assertThat(r.idealIrrigation().subtract(r.afdInitial().subtract(r.afdFinal())).compareTo(
+            assertThat(r.waterDeficit().subtract(r.afdInitial().subtract(r.afdFinal())).compareTo(
                     cadTimesF.subtract(r.afdInitial()))).isZero();
         }
     }
@@ -59,7 +59,7 @@ class WaterBalanceConservationPropertyTest {
         WaterBalanceResult r = calculator.calculate(in);
         BigDecimal expected = r.afdInitial()
                 .add(in.precipitation().value())
-                .add(in.appliedIrrigation().value())
+                .add(in.manualIrrigation().value())
                 .subtract(in.kc().value().multiply(in.etp().value()));
 
         // Sem limite superior (CAD) nem inferior (zero): o valor bruto é preservado.

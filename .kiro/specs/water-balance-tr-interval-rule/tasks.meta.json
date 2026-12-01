@@ -115,6 +115,128 @@
         "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
         "timestamp": 1795828972883
       }
+    ],
+    "5. Fase 8: escrever o teste exploratório da renomeação IR para IM e I para DH (código NÃO renomeado)": [
+      {
+        "executionId": "8870901b-dc96-45f1-aa5c-d7eafec68616",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795829416272
+      },
+      {
+        "executionId": "8870901b-dc96-45f1-aa5c-d7eafec68616",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795829889340
+      }
+    ],
+    "6.1 Migração V8 e teste de migração (dados e trigger preservados)": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795867844960
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795868125340
+      }
+    ],
+    "6.2 Renomeação em domínio, aplicação e persistência (código e testes que compilam juntos)": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795868130305
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795868750688
+      }
+    ],
+    "6.3 API: controlador, DTOs, OpenAPI, pré-condição na resposta e endpoint antigo removido": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795868751509
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795869569303
+      }
+    ],
+    "6.4 Testes existentes, suporte e fixtures (renomeação, sem mudar valores esperados)": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795869569626
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795870428946
+      }
+    ],
+    "6.5 Testes novos da renomeação": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795870429197
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795870918130
+      }
+    ],
+    "6.6 Verificar que o teste exploratório da renomeação agora passa": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795870918284
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795871473611
+      }
+    ],
+    "6.7 Verificar que os testes de preservação continuam passando": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795871474332
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795871971121
+      }
+    ],
+    "6.8 Portão único da Fase 9": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795871971890
+      },
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795872266386
+      }
+    ],
+    "6. Fase 9: renomeação IR para IM e I para DH (migração V8 e código, mudança mecânica sem alterar valores)": [
+      {
+        "executionId": "46ea409f-b870-4b48-866b-860f93996a36",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795872266614
+      }
+    ],
+    "7. Fase 10: atualizar a documentação (spec anterior, README, ADRs e `bugfix.md`)": [
+      {
+        "executionId": "415a70d7-6c3f-4da2-b5d3-b1f8ab83a372",
+        "chatSessionId": "sess_32c3f710-16b3-4007-aca2-26bff946cdfa",
+        "timestamp": 1795877044819
+      }
     ]
   }
 }

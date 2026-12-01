@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>Para qualquer entrada válida no primeiro dia do plano, {@code AFDi = CAD × F}, com F em (0, 1]
  * usado diretamente (sem dividir por 100). A comparação é exata ({@code compareTo}). O valor da AFDf
  * anterior não influencia o resultado: o primeiro dia só aceita {@code previousAfdFinal} nulo, e a
- * AFDi não muda quando variam as entradas do dia (ETP, P, IR, KC e taxa do aspersor).
+ * AFDi não muda quando variam as entradas do dia (ETP, P, IM, KC e taxa do aspersor).
  *
  * <p><b>Validates: Requirements 8.1</b>
  */
@@ -59,7 +59,7 @@ class FirstDayAfdInitialPropertyTest {
         return Combinators.combine(
                 decimals(0, 100_000, 2),   // ETP 0 a 1000 mm
                 decimals(0, 100_000, 2),   // P 0 a 1000 mm
-                decimals(0, 100_000, 2),   // IR 0 a 1000 mm
+                decimals(0, 100_000, 2),   // IM 0 a 1000 mm
                 decimals(1, 200, 2),       // KC (0, 2]
                 decimals(1, 5_000_000, 4)) // taxa do aspersor (0, 500]
                 .as(DailyInputs::new);
@@ -85,7 +85,7 @@ class FirstDayAfdInitialPropertyTest {
         return new WaterBalanceInputs(
                 new EtpDepth(d.etp()),
                 new PrecipitationDepth(d.precipitation()),
-                new AppliedIrrigationDepth(d.irrigation()),
+                new ManualIrrigationDepth(d.irrigation()),
                 new GravimetricWaterContent(s.fieldCapacity()),
                 new GravimetricWaterContent(s.wiltingPoint()),
                 new BulkDensity(s.bulkDensity()),
@@ -137,7 +137,7 @@ class FirstDayAfdInitialPropertyTest {
         assertThatThrownBy(() -> new WaterBalanceInputs(
                 new EtpDepth(day.etp()),
                 new PrecipitationDepth(day.precipitation()),
-                new AppliedIrrigationDepth(day.irrigation()),
+                new ManualIrrigationDepth(day.irrigation()),
                 new GravimetricWaterContent(soil.fieldCapacity()),
                 new GravimetricWaterContent(soil.wiltingPoint()),
                 new BulkDensity(soil.bulkDensity()),

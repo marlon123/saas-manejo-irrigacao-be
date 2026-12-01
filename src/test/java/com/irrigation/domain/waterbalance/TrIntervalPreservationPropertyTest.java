@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * vira {@code firstDayOfFirstPlan}. Os casos de "dia seguinte" passam a usar {@code cycleDay = 1}
  * (grupo {@code laterPlanFirstDayNonPositiveDeficit}) ou só as grandezas inalteradas
  * (grupos da cadeia e do Operating_Time, com qualquer contexto). Na Fase 9 mudam só os nomes:
- * {@code AppliedIrrigationDepth} → {@code ManualIrrigationDepth} e {@code idealIrrigation} →
+ * {@code ManualIrrigationDepth} → {@code ManualIrrigationDepth} e {@code waterDeficit} →
  * {@code waterDeficit}.
  */
 class TrIntervalPreservationPropertyTest {
@@ -104,7 +104,7 @@ class TrIntervalPreservationPropertyTest {
         return new WaterBalanceInputs(
                 new EtpDepth(d.etp()),
                 new PrecipitationDepth(d.precipitation()),
-                new AppliedIrrigationDepth(d.im()),
+                new ManualIrrigationDepth(d.im()),
                 new GravimetricWaterContent(p.cc()),
                 new GravimetricWaterContent(p.pmp()),
                 new BulkDensity(p.density()),
@@ -117,14 +117,14 @@ class TrIntervalPreservationPropertyTest {
                 context);
     }
 
-    /** DH (hoje chamado de Irrigação Ideal). */
+    /** DH (déficit hídrico), resultado calculado do dia. */
     private static BigDecimal deficitOf(WaterBalanceResult r) {
-        return r.idealIrrigation();
+        return r.waterDeficit();
     }
 
-    /** IM (hoje chamado de Irrigação Real), lido das entradas. */
+    /** IM (hoje chamado de Irrigação Manual), lido das entradas. */
     private static BigDecimal imOf(WaterBalanceInputs in) {
-        return in.appliedIrrigation().value();
+        return in.manualIrrigation().value();
     }
 
     // ------------------------------------------------------------------ geradores

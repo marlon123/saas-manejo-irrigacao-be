@@ -1,13 +1,13 @@
 package com.irrigation.application;
 
-import com.irrigation.application.dto.AppliedIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.CropInput;
 import com.irrigation.application.dto.CropStageInput;
 import com.irrigation.application.dto.DailyWeatherInput;
 import com.irrigation.application.dto.ManagementPlanInput;
 import com.irrigation.application.dto.SoilProfileInput;
-import com.irrigation.application.service.AppliedIrrigationService;
+import com.irrigation.application.service.ManualIrrigationService;
 import com.irrigation.application.service.AreaService;
 import com.irrigation.application.service.CropService;
 import com.irrigation.application.service.DailyWeatherService;
@@ -20,7 +20,7 @@ import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryDailyWeatherRepository;
 import com.irrigation.support.InMemoryManagementPlanRepository;
@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>No domínio, cada value object aceita o valor se e somente se ele está na faixa e na escala dos requisitos
  * (e rejeita com {@link IllegalArgumentException}). Nos serviços de cadastro (área, cultura, solo), de plano, de
- * meteorologia e de irrigação real, um valor fora da faixa gera uma violação com o nome do campo da API e nenhuma
+ * meteorologia e de irrigação manual, um valor fora da faixa gera uma violação com o nome do campo da API e nenhuma
  * persistência ocorre.
  */
 @PropertyDefaults(tries = 200)
@@ -73,7 +73,7 @@ class RangeLimitsPropertyTest {
             "SprinklerRate", 4,
             "EtpDepth", 2,
             "PrecipitationDepth", 2,
-            "AppliedIrrigationDepth", 2);
+            "ManualIrrigationDepth", 2);
 
     // =====================================================================================
     // Geradores
@@ -387,7 +387,7 @@ class RangeLimitsPropertyTest {
         list.add(weatherScenario("precipitationMm", "PrecipitationDepth", (p, etp) -> TestData.dailyWeatherInput(
                 TestData.TODAY.minusDays(1), etp.toPlainString(), p.toPlainString())));
 
-        // ---- Irrigação real (Req 6.2, 6.3)
+        // ---- Irrigação manual (Req 6.2, 6.3)
         list.add(irrigationScenario());
 
         return List.copyOf(list);
@@ -510,17 +510,17 @@ class RangeLimitsPropertyTest {
         });
     }
 
-    // ---- Irrigação real
+    // ---- Irrigação manual
 
     private static Scenario irrigationScenario() {
-        return new Scenario("IrrigaçãoReal.appliedIrrigationMm", "appliedIrrigationMm",
-                spec("AppliedIrrigationDepth"), 2, ALWAYS, value -> {
+        return new Scenario("IrrigaçãoReal.manualIrrigationMm", "manualIrrigationMm",
+                spec("ManualIrrigationDepth"), 2, ALWAYS, value -> {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-            InMemoryAppliedIrrigationRepository irrigations = new InMemoryAppliedIrrigationRepository();
+            InMemoryManualIrrigationRepository irrigations = new InMemoryManualIrrigationRepository();
             Area area = areas.save(TestData.area());
-            AppliedIrrigationService service =
-                    new AppliedIrrigationService(irrigations, areas, TestData.fixedClock());
-            AppliedIrrigationInput input = new AppliedIrrigationInput(TestData.TODAY.minusDays(1), value);
+            ManualIrrigationService service =
+                    new ManualIrrigationService(irrigations, areas, TestData.fixedClock());
+            ManualIrrigationInput input = new ManualIrrigationInput(TestData.TODAY.minusDays(1), value);
             return attempt(irrigations::count, () -> service.upsert(area.getId(), input));
         });
     }

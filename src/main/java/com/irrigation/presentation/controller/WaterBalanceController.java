@@ -53,7 +53,7 @@ public class WaterBalanceController {
 
     @PostMapping("/calculate")
     @Operation(summary = "Calcula o balanço hídrico de um dia",
-            description = "Exige meteorologia, irrigação real, plano de manejo e dados de solo e cultura. "
+            description = "Exige meteorologia, irrigação manual, plano de manejo e dados de solo e cultura. "
                     + "O corpo leva só a data: o dia do ciclo (cycleDay) é derivado do plano, e enviá-lo gera 400. "
                     + "O intervalo mínimo de rega (TR) vem do plano. Os dias anteriores devem estar calculados. "
                     + "Responde 409 se já há processamento na área.")

@@ -3,7 +3,7 @@ package com.irrigation.application.service;
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.ReprocessWaterBalanceInput;
 import com.irrigation.application.dto.WaterBalanceOutput;
-import com.irrigation.domain.model.AppliedIrrigation;
+import com.irrigation.domain.model.ManualIrrigation;
 import com.irrigation.domain.model.Area;
 import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWaterBalance;
@@ -20,7 +20,7 @@ import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.PageRequest;
 import com.irrigation.domain.repository.SoilProfileRepository;
 import com.irrigation.support.FakeAreaOperationLock;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryDailyWaterBalanceRepository;
 import com.irrigation.support.InMemoryDailyWeatherRepository;
@@ -78,7 +78,7 @@ final class WaterBalanceServiceHarness {
         query = new WaterBalanceQueryService(balances, areas);
     }
 
-    /** Cenário A: área, solo, cultura e plano (F = 0,50, 6 mm/h), com meteorologia e IR dos {@code days} dias. */
+    /** Cenário A: área, solo, cultura e plano (F = 0,50, 6 mm/h), com meteorologia e IM dos {@code days} dias. */
     static WaterBalanceServiceHarness scenarioA(int days) {
         WaterBalanceServiceHarness h = new WaterBalanceServiceHarness();
         h.registerBase();
@@ -86,7 +86,7 @@ final class WaterBalanceServiceHarness {
         return h;
     }
 
-    /** Cadastra área, solo, cultura e plano do Cenário A, sem meteorologia nem IR. */
+    /** Cadastra área, solo, cultura e plano do Cenário A, sem meteorologia nem IM. */
     void registerBase() {
         Area area = TestData.area();
         areas.save(area);
@@ -99,14 +99,14 @@ final class WaterBalanceServiceHarness {
         plans.save(plan);
     }
 
-    /** Meteorologia e IR (inclusive os dias com IR zero) dos dias 1 a {@code days} do Cenário A. */
+    /** Meteorologia e IM (inclusive os dias com IM zero) dos dias 1 a {@code days} do Cenário A. */
     void seedScenarioDays(int days) {
         for (DailyWeather w : TestData.scenarioWeather(areaId, days)) {
             weather.upsert(w);
         }
         for (int i = 0; i < days; i++) {
-            irrigation.upsert(TestData.appliedIrrigation(areaId, TestData.scenarioDate(i + 1),
-                    TestData.SCENARIO_A_IRRIGATION.get(i)));
+            irrigation.upsert(TestData.manualIrrigation(areaId, TestData.scenarioDate(i + 1),
+                    TestData.SCENARIO_A_MANUAL_IRRIGATION.get(i)));
         }
     }
 
@@ -264,7 +264,7 @@ final class WaterBalanceServiceHarness {
     }
 
     /** Irrigação aplicada em memória que permite "apagar" datas. */
-    static final class HideableIrrigationRepository extends InMemoryAppliedIrrigationRepository {
+    static final class HideableIrrigationRepository extends InMemoryManualIrrigationRepository {
         private final Set<LocalDate> hidden = new HashSet<>();
 
         void hide(LocalDate date) {
@@ -272,7 +272,7 @@ final class WaterBalanceServiceHarness {
         }
 
         @Override
-        public Optional<AppliedIrrigation> findByAreaAndDate(UUID areaId, LocalDate date) {
+        public Optional<ManualIrrigation> findByAreaAndDate(UUID areaId, LocalDate date) {
             return hidden.contains(date) ? Optional.empty() : super.findByAreaAndDate(areaId, date);
         }
     }

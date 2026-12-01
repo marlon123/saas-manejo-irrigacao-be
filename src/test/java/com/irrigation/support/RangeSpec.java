@@ -1,6 +1,6 @@
 package com.irrigation.support;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AreaInHectares;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -86,5 +86,5 @@ public record RangeSpec(
             new RangeSpec("SprinklerRate", SprinklerRate::new, d("0"), false, d("500")),
             new RangeSpec("EtpDepth", EtpDepth::new, d("0"), true, d("1000")),
             new RangeSpec("PrecipitationDepth", PrecipitationDepth::new, d("0"), true, d("1000")),
-            new RangeSpec("AppliedIrrigationDepth", AppliedIrrigationDepth::new, d("0"), true, d("1000")));
+            new RangeSpec("ManualIrrigationDepth", ManualIrrigationDepth::new, d("0"), true, d("1000")));
 }

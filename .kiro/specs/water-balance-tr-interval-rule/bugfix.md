@@ -95,7 +95,7 @@ Os exemplos numéricos, a lista de impactos e os pontos em aberto estão no anex
 
 3.5 WHEN um reprocessamento é feito THEN the system SHALL CONTINUE TO criar uma revisão `n + 1` corrente por dia, marcar a anterior como não corrente, executar em uma transação única, abortar sem gravar nada se um dia violar pré-condição (422 com a data) e usar bloqueio por área (409)
 
-3.6 WHEN um cálculo é solicitado THEN the system SHALL CONTINUE TO verificar nesta ordem formato (400), área (404), pré-condições (422), recusar data já calculada (422), exigir os dias anteriores calculados em ordem (422) e recusar datas fora de plano ou antes do primeiro plano
+3.6 WHEN um cálculo é solicitado THEN the system SHALL CONTINUE TO verificar nesta ordem formato (400), área (404), bloqueio por área (409), data fora de plano (422; a data anterior ao primeiro plano da área continua sendo recusada com 400 em `date`), balanço corrente já existente para a data (422), pré-condições de dados (422) e lacuna de histórico, isto é, dias anteriores sem balanço calculado em ordem (422)
 
 3.7 WHEN um plano é criado ou atualizado com F, taxa do aspersor, datas, cultura ou solo THEN the system SHALL CONTINUE TO aplicar as validações atuais, a regra de um único plano ativo, a ausência de sobreposição, a recusa de trocar cultura ou solo com balanços e a recusa de `endDate` anterior ao último dia calculado
 

@@ -64,13 +64,13 @@ class WaterBalanceReprocessTest {
         String[] afdInitial = {"32", "26", "27", "22", "26", "22"};
         String[] afdFinal = {"26", "27", "22", "26", "22", "10"};
         // DH a partir do dia 2 = CAD × F (36) − AFDf
-        String[] ideal = {"10", "9", "14", "10", "14", "26"};
+        String[] deficit = {"10", "9", "14", "10", "14", "26"};
         for (int i = 0; i < 6; i++) {
             DailyWaterBalance stored = h.current(i + 2);
             assertThat(stored.revision()).isEqualTo(2);
             assertThat(stored.result().afdInitial()).isEqualByComparingTo(afdInitial[i]);
             assertThat(stored.result().afdFinal()).isEqualByComparingTo(afdFinal[i]);
-            assertThat(stored.result().idealIrrigation()).isEqualByComparingTo(ideal[i]);
+            assertThat(stored.result().waterDeficit()).isEqualByComparingTo(deficit[i]);
             assertThat(out.get(i).id()).isEqualTo(stored.id());
         }
         // dia 2: ETc = 6, DH = 10 > 0, mas a referência é o dia 1 (1 dia < TR = 4): bloqueado, tempo zero
@@ -264,8 +264,8 @@ class WaterBalanceReprocessTest {
     }
 
     @Test
-    @DisplayName("Req 13.4: Irrigação Real ausente no último dia também aborta tudo")
-    void missingAppliedIrrigationOnLastDayAbortsEverything() {
+    @DisplayName("Req 13.4: Irrigação Manual ausente no último dia também aborta tudo")
+    void missingManualIrrigationOnLastDayAbortsEverything() {
         h.calculateDays(7);
         List<DailyWaterBalance> before = snapshot();
         h.irrigation.hide(scenarioDate(7));

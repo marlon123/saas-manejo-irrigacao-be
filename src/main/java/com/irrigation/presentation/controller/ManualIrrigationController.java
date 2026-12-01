@@ -1,11 +1,11 @@
 package com.irrigation.presentation.controller;
 
-import com.irrigation.application.service.AppliedIrrigationService;
+import com.irrigation.application.service.ManualIrrigationService;
 import com.irrigation.presentation.docs.BadRequestResponse;
 import com.irrigation.presentation.docs.NotFoundResponse;
-import com.irrigation.presentation.dto.AppliedIrrigationRequest;
-import com.irrigation.presentation.dto.AppliedIrrigationResponse;
-import com.irrigation.presentation.mapper.AppliedIrrigationDtoMapper;
+import com.irrigation.presentation.dto.ManualIrrigationRequest;
+import com.irrigation.presentation.dto.ManualIrrigationResponse;
+import com.irrigation.presentation.mapper.ManualIrrigationDtoMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -25,40 +25,40 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Endpoints da Irrigação Real (IR) diária de uma área (Req 6).
+ * Endpoints da Irrigação manual (IM) diária de uma área (Req 6).
  */
 @RestController
-@RequestMapping("/api/v1/areas/{areaId}/applied-irrigation")
-@Tag(name = "Irrigação real", description = "Lâmina de irrigação efetivamente aplicada por dia e área")
-public class AppliedIrrigationController {
+@RequestMapping("/api/v1/areas/{areaId}/manual-irrigation")
+@Tag(name = "Irrigação manual", description = "Irrigação manual (IM) informada por dia e área, usada em AFDf")
+public class ManualIrrigationController {
 
-    private final AppliedIrrigationService service;
-    private final AppliedIrrigationDtoMapper mapper;
+    private final ManualIrrigationService service;
+    private final ManualIrrigationDtoMapper mapper;
 
-    public AppliedIrrigationController(AppliedIrrigationService service, AppliedIrrigationDtoMapper mapper) {
+    public ManualIrrigationController(ManualIrrigationService service, ManualIrrigationDtoMapper mapper) {
         this.service = service;
         this.mapper = mapper;
     }
 
     @PostMapping
-    @Operation(summary = "Registra a irrigação real de um dia (upsert)",
+    @Operation(summary = "Registra a irrigação manual de um dia (upsert)",
             description = "A data vai no corpo. Se já existir registro para a área e a data, ele é substituído. "
                     + "Responde 200 com o registro persistido.")
     @ApiResponse(responseCode = "200", description = "Registro gravado")
     @BadRequestResponse
     @NotFoundResponse
-    public AppliedIrrigationResponse upsert(
-            @PathVariable UUID areaId, @Valid @RequestBody AppliedIrrigationRequest request) {
+    public ManualIrrigationResponse upsert(
+            @PathVariable UUID areaId, @Valid @RequestBody ManualIrrigationRequest request) {
         return mapper.toResponse(service.upsert(areaId, mapper.toInput(request)));
     }
 
     @GetMapping
-    @Operation(summary = "Lista a irrigação real de um período",
+    @Operation(summary = "Lista a irrigação manual de um período",
             description = "Período inclusivo, de até 366 dias, com datas no formato yyyy-MM-dd.")
     @ApiResponse(responseCode = "200", description = "Registros do período (lista vazia se não houver)")
     @BadRequestResponse
     @NotFoundResponse
-    public List<AppliedIrrigationResponse> list(
+    public List<ManualIrrigationResponse> list(
             @PathVariable UUID areaId,
             @Parameter(description = "Data inicial (yyyy-MM-dd)", required = true)
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

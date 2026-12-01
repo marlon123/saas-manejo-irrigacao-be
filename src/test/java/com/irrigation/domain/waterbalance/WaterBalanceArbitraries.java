@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -80,10 +80,10 @@ final class WaterBalanceArbitraries {
         return Combinators.combine(
                         depthMm(), depthMm(), depthMm(), kc(), availabilityFactor(), sprinklerRate(),
                         previousAfdFinal, firstDay ? firstDayContext() : cycleContext())
-                .as((etp, p, ir, kc, f, rate, prev, ctx) -> new WaterBalanceInputs(
+                .as((etp, p, im, kc, f, rate, prev, ctx) -> new WaterBalanceInputs(
                         new EtpDepth(etp),
                         new PrecipitationDepth(p),
-                        new AppliedIrrigationDepth(ir),
+                        new ManualIrrigationDepth(im),
                         new GravimetricWaterContent(new BigDecimal("30")),
                         new GravimetricWaterContent(new BigDecimal("15")),
                         new BulkDensity(new BigDecimal("1.2")),

@@ -1,6 +1,6 @@
 package com.irrigation.application.service;
 
-import com.irrigation.application.dto.AppliedIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.CropInput;
 import com.irrigation.application.dto.CropStageInput;
@@ -14,7 +14,7 @@ import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
 import com.irrigation.support.FakeAreaOperationLock;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryDailyWaterBalanceRepository;
 import com.irrigation.support.InMemoryDailyWeatherRepository;
@@ -52,7 +52,7 @@ import static org.mockito.Mockito.never;
 /**
  * Propriedade 13: coleta completa de violações.
  *
- * <p>Requisições de plano, meteorologia, irrigação real, cálculo, solo e cultura com subconjuntos arbitrários
+ * <p>Requisições de plano, meteorologia, irrigação manual, cálculo, solo e cultura com subconjuntos arbitrários
  * de campos inválidos ou ausentes (inclusive o corpo inteiro ausente) resultam em {@link ValidationFailedException} cujas violações são
  * exatamente o conjunto de campos inválidos: nenhum a menos, nenhum a mais e sem duplicatas, sempre com o
  * nome do campo da API. Nada é persistido.
@@ -310,30 +310,30 @@ class CompleteViolationCollectionPropertyTest {
         assertThat(repository.count()).isZero();
     }
 
-    // ------------------------------------------------------------- irrigação real
+    // ------------------------------------------------------------- irrigação manual
 
     @Provide
-    Arbitrary<Case<AppliedIrrigationInput>> irrigationInputs() {
+    Arbitrary<Case<ManualIrrigationInput>> irrigationInputs() {
         Arbitrary<Opt<BigDecimal>> depth = decimalOpt(new String[]{"0", "12.34", "1000", "0.01"},
                 new String[]{null, "-0.01", "1000.01", "1.234"});
-        Arbitrary<Case<AppliedIrrigationInput>> fields = Combinators.combine(pastOrTodayDate(), depth)
-                .as((date, ir) -> {
+        Arbitrary<Case<ManualIrrigationInput>> fields = Combinators.combine(pastOrTodayDate(), depth)
+                .as((date, im) -> {
                     Set<String> expected = new HashSet<>();
                     mark(expected, "date", date);
-                    mark(expected, "appliedIrrigationMm", ir);
-                    return new Case<>(new AppliedIrrigationInput(date.value(), ir.value()), expected);
+                    mark(expected, "manualIrrigationMm", im);
+                    return new Case<>(new ManualIrrigationInput(date.value(), im.value()), expected);
                 });
-        Case<AppliedIrrigationInput> noBody = new Case<>(null, Set.of("date", "appliedIrrigationMm"));
+        Case<ManualIrrigationInput> noBody = new Case<>(null, Set.of("date", "manualIrrigationMm"));
         return Arbitraries.frequencyOf(Tuple.of(9, fields), Tuple.of(1, Arbitraries.just(noBody)));
     }
 
     // Feature: irrigation-water-balance-module, Property 13: Coleta completa de violações
     @Property(tries = 200)
-    void appliedIrrigationReportsExactlyTheInvalidFields(@ForAll("irrigationInputs") Case<AppliedIrrigationInput> c) {
+    void manualIrrigationReportsExactlyTheInvalidFields(@ForAll("irrigationInputs") Case<ManualIrrigationInput> c) {
         net.jqwik.api.Assume.that(!c.expected().isEmpty());
-        InMemoryAppliedIrrigationRepository repository = new InMemoryAppliedIrrigationRepository();
+        InMemoryManualIrrigationRepository repository = new InMemoryManualIrrigationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        AppliedIrrigationService service = new AppliedIrrigationService(repository, areas, TestData.fixedClock());
+        ManualIrrigationService service = new ManualIrrigationService(repository, areas, TestData.fixedClock());
         UUID areaId = areas.save(TestData.area()).getId();
 
         assertExactViolations(() -> service.upsert(areaId, c.input()), c.expected());
@@ -381,7 +381,7 @@ class CompleteViolationCollectionPropertyTest {
                     new InMemoryAreaRepository(new InMemoryRecommendationRepository()),
                     new InMemoryManagementPlanRepository().connectBalances(balances),
                     mock(SoilProfileRepository.class), mock(CropRepository.class),
-                    new InMemoryDailyWeatherRepository(), new InMemoryAppliedIrrigationRepository(),
+                    new InMemoryDailyWeatherRepository(), new InMemoryManualIrrigationRepository(),
                     balances, lock, TestData.fixedClock());
             return new CalculationFixture(balances, lock, service);
         }

@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -74,7 +74,7 @@ class AfdContinuityPropertyTest {
                 tr,
                 decimals(0, 100_000, 2),   // ETP 0 a 1000 mm
                 decimals(0, 100_000, 2),   // P 0 a 1000 mm
-                decimals(0, 100_000, 2),   // IR 0 a 1000 mm
+                decimals(0, 100_000, 2),   // IM 0 a 1000 mm
                 decimals(1, 200, 2),       // KC (0, 2]
                 decimals(1, 5_000_000, 4)) // taxa (0, 500]
                 .as(Day::new)
@@ -85,7 +85,7 @@ class AfdContinuityPropertyTest {
         return new WaterBalanceInputs(
                 new EtpDepth(d.etp()),
                 new PrecipitationDepth(d.precipitation()),
-                new AppliedIrrigationDepth(d.irrigation()),
+                new ManualIrrigationDepth(d.irrigation()),
                 new GravimetricWaterContent(p.fieldCapacity()),
                 new GravimetricWaterContent(p.wiltingPoint()),
                 new BulkDensity(p.bulkDensity()),
@@ -136,7 +136,7 @@ class AfdContinuityPropertyTest {
                         .as("AFDi do dia %d", i + 1).isZero();
             }
 
-            // AFDf = AFDi + P + IR - ETP×KC, sem limitar (Req 8.3), recalculada de forma independente
+            // AFDf = AFDi + P + IM - ETP×KC, sem limitar (Req 8.3), recalculada de forma independente
             BigDecimal etc = day.etp().multiply(day.kc());
             expectedAfdi = result.afdInitial();
             BigDecimal expectedFinal = expectedAfdi

@@ -7,7 +7,7 @@ import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.SoilProfile;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -92,7 +92,7 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         BigDecimal afdFinal = new BigDecimal("-27.9876543210987");
         WaterBalanceInputs inputs = new WaterBalanceInputs(
                 new EtpDepth(bd("5.250")), new PrecipitationDepth(bd("1.500")),
-                new AppliedIrrigationDepth(bd("2.750")),
+                new ManualIrrigationDepth(bd("2.750")),
                 new GravimetricWaterContent(bd("30.50")), new GravimetricWaterContent(bd("15.25")),
                 new BulkDensity(bd("1.350")), new RootDepth(bd("400.00")), new Kc(bd("0.85")),
                 new AvailabilityFactor(bd("0.3333")), new SprinklerRate(bd("12.5000")),
@@ -133,7 +133,7 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
     }
 
     @Test
-    void negativeIdealIrrigationAndZeroOperatingTimeRoundTrip() {
+    void negativeWaterDeficitAndZeroOperatingTimeRoundTrip() {
         Fixture f = fixture();
         DailyWaterBalance base = balance(f, DAY, 1, true);
         WaterBalanceResult result = new WaterBalanceResult(bd("5"), bd("72"), bd("27"), bd("28"), bd("-1"),
@@ -141,7 +141,7 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         DailyWaterBalance negative = new DailyWaterBalance(base.id(), base.areaId(), base.date(), base.cropId(),
                 base.soilProfileId(), base.managementPlanId(),
                 new WaterBalanceInputs(base.inputs().etp(), base.inputs().precipitation(),
-                        base.inputs().appliedIrrigation(), base.inputs().fieldCapacity(),
+                        base.inputs().manualIrrigation(), base.inputs().fieldCapacity(),
                         base.inputs().permanentWiltingPoint(), base.inputs().bulkDensity(),
                         base.inputs().rootDepth(), base.inputs().kc(), base.inputs().availabilityFactor(),
                         base.inputs().sprinklerRate(), false, bd("27"), base.inputs().cycleContext()),
@@ -150,7 +150,7 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         balances.insert(negative);
 
         DailyWaterBalance found = balances.findCurrent(f.areaId(), DAY).orElseThrow();
-        assertThat(found.result().idealIrrigation()).isEqualByComparingTo("-1");
+        assertThat(found.result().waterDeficit()).isEqualByComparingTo("-1");
         assertThat(found.result().operatingTimeHours()).isEqualByComparingTo("0");
         assertThat(found.result().recommended()).isFalse();
     }
@@ -410,7 +410,7 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
 
         assertThat(names).hasSize(4).allSatisfy(name -> {
             assertThat(name).contains("water_balance");
-            assertThat(name).doesNotContain("management_plan", "daily_weather", "applied_irrigation");
+            assertThat(name).doesNotContain("management_plan", "daily_weather", "manual_irrigation");
         });
     }
 }

@@ -10,7 +10,7 @@ import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.SoilProfile;
-import com.irrigation.domain.repository.AppliedIrrigationRepository;
+import com.irrigation.domain.repository.ManualIrrigationRepository;
 import com.irrigation.domain.repository.AreaOperationLock;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.CropRepository;
@@ -73,7 +73,7 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     DailyWeatherRepository weathers;
     @Autowired
-    AppliedIrrigationRepository irrigations;
+    ManualIrrigationRepository irrigations;
     @Autowired
     AreaOperationLock lock;
     @Autowired
@@ -228,7 +228,7 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
     // Apoio
     // ------------------------------------------------------------------------------------
 
-    /** Área do Cenário A com meteorologia e Irrigação Real (inclusive zero) dos {@link #DAYS} primeiros dias. */
+    /** Área do Cenário A com meteorologia e Irrigação Manual (inclusive zero) dos {@link #DAYS} primeiros dias. */
     private UUID newScenarioArea() {
         Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"));
         SoilProfile soil = soilProfiles.save(TestData.scenarioSoilProfile());
@@ -237,8 +237,8 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
         assertThat(plan.getStartDate()).isEqualTo(TestData.scenarioDate(1));
         TestData.scenarioWeather(area.getId(), DAYS).forEach(weathers::upsert);
         for (int i = 0; i < DAYS; i++) {
-            irrigations.upsert(TestData.appliedIrrigation(area.getId(), TestData.scenarioDate(i + 1),
-                    TestData.SCENARIO_A_IRRIGATION.get(i)));
+            irrigations.upsert(TestData.manualIrrigation(area.getId(), TestData.scenarioDate(i + 1),
+                    TestData.SCENARIO_A_MANUAL_IRRIGATION.get(i)));
         }
         return area.getId();
     }

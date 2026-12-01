@@ -2,7 +2,7 @@ package com.irrigation.application.waterbalance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -165,7 +165,7 @@ class PresentationPolicyPropertyTest {
         return new WaterBalanceInputs(
                 new EtpDepth(etp),
                 base.precipitation(),
-                base.appliedIrrigation(),
+                base.manualIrrigation(),
                 base.fieldCapacity(),
                 base.permanentWiltingPoint(),
                 base.bulkDensity(),
@@ -221,10 +221,10 @@ class PresentationPolicyPropertyTest {
                         Arbitraries.integers().between(1, 200).map(i -> BigDecimal.valueOf(i, 2)),
                         Arbitraries.integers().between(1, 100).map(i -> BigDecimal.valueOf(i, 2)),
                         Arbitraries.integers().between(1, 5_000_000).map(i -> BigDecimal.valueOf(i, 4)))
-                .as((etp, p, ir, kc, f, rate) -> new WaterBalanceInputs(
+                .as((etp, p, im, kc, f, rate) -> new WaterBalanceInputs(
                         new EtpDepth(etp),
                         new PrecipitationDepth(p),
-                        new AppliedIrrigationDepth(ir),
+                        new ManualIrrigationDepth(im),
                         new GravimetricWaterContent(new BigDecimal("30")),
                         new GravimetricWaterContent(new BigDecimal("15")),
                         new BulkDensity(new BigDecimal("1.2")),

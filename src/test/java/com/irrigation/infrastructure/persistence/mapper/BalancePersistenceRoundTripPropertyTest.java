@@ -1,7 +1,7 @@
 package com.irrigation.infrastructure.persistence.mapper;
 
 import com.irrigation.domain.model.DailyWaterBalance;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -63,7 +63,7 @@ class BalancePersistenceRoundTripPropertyTest {
         WaterBalanceInputs e = original.inputs();
         same(a.etp().value(), e.etp().value(), "ETP");
         same(a.precipitation().value(), e.precipitation().value(), "P");
-        same(a.appliedIrrigation().value(), e.appliedIrrigation().value(), "IR");
+        same(a.manualIrrigation().value(), e.manualIrrigation().value(), "IM");
         same(a.fieldCapacity().value(), e.fieldCapacity().value(), "CC");
         same(a.permanentWiltingPoint().value(), e.permanentWiltingPoint().value(), "PMP");
         same(a.bulkDensity().value(), e.bulkDensity().value(), "D");
@@ -85,7 +85,7 @@ class BalancePersistenceRoundTripPropertyTest {
         same(ra.cad(), re.cad(), "CAD");
         same(ra.afdInitial(), re.afdInitial(), "AFDi");
         same(ra.afdFinal(), re.afdFinal(), "AFDf");
-        same(ra.idealIrrigation(), re.idealIrrigation(), "I");
+        same(ra.waterDeficit(), re.waterDeficit(), "I");
         same(ra.operatingTimeHours(), re.operatingTimeHours(), "tempo");
         assertThat(ra.recommended()).isEqualTo(re.recommended());
         assertThat(ra.noRecommendationReason()).isEqualTo(re.noRecommendationReason());
@@ -121,8 +121,8 @@ class BalancePersistenceRoundTripPropertyTest {
         assertThat(restored.inputs().cycleContext()).isNull();
         same(restored.result().afdInitial(), original.result().afdInitial(), "AFDi");
         same(restored.result().afdFinal(), original.result().afdFinal(), "AFDf");
-        same(restored.result().idealIrrigation(), original.result().idealIrrigation(), "DH");
-        same(restored.inputs().appliedIrrigation().value(), original.inputs().appliedIrrigation().value(), "IM");
+        same(restored.result().waterDeficit(), original.result().waterDeficit(), "DH");
+        same(restored.inputs().manualIrrigation().value(), original.inputs().manualIrrigation().value(), "IM");
         assertThat(restored.result().recommended()).isEqualTo(original.result().recommended());
         assertThat(restored.result().noRecommendationReason()).isEqualTo(original.result().noRecommendationReason());
         assertThat(restored.inputs().firstDayOfFirstPlan()).isEqualTo(original.inputs().firstDayOfFirstPlan());
@@ -169,7 +169,7 @@ class BalancePersistenceRoundTripPropertyTest {
         Arbitrary<BigDecimal[]> soil = Combinators.combine(pmp, ccDelta, density, root)
                 .as((p, d, bd, z) -> new BigDecimal[]{p.add(d), p, bd, z});
         Arbitrary<BigDecimal[]> weather = Combinators.combine(depth, depth, depth)
-                .as((etp, p, ir) -> new BigDecimal[]{etp, p, ir});
+                .as((etp, p, im) -> new BigDecimal[]{etp, p, im});
         Arbitrary<BigDecimal[]> crop = Combinators.combine(kc, f, rate)
                 .as((k, ff, r) -> new BigDecimal[]{k, ff, r});
 
@@ -187,7 +187,7 @@ class BalancePersistenceRoundTripPropertyTest {
                 .as((s, w, c, prev, firstDay, ctx, firstCtx) -> new WaterBalanceInputs(
                         new EtpDepth(w[0]),
                         new PrecipitationDepth(w[1]),
-                        new AppliedIrrigationDepth(w[2]),
+                        new ManualIrrigationDepth(w[2]),
                         new GravimetricWaterContent(s[0]),
                         new GravimetricWaterContent(s[1]),
                         new BulkDensity(s[2]),

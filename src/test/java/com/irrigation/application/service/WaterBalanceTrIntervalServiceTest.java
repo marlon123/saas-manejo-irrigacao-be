@@ -4,7 +4,7 @@ import com.irrigation.application.dto.WaterBalanceOutput;
 import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.ManagementPlan;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -308,7 +308,7 @@ class WaterBalanceTrIntervalServiceTest {
                                             String afdFinal, boolean recommended) {
         BigDecimal initial = bd(afdInitial);
         WaterBalanceInputs inputs = new WaterBalanceInputs(
-                new EtpDepth(bd("8")), new PrecipitationDepth(bd("0")), new AppliedIrrigationDepth(bd("0")),
+                new EtpDepth(bd("8")), new PrecipitationDepth(bd("0")), new ManualIrrigationDepth(bd("0")),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("20")),
                 new BulkDensity(bd("1.0")), new RootDepth(bd("400")), new Kc(bd("1.0")),
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("5")),

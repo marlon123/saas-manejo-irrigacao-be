@@ -89,7 +89,7 @@ final class TrIntervalScenario {
 
     /** IM do dia (nome vigente: Irrigação Aplicada). */
     void setManualIrrigation(LocalDate date, String mm) {
-        h.irrigation.upsert(TestData.appliedIrrigation(h.areaId, date, mm));
+        h.irrigation.upsert(TestData.manualIrrigation(h.areaId, date, mm));
     }
 
     WaterBalanceOutput calculate(LocalDate date) {
@@ -124,9 +124,9 @@ final class TrIntervalScenario {
         return stored(date).inputs().cycleContext().cycleDay().value();
     }
 
-    /** DH do dia (nome vigente: {@code idealIrrigation}). */
+    /** DH do dia (nome vigente: {@code waterDeficit}). */
     java.math.BigDecimal deficitOf(LocalDate date) {
-        return stored(date).result().idealIrrigation();
+        return stored(date).result().waterDeficit();
     }
 
     String reason(LocalDate date) {

@@ -8,11 +8,13 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] Fase 1: Cadastros opcionais e migração V4 (Solo, Cultura e Área), com a revisão dos testes afetados (A-01)
 - [x] Fase 2: Value objects, `WaterBalanceCalculator` puro e `PresentationRounding`
-- [x] Fase 3: Plano de Manejo, meteorologia e Irrigação Real (migração V5, domínio, persistência e serviços)
+- [x] Fase 3: Plano de Manejo, meteorologia e Irrigação Manual (migração V5, domínio, persistência e serviços)
 - [x] Fase 4: Balanço diário imutável (migração V6), cálculo, reprocessamento e consulta (domínio, persistência e serviços)
 - [x] Fase 5: Controladores, DTOs, tratamento de erros e OpenAPI
 - [x] Fase 6: Testes de integração ponta a ponta, ArchUnit e cobertura
 - [x] Fase 7: README e ADR-006
+
+> **Nota de revisão (spec `water-balance-tr-interval-rule`).** A regra de recomendação e a nomenclatura deste plano foram alteradas pela spec `.kiro/specs/water-balance-tr-interval-rule/`: o TR virou o intervalo mínimo de rega do plano (1 a 10 dias, migração V7), o `cycleDay` passou a ser derivado, o DH tem fórmula nova a partir do `cycleDay = 2`, a metodologia passou a "2.0", e **IR (Irrigação Real) virou IM (Irrigação Manual)** e **I (Irrigação Ideal) virou DH (Déficit Hídrico)** (migração V8). As fases acima **continuam concluídas**: elas entregaram o comportamento original (metodologia "1.0"), e as tarefas abaixo foram mantidas como registro do que foi feito, com os nomes atuais dos conceitos. Onde uma tarefa descreve um valor ou uma regra da versão "1.0", isso está dito entre parênteses.
 
 ### Regras de execução de cada fase
 
@@ -115,21 +117,21 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
   - [x] 6.1 Criar os value objects em `domain.model.valueobjects`
     - `AvailabilityFactor` (F): maior que 0 e no máximo 1, até 4 casas, nunca dividido por 100
     - `SprinklerRate`: maior que 0 e no máximo 500 mm/h, até 4 casas
-    - `EtpDepth`, `PrecipitationDepth` e `AppliedIrrigationDepth`: 0 a 1.000 mm inclusive, até 2 casas (três tipos, para a mensagem citar o campo certo)
-    - `CycleDay` (TR): inteiro maior ou igual a 1, com o limite em uma constante única (A-04)
+    - `EtpDepth`, `PrecipitationDepth` e `ManualIrrigationDepth`: 0 a 1.000 mm inclusive, até 2 casas (três tipos, para a mensagem citar o campo certo)
+    - `CycleDay` (na entrega original, o TR informado a cada cálculo): inteiro maior ou igual a 1, com o limite em uma constante única (A-04). Hoje o TR é `MinIrrigationInterval` (1 a 10, parâmetro do plano) e o `CycleDay` é o dia do plano derivado (spec `water-balance-tr-interval-rule`)
     - Records validados, com `IllegalArgumentException` fora da faixa, como `Kc` e `BulkDensity`
     - _Requisitos: 4.3, 4.4, 5.2, 6.3, 7.4, 10.6_
 
 - [x] 7. Calculador de domínio e política de apresentação
   - [x] 7.1 Criar os tipos de `com.irrigation.domain.waterbalance`
-    - `WaterBalanceInputs` (ETP, P, IR, CC, PMP, D, Z, KC, F, Sprinkler_Rate, `firstDayOfPlan`, `previousAfdFinal`; combinação inválida lança `IllegalArgumentException` no construtor), `WaterBalanceResult` (ETc, CAD, AFDi, AFDf, I, `recommended`, `noRecommendationReason`, `operatingTimeHours`) e o enum `NoRecommendationReason` (`FIRST_DAY_OF_FIRST_CYCLE`)
-    - Constantes `METHODOLOGY_ID = "WATER_BALANCE_AFD"` e `METHODOLOGY_VERSION = "1.0"`
+    - `WaterBalanceInputs` (ETP, P, IM, CC, PMP, D, Z, KC, F, Sprinkler_Rate, `firstDayOfPlan` (hoje `firstDayOfFirstPlan`, com o `cycleContext` acrescentado), `previousAfdFinal`; combinação inválida lança `IllegalArgumentException` no construtor), `WaterBalanceResult` (ETc, CAD, AFDi, AFDf, DH, `recommended`, `noRecommendationReason`, `operatingTimeHours`) e o enum `NoRecommendationReason` (`FIRST_DAY_OF_FIRST_CYCLE`)
+    - Constantes `METHODOLOGY_ID = "WATER_BALANCE_AFD"` e `METHODOLOGY_VERSION = "1.0"` (hoje "2.0")
     - Somente `BigDecimal`. Nenhuma dependência de Spring, Jakarta, Hibernate, Jackson, `domain.repository` nem `domain.calculation`
     - _Requisitos: 7.9, 7.10, 15.1_
   - [x] 7.2 Implementar `WaterBalanceCalculator`
-    - `ETc = KC × ETP`; `CAD = 0,01 × (CC − PMP) × D × Z`; `AFDi = CAD × F` no primeiro dia e `previousAfdFinal` nos demais; `AFDf = AFDi + (P + IR − ETc)` sem limitar; `I = AFDi − AFDf` com sinal
-    - `recommended = (I > 0) E (não é o primeiro dia)`; `Operating_Time = I ÷ Sprinkler_Rate` com escala 10 e `HALF_EVEN` quando recomendado, zero caso contrário; motivo `FIRST_DAY_OF_FIRST_CYCLE` no primeiro dia, independentemente do sinal de I
-    - Divisor zero lança `IllegalArgumentException` ("divisor inválido"). Sem arredondamento de ETc, CAD, AFDi, AFDf e I
+    - `ETc = KC × ETP`; `CAD = 0,01 × (CC − PMP) × D × Z`; `AFDi = CAD × F` no primeiro dia e `previousAfdFinal` nos demais; `AFDf = AFDi + (P + IM − ETc)` sem limitar; `DH = AFDi − AFDf` com sinal (versão "1.0"; hoje DH = AFDi − AFDf no `cycleDay = 1` e (CAD × F) − AFDf a partir do `cycleDay = 2`)
+    - `recommended = (DH > 0) E (não é o primeiro dia)` (versão "1.0"; hoje também exige `daysSinceReference >= TR`); `Operating_Time = DH ÷ Sprinkler_Rate` com escala 10 e `HALF_EVEN` quando recomendado, zero caso contrário; motivo `FIRST_DAY_OF_FIRST_CYCLE` no primeiro dia, independentemente do sinal de DH
+    - Divisor zero lança `IllegalArgumentException` ("divisor inválido"). Sem arredondamento de ETc, CAD, AFDi, AFDf e DH
     - _Requisitos: 7.1, 8.1, 8.2, 8.3, 8.5, 8.6, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 10.1, 10.2, 15.1, 15.2, 15.3, 15.9, 15.10_
   - [x] 7.3 Implementar `PresentationRounding` em `application.waterbalance`
     - mm com 2 casas `HALF_UP`; horas com 4 casas `HALF_UP`; minutos totais `round(horas × 60, HALF_UP)` a partir do valor persistido, distribuídos em horas inteiras e minutos de 0 a 59. Tipo de saída para o tempo de funcionamento (`hours`, `wholeHours`, `minutes`)
@@ -143,16 +145,16 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 8. Testes da Fase 2
   - [x] 8.1 Escrever testes de limites dos value objects
-    - Estender `RangeSpec` e os testes parametrizados existentes para `GravimetricWaterContent`, `AvailabilityFactor`, `SprinklerRate`, `EtpDepth`, `PrecipitationDepth`, `AppliedIrrigationDepth` e `CycleDay` (limite inferior, limite superior, imediatamente fora, escala)
+    - Estender `RangeSpec` e os testes parametrizados existentes para `GravimetricWaterContent`, `AvailabilityFactor`, `SprinklerRate`, `EtpDepth`, `PrecipitationDepth`, `ManualIrrigationDepth` e `CycleDay` (limite inferior, limite superior, imediatamente fora, escala)
     - _Requisitos: 1.1, 4.3, 4.4, 5.2, 6.3, 7.4_
   - [x] 8.2 Escrever os testes dos Cenários A, B, C e E contra o calculador
-    - Cenário A: CAD = 72 mm; AFDi do dia 1 = 36 mm; os 7 dias linha a linha (ETc, AFDi, AFDf, I, recomendado, tempo em horas, horas e minutos); dia 1 com `FIRST_DAY_OF_FIRST_CYCLE`; dia 4 com AFDi = 28; dias 3 e 5 com I negativo e tempo zero; dia 7 com 12 ÷ 6 = 2 h
+    - Cenário A (valores da versão "1.0"; os valores atuais, com TR = 1, estão no `requirements.md`): CAD = 72 mm; AFDi do dia 1 = 36 mm; os 7 dias linha a linha (ETc, AFDi, AFDf, DH, recomendado, tempo em horas, horas e minutos); dia 1 com `FIRST_DAY_OF_FIRST_CYCLE`; dia 4 com AFDi = 28; dias 3 e 5 com DH negativo e tempo zero; dia 7 com 12 ÷ 6 = 2 h
     - Cenário B: F = 0,90, AFDi = 64,80, AFDf do dia 1 = 80,80 mantida acima do CAD e usada no dia 2
-    - Cenário C: 12/6, 1/6, 7/6, 2,5/4 (37,5 min vira 38) e I não positivo
-    - Cenário E: ETP do dia 2 de 6,25 para 7,50 gera AFDf = 26, I = 6, 1,0000 h; dia 3 com AFDi = 26 e AFDf = 27; dia 4 com AFDi = 27 e AFDf = 22. Valores comparados com `compareTo`, sem arredondamento intermediário
+    - Cenário C: 12/6, 1/6, 7/6, 2,5/4 (37,5 min vira 38) e DH não positivo
+    - Cenário E (versão "1.0"; hoje DH = 10 e 1,6667 h no dia 2): ETP do dia 2 de 6,25 para 7,50 gera AFDf = 26, DH = 6, 1,0000 h; dia 3 com AFDi = 26 e AFDf = 27; dia 4 com AFDi = 27 e AFDf = 22. Valores comparados com `compareTo`, sem arredondamento intermediário
     - _Requisitos: 7.1, 8.1, 8.2, 8.3, 8.5, 9.2, 9.3, 9.4, 9.6, 10.1, 10.3, 15.2, 15.6_
   - [x] 8.3 Escrever testes unitários de casos de borda do calculador e do arredondamento
-    - Combinação inválida de `WaterBalanceInputs`; divisor zero; carry de 59,6 minutos para 1 h 00 min; `HALF_UP` para negativos em mm; I exatamente zero; segundo dia com I > 0 recomendado
+    - Combinação inválida de `WaterBalanceInputs`; divisor zero; carry de 59,6 minutos para 1 h 00 min; `HALF_UP` para negativos em mm; DH exatamente zero; segundo dia com DH > 0 recomendado
     - _Requisitos: 9.3, 9.6, 10.3, 15.4, 15.6, 15.10_
   - [x] 8.4 Escrever teste de propriedade para as fórmulas exatas de ETc e CAD
     - **Propriedade 1: Fórmulas exatas de ETc e CAD**
@@ -166,7 +168,7 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
   - [x] 8.7 Escrever teste de propriedade para a continuidade da AFDi em sequências de dias
     - **Propriedade 4: Continuidade da AFDi em sequências de dias**
     - **Valida: Requisitos 8.2, 8.3, 15.8**
-    - Sequências de 1 a 30 dias com TR arbitrário, inclusive voltando a 1
+    - Sequências de 1 a 30 dias (na versão "1.0", com o dia do ciclo arbitrário, inclusive voltando a 1; hoje, com TR do plano de 1 a 10)
   - [x] 8.8 Escrever teste de propriedade para a regra de recomendação
     - **Propriedade 5: Regra de recomendação**
     - **Valida: Requisitos 9.2, 9.3, 9.4, 9.5, 9.6, 10.2, 6.8**
@@ -190,29 +192,29 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 ---
 
-**Fase 3: Plano de Manejo, meteorologia e Irrigação Real**
+**Fase 3: Plano de Manejo, meteorologia e Irrigação Manual**
 
 - [x] 10. Migração V5
   - [x] 10.1 Criar `V5__management_plan_and_daily_inputs.sql`
     - `management_plans`: FKs `RESTRICT` para área, cultura e solo; `end_date >= start_date`; `f_factor NUMERIC(5,4)` com CHECK `> 0 AND <= 1`; `sprinkler_rate_mm_h NUMERIC(10,4)` com CHECK `> 0 AND <= 500`; índice único parcial `uq_management_plans_active_area ON (area_id) WHERE end_date IS NULL`; trigger `set_updated_at()` reutilizado da V3
-    - `daily_weather` (`UNIQUE (area_id, weather_date)`, ETP e P `NUMERIC(8,3)` `>= 0`) e `applied_irrigation` (`UNIQUE (area_id, irrigation_date)`, `NUMERIC(8,3)` `>= 0`), FKs `RESTRICT`, defaults UTC e trigger
+    - `daily_weather` (`UNIQUE (area_id, weather_date)`, ETP e P `NUMERIC(8,3)` `>= 0`) e `manual_irrigation` (`UNIQUE (area_id, manual_irrigation_date)`, `NUMERIC(8,3)` `>= 0`), FKs `RESTRICT`, defaults UTC e trigger
     - _Requisitos: 4.1, 4.7, 5.7, 6.7, 16.3_
 
 - [x] 11. Domínio e portas
   - [x] 11.1 Criar o agregado `ManagementPlan`
     - `id`, `areaId`, `cropId`, `soilProfileId`, `startDate`, `endDate` opcional, F e Sprinkler_Rate. Operações `updateParameters(f, rate)` e `close(endDate)`. Métodos estáticos `validateX`. `endDate` não pode ser anterior a `startDate` (A-02)
     - _Requisitos: 4.1, 4.2, 4.3, 4.4, 4.5_
-  - [x] 11.2 Criar `DailyWeather` e `AppliedIrrigation`
-    - `id`, `areaId`, `date` e os valores em `EtpDepth`, `PrecipitationDepth` e `AppliedIrrigationDepth`
+  - [x] 11.2 Criar `DailyWeather` e `ManualIrrigation`
+    - `id`, `areaId`, `date` e os valores em `EtpDepth`, `PrecipitationDepth` e `ManualIrrigationDepth`
     - _Requisitos: 5.1, 5.2, 6.1, 6.3_
   - [x] 11.3 Criar as portas em `domain.repository`
-    - `ManagementPlanRepository` (`save`, `findById`, `findByAreaOrderByStartDateDesc`, `findActiveByArea`, `findCoveringDate`, `hasBalances`, `lastCalculatedDate`), `DailyWeatherRepository` e `AppliedIrrigationRepository` (`upsert`, `findByAreaAndDate`, `findByAreaAndPeriod` em ordem crescente)
+    - `ManagementPlanRepository` (`save`, `findById`, `findByAreaOrderByStartDateDesc`, `findActiveByArea`, `findCoveringDate`, `hasBalances`, `lastCalculatedDate`), `DailyWeatherRepository` e `ManualIrrigationRepository` (`upsert`, `findByAreaAndDate`, `findByAreaAndPeriod` em ordem crescente)
     - `AreaRepository`, `CropRepository` e `SoilProfileRepository` não ganham métodos (DD-06)
     - _Requisitos: 4.11, 5.7, 5.9, 6.7, 6.10_
 
 - [x] 12. Infraestrutura
   - [x] 12.1 Criar entidades JPA, interfaces `*JpaRepository` e mapeadores manuais
-    - `ManagementPlanEntity`, `DailyWeatherEntity`, `AppliedIrrigationEntity`, sem mapear `created_at` e `updated_at`
+    - `ManagementPlanEntity`, `DailyWeatherEntity`, `ManualIrrigationEntity`, sem mapear `created_at` e `updated_at`
     - _Requisitos: 4.1, 5.1, 6.1_
   - [x] 12.2 Criar os adaptadores `*RepositoryAdapter`
     - `upsert` com `INSERT ... ON CONFLICT (area_id, <data>) DO UPDATE` nativo, seguido de leitura na mesma transação
@@ -224,29 +226,29 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 13. Aplicação
   - [x] 13.1 Criar DTOs de aplicação
-    - `ManagementPlanInput/Output`, `DailyWeatherInput/Output` e `AppliedIrrigationInput/Output` em `application.dto`
+    - `ManagementPlanInput/Output`, `DailyWeatherInput/Output` e `ManualIrrigationInput/Output` em `application.dto`
     - _Requisitos: 4.1, 5.1, 6.1_
   - [x] 13.2 Implementar `ManagementPlanService`
     - Criar (201), atualizar F, taxa e `endDate`, consultar por área (ativo e encerrados, início decrescente, lista vazia sem planos). 404 para área, cultura ou solo inexistentes; 400 acumulado com `ViolationCollector`; 422 para segundo plano ativo, sobreposição e `endDate` anterior ao último dia calculado (A-02); 422 ao trocar cultura ou solo com balanço existente
     - _Requisitos: 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 4.12_
-  - [x] 13.3 Implementar `DailyWeatherService` e `AppliedIrrigationService`
+  - [x] 13.3 Implementar `DailyWeatherService` e `ManualIrrigationService`
     - Upsert (200 com o registro persistido), consulta por período (ordem crescente, máximo 366 dias, data inicial não posterior à final), 404 para área inexistente em escrita e consulta, data não posterior à data atual em UTC com `Clock` injetável, violações acumuladas (A-05)
     - _Requisitos: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.11, 5.12, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12_
 
 - [x] 14. Testes da Fase 3
   - [x] 14.1 Criar repositórios em memória e fixtures de teste
-    - `InMemoryManagementPlanRepository`, `InMemoryDailyWeatherRepository` e `InMemoryAppliedIrrigationRepository` no estilo de `InMemoryAreaRepository`, com `Clock` fixo. Estender `TestData`
+    - `InMemoryManagementPlanRepository`, `InMemoryDailyWeatherRepository` e `InMemoryManualIrrigationRepository` no estilo de `InMemoryAreaRepository`, com `Clock` fixo. Estender `TestData`
     - _Requisitos: 4.1, 5.1, 6.1_
   - [x] 14.2 Escrever testes unitários dos serviços e do domínio
-    - Ordem 400, 404, 422; plano com recurso inexistente (404); segundo plano ativo; sobreposição; `endDate` (A-02); troca de cultura com balanço (422); F e taxa atualizados sem mudar balanços já gravados; IR zero aceita; omitir IR recusado sem assumir zero; data futura recusada; consulta por período vazia (200) e de área inexistente (404)
+    - Ordem 400, 404, 422; plano com recurso inexistente (404); segundo plano ativo; sobreposição; `endDate` (A-02); troca de cultura com balanço (422); F e taxa atualizados sem mudar balanços já gravados; IM zero aceita; omitir IM recusado sem assumir zero; data futura recusada; consulta por período vazia (200) e de área inexistente (404)
     - _Requisitos: 4.5, 4.6, 4.8, 4.9, 4.10, 5.3, 5.4, 5.5, 5.6, 5.10, 5.11, 6.2, 6.4, 6.5, 6.6, 6.11, 6.12_
   - [x] 14.3 Escrever testes dos mapeadores de persistência
-    - Plano, meteorologia e IR (ida e volta)
+    - Plano, meteorologia e IM (ida e volta)
     - _Requisitos: 4.1, 5.1, 6.1_
   - [x] 14.4 Escrever teste de propriedade para os limites dos value objects e dos cadastros
     - **Propriedade 11: Limites dos value objects e dos cadastros**
     - **Valida: Requisitos 1.2, 1.3, 1.9, 2.2, 2.3, 2.10, 3.2, 3.3, 4.3, 4.4, 5.2, 5.5, 6.2, 6.3, 7.4, 10.5**
-    - Parametrizado por `RangeSpec`, com valores nas bordas. Nos serviços de cadastro, plano, meteorologia e IR, verifica violação com o nome do campo e nenhuma persistência
+    - Parametrizado por `RangeSpec`, com valores nas bordas. Nos serviços de cadastro, plano, meteorologia e IM, verifica violação com o nome do campo e nenhuma persistência
   - [x] 14.5 Escrever teste de propriedade para um registro por área e data nas entradas diárias
     - **Propriedade 14: Um registro por área e data nas entradas diárias**
     - **Valida: Requisitos 5.1, 5.7, 6.1, 6.7**
@@ -254,7 +256,7 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
     - **Propriedade 23: Um plano ativo por área**
     - **Valida: Requisitos 4.7, 4.8, 4.11**
   - [x] 14.7 Escrever testes de integração da V5 e da persistência
-    - Migração V4 para V5 com dados, CHECKs, índice único parcial e `UNIQUE`; round trip dos três agregados; duas gravações concorrentes de meteorologia e de IR para a mesma chave (uma linha, `CountDownLatch`); duas criações concorrentes de plano ativo (no máximo um 201); exclusão de área, solo e cultura referenciados por plano gera `BusinessRuleException`
+    - Migração V4 para V5 com dados, CHECKs, índice único parcial e `UNIQUE`; round trip dos três agregados; duas gravações concorrentes de meteorologia e de IM para a mesma chave (uma linha, `CountDownLatch`); duas criações concorrentes de plano ativo (no máximo um 201); exclusão de área, solo e cultura referenciados por plano gera `BusinessRuleException`
     - _Requisitos: 4.7, 4.8, 5.7, 6.7, 1.13, 2.9, 3.5, 16.4_
 
 - [x] 15. Checkpoint da Fase 3: build, testes e relatórios
@@ -267,14 +269,14 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 16. Migração V6
   - [x] 16.1 Criar `V6__daily_water_balance.sql`
-    - Tabela `daily_water_balance` sem `updated_at`, com identificação, snapshot das entradas (mesma escala da coluna de origem), resultados (ETc, CAD, AFDi, AFDf e I em `NUMERIC` sem escala e sem CHECK de sinal; `operating_time_hours NUMERIC(24,10)` com `>= 0`) e controle (`calculated_at`, metodologia, `revision >= 1`, `is_current`). FKs `RESTRICT`
+    - Tabela `daily_water_balance` sem `updated_at`, com identificação, snapshot das entradas (mesma escala da coluna de origem), resultados (ETc, CAD, AFDi, AFDf e DH em `NUMERIC` sem escala e sem CHECK de sinal; `operating_time_hours NUMERIC(24,10)` com `>= 0`) e controle (`calculated_at`, metodologia, `revision >= 1`, `is_current`). FKs `RESTRICT`
     - Índice único parcial `uq_daily_water_balance_current ON (area_id, balance_date) WHERE is_current`, `UNIQUE (area_id, balance_date, revision)` e índice `(area_id, balance_date)`
     - Trigger `BEFORE DELETE` que sempre rejeita e `BEFORE UPDATE` que rejeita qualquer mudança, exceto a passagem de `is_current` de `true` para `false`, com `ERRCODE` de violação de restrição
     - _Requisitos: 12.1, 12.2, 12.3, 12.4, 12.7, 12.8, 12.9, 12.11, 16.3_
 
 - [x] 17. Domínio e portas
   - [x] 17.1 Criar as exceções de domínio
-    - `PreconditionsNotMetException` (data e lista de pré-condições com `code`, `message` e `fields`; códigos `WEATHER_MISSING`, `APPLIED_IRRIGATION_MISSING`, `SOIL_FIELDS_MISSING`, `CROP_FIELDS_MISSING`), `ConflictException` e `ImmutableRecordException`
+    - `PreconditionsNotMetException` (data e lista de pré-condições com `code`, `message` e `fields`; códigos `WEATHER_MISSING`, `MANUAL_IRRIGATION_MISSING`, `SOIL_FIELDS_MISSING`, `CROP_FIELDS_MISSING`), `ConflictException` e `ImmutableRecordException`
     - _Requisitos: 11.1, 11.2, 11.3, 11.4, 11.5, 12.8, 12.10, 13.8_
   - [x] 17.2 Criar o agregado imutável `DailyWaterBalance`
     - Identificação, `WaterBalanceInputs` como snapshot, `WaterBalanceResult`, `calculatedAt`, `methodologyId`, `methodologyVersion`, `revision` e `current`. Única mudança permitida: `markNotCurrent()`, que devolve uma cópia
@@ -285,7 +287,7 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 18. Infraestrutura
   - [x] 18.1 Criar `DailyWaterBalanceEntity`, `DailyWaterBalanceJpaRepository` e o mapeador manual
-    - Todas as colunas `updatable = false`, exceto `is_current`, que só muda por consulta em lote. ETc, CAD, AFDi, AFDf e I sem escala fixa; leitura sem perda de casas
+    - Todas as colunas `updatable = false`, exceto `is_current`, que só muda por consulta em lote. ETc, CAD, AFDi, AFDf e DH sem escala fixa; leitura sem perda de casas
     - _Requisitos: 12.1, 12.2, 12.3, 12.4, 12.11_
   - [x] 18.2 Criar `DailyWaterBalanceRepositoryAdapter`
     - `firstMissingDate` com `generate_series` e `LEFT JOIN` nos balanços correntes com `LIMIT 1`. Violação do índice de balanço corrente vira `ConflictException`. Erro do trigger de imutabilidade vira `ImmutableRecordException`
@@ -296,14 +298,14 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 19. Aplicação
   - [x] 19.1 Criar DTOs de saída do balanço
-    - `WaterBalanceOutput`, `WaterBalanceInputsOutput` e demais records de `application.dto`, aplicando `PresentationRounding`. `idealIrrigationMm` e `appliedIrrigationMm` em campos distintos
+    - `WaterBalanceOutput`, `WaterBalanceInputsOutput` e demais records de `application.dto`, aplicando `PresentationRounding`. `waterDeficitMm` e `manualIrrigationMm` em campos distintos
     - _Requisitos: 9.5, 14.6, 15.7_
   - [x] 19.2 Implementar `WaterBalanceService.calculate`
-    - Ordem: formato (400, `ViolationCollector`), área (404), bloqueio (409), plano da data (A-03: 400 antes do primeiro plano, 422 sem plano), duplicidade (422), pré-condições de dados agregadas em uma resposta 422 (IR zero conta como presente), lacuna de histórico (422 com a primeira data sem cálculo), cálculo e gravação como revisão 1 corrente
+    - Ordem: formato (400, `ViolationCollector`), área (404), bloqueio (409), plano da data (A-03: 400 antes do primeiro plano, 422 sem plano), duplicidade (422), pré-condições de dados agregadas em uma resposta 422 (IM zero conta como presente), lacuna de histórico (422 com a primeira data sem cálculo), cálculo e gravação como revisão 1 corrente
     - `Clock` injetável para `calculated_at`. Valores gravados sem arredondamento. Nada parcial persistido em caso de falha
     - _Requisitos: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 8.4, 10.4, 10.5, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 12.1, 12.2, 12.3, 12.4, 12.5, 15.8_
   - [x] 19.3 Implementar `WaterBalanceService.reprocess` (tudo-ou-nada)
-    - Formato (400), área (404), bloqueio (409), data inicial com revisão corrente (422). Cálculo da cadeia inteira em memória, com cadastros, meteorologia e IR atuais. Qualquer pré-condição violada aborta com 422 e a data violadora, sem gravar nada. Em sucesso, uma transação marca as correntes como não correntes e insere as revisões n+1. Dias nunca calculados não são calculados
+    - Formato (400), área (404), bloqueio (409), data inicial com revisão corrente (422). Cálculo da cadeia inteira em memória, com cadastros, meteorologia e IM atuais. Qualquer pré-condição violada aborta com 422 e a data violadora, sem gravar nada. Em sucesso, uma transação marca as correntes como não correntes e insere as revisões n+1. Dias nunca calculados não são calculados
     - _Requisitos: 13.1, 13.2, 13.3, 13.4, 13.5, 13.7, 13.8, 15.10_
   - [x] 19.4 Implementar `WaterBalanceQueryService`
     - Consulta por período (correntes, paginada, `from` e `to` opcionais, página 0, tamanho 20, máximo 100, valores inválidos geram 400 sem ajuste), por data (404 sem cálculo) e histórico de revisões (ordem decrescente). 404 para área inexistente
@@ -325,7 +327,7 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
   - [x] 20.5 Escrever teste de propriedade para a coleta completa de violações
     - **Propriedade 13: Coleta completa de violações**
     - **Valida: Requisitos 4.5, 5.4, 5.5, 6.2, 6.6, 7.4, 1.9, 2.10**
-    - Requisições de plano, meteorologia, IR e cálculo com subconjuntos arbitrários de campos inválidos ou ausentes
+    - Requisições de plano, meteorologia, IM e cálculo com subconjuntos arbitrários de campos inválidos ou ausentes
   - [x] 20.6 Escrever teste de propriedade para a consulta por período
     - **Propriedade 15: Consulta por período**
     - **Valida: Requisitos 5.9, 5.10, 6.10, 13.6, 14.1, 14.4, 14.8**
@@ -366,11 +368,11 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 22. Apresentação
   - [x] 22.1 Criar DTOs `*Request` e `*Response` e mapeadores MapStruct
-    - Nomes de campo com unidade onde há ambiguidade (`sprinklerRateMmPerHour`, `etpMm`, `precipitationMm`, `appliedIrrigationMm`). `DailyWaterBalanceResponse` com os grupos `inputs`, `results` (com `operatingTime` em `hours`, `wholeHours` e `minutes`) e `control`. `unmappedTargetPolicy = ERROR`. Data no corpo para meteorologia e IR (A-05)
+    - Nomes de campo com unidade onde há ambiguidade (`sprinklerRateMmPerHour`, `etpMm`, `precipitationMm`, `manualIrrigationMm`). `DailyWaterBalanceResponse` com os grupos `inputs`, `results` (com `operatingTime` em `hours`, `wholeHours` e `minutes`) e `control`. `unmappedTargetPolicy = ERROR`. Data no corpo para meteorologia e IM (A-05)
     - _Requisitos: 9.5, 10.3, 10.6, 14.2, 15.7_
   - [x] 22.2 Criar os quatro controladores sob `/api/v1`
     - `ManagementPlanController`: `POST` (201), `GET` lista, `GET /{planId}`, `PUT /{planId}`
-    - `DailyWeatherController` e `AppliedIrrigationController`: `POST` upsert (200), `GET ?from&to`
+    - `DailyWeatherController` e `ManualIrrigationController`: `POST` upsert (200), `GET ?from&to`
     - `WaterBalanceController`: `POST /calculate` (201), `POST /reprocess` (200), `GET ?from&to&page&size`, `GET /{date}`, `GET /{date}/revisions`
     - _Requisitos: 4.2, 4.11, 5.1, 5.9, 6.1, 6.10, 7.3, 13.6, 14.1, 14.2_
   - [x] 22.3 Acrescentar handlers ao `GlobalExceptionHandler` e a anotação `ConflictResponse`
@@ -378,7 +380,7 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
     - _Requisitos: 11.5, 12.8, 12.10, 13.8, 16.1_
 
 - [x] 23. Testes da Fase 5
-  - [x] 23.1 Escrever testes `MockMvc` de plano, meteorologia e Irrigação Real
+  - [x] 23.1 Escrever testes `MockMvc` de plano, meteorologia e Irrigação Manual
     - Status 201, 200, 400 (`violations[]` com todos os campos), 404 e 422; datas no corpo; período inválido
     - _Requisitos: 4.2, 4.3, 4.5, 4.6, 4.8, 5.4, 5.5, 5.10, 5.11, 6.2, 6.5, 6.11_
   - [x] 23.2 Escrever testes `MockMvc` do `WaterBalanceController`
@@ -398,10 +400,10 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 
 - [x] 25. Testes de integração ponta a ponta (`@Tag("integration")`, base `PostgresIntegrationTest`)
   - [x] 25.1 Ciclo de vida HTTP do Cenário A e do Cenário B
-    - Cadastro mínimo de solo (tipo, CC, PMP e D), cultura (nome, KC e Z) e área (nome); plano; meteorologia e IR dos 7 dias; cálculo dos 7 dias com conferência da tabela linha a linha (valores persistidos sem arredondamento, apresentação arredondada); consulta por período e por data; Cenário B com AFDf acima do CAD
+    - Cadastro mínimo de solo (tipo, CC, PMP e D), cultura (nome, KC e Z) e área (nome); plano; meteorologia e IM dos 7 dias; cálculo dos 7 dias com conferência da tabela linha a linha (valores persistidos sem arredondamento, apresentação arredondada); consulta por período e por data; Cenário B com AFDf acima do CAD
     - _Requisitos: 7.1, 7.3, 8.1, 8.2, 8.3, 8.5, 9.2, 9.3, 9.4, 10.1, 10.3, 14.1, 14.2_
   - [x] 25.2 Erros, duplicidade, imutabilidade e exclusões (Cenário D)
-    - Sem meteorologia, sem IR, sem histórico, mesma data duas vezes (422 e uma linha corrente), solo sem CC gravimétrico (422 listando o campo), `precipitationMm` omitido (400), `sprinklerRateMmPerHour` igual a 0 (400 na criação do plano); alterar F, solo, cultura e meteorologia não muda linhas gravadas; exclusão de área, solo e cultura referenciados retorna 422 sem alterar os registros
+    - Sem meteorologia, sem IM, sem histórico, mesma data duas vezes (422 e uma linha corrente), solo sem CC gravimétrico (422 listando o campo), `precipitationMm` omitido (400), `sprinklerRateMmPerHour` igual a 0 (400 na criação do plano); alterar F, solo, cultura e meteorologia não muda linhas gravadas; exclusão de área, solo e cultura referenciados retorna 422 sem alterar os registros
     - _Requisitos: 1.13, 2.9, 3.5, 4.4, 4.9, 7.7, 8.4, 11.1, 11.2, 11.3, 11.4, 11.7, 12.6_
   - [x] 25.3 Reprocessamento (Cenário E) e concorrência por HTTP
     - Reprocesso a partir do dia 2 com revisões antigas preservadas e não correntes, uma corrente por dia, `GET /{date}/revisions` em ordem decrescente; reprocesso com data não calculada (422); reprocesso com pré-condição violada em dia posterior sem gravar nada; 409 em requisição concorrente
@@ -448,7 +450,7 @@ O plano tem 7 fases, na ordem do item 8 do `requirements.md` e do "Plano de entr
 - Cada teste de propriedade usa jqwik 1.9.0, no mínimo 100 iterações e o comentário `// Feature: irrigation-water-balance-module, Property N: <título>`. A Propriedade 4 vale para a sequência de chamadas do calculador. As Propriedades 14 a 23 usam repositórios em memória e `Clock` fixo. Concorrência real, trigger, migração e FKs ficam nos testes de integração.
 - O design coloca os controladores na Fase 5, e a tabela do `requirements.md` cita "API" na Fase 3. Este plano segue o design, e as Fases 3 e 4 entregam domínio, persistência e serviços testados por unidade e integração de repositório.
 - A revisão A-01 não pode cumprir ao mesmo tempo os Requisitos 16.8 e 1.6, 2.5 e 3.1. A alteração de asserções é restrita aos testes que codificam uma obrigatoriedade removida e depende da confirmação do usuário na revisão do design.
-- Itens pendentes de decisão do usuário e valores adotados (A-02 a A-08, DP-03 a DP-12): a constante de TR (A-04) fica em um só lugar para mudar com facilidade. Nenhum item bloqueia as Fases 1 e 2.
+- Itens pendentes de decisão do usuário e valores adotados (A-02 a A-08, DP-03 a DP-12): a constante de TR (A-04) ficava em um só lugar para mudar com facilidade (A-04 e DP-03 foram resolvidos depois pela spec `water-balance-tr-interval-rule`: o TR é parâmetro do plano, de 1 a 10). Nenhum item bloqueia as Fases 1 e 2.
 - O JaCoCo continua medindo só a tarefa `test`. A tarefa `integrationTest` exige o Docker Desktop aberto.
 - `V1`, `V2` e `V3` nunca são editadas. As migrações novas são `V4`, `V5` e `V6`, em ordem sequencial.
 
@@ -483,7 +485,7 @@ Observação: os construtores de compatibilidade de `CropInput` e `CropRequest` 
 | 1 | `TestData` | Fixture de cultura passa a informar `kc` e `rootDepth` (Req 2.10) | Já listada na tabela (fixtures) |
 | 2 | `ArchitectureTest`, `RangeSpec` | Regras de ArchUnit de `domain.waterbalance` e faixas dos novos value objects, sem remover nem enfraquecer regra existente | Extensão |
 | 3 | `MigrationIntegrationTest` | Versões esperadas passam a 1 a 5 (V5) | Nova migração |
-| 3 | `TestData` | Fixtures de plano, meteorologia, IR e relógio fixo | Extensão |
+| 3 | `TestData` | Fixtures de plano, meteorologia, IM e relógio fixo | Extensão |
 | 4 | `MigrationIntegrationTest` | Versões esperadas passam a 1 a 6 (V6) | Nova migração |
 | 4 | `TestData` | Fixtures do balanço e das séries do Cenário A | Extensão |
 | 4 | `InMemoryManagementPlanRepository` | Ajuste do repositório em memória de suporte (não é teste) | Suporte |
@@ -501,8 +503,8 @@ Decisões do `design.md` (tabela de itens A-01 a A-08), como ficaram no código 
 - **A-01:** Os Requisitos 16.8 e 1.6, 2.5 e 3.1 não podiam ser cumpridos juntos. Foram alteradas somente asserções que codificavam obrigatoriedade removida, uma a uma, com comentário "Revisão A-01" no teste. A lista está no "Registro da revisão A-01" acima.
 - **A-02:** O `PUT` do plano aceita `endDate` opcional. `endDate` não pode ser anterior a `startDate` nem ao último dia calculado. Um plano novo começa depois do `endDate` de todos os anteriores da área.
 - **A-03:** O 400 por data anterior ao primeiro plano da área é avaliado logo depois da verificação da área. Área sem plano gera 422.
-- **A-04:** TR é inteiro maior ou igual a 1, sem limite superior e sem verificação de sequência. O limite fica numa constante única de `CycleDay`.
-- **A-05:** Meteorologia e IR usam `POST` com a data no corpo (upsert). Data ausente gera `violations[]` com 400.
+- **A-04 (substituída pela spec `water-balance-tr-interval-rule`):** na entrega original, o TR era inteiro maior ou igual a 1, sem limite superior e sem verificação de sequência, numa constante única de `CycleDay`. Hoje o TR é o parâmetro `minIrrigationIntervalDays` do plano (inteiro de 1 a 10) e o `cycleDay` é derivado do plano.
+- **A-05:** Meteorologia e IM usam `POST` com a data no corpo (upsert). Data ausente gera `violations[]` com 400.
 - **A-06:** Corrida entre dois cálculos da mesma área e data, ou entre cálculo e reprocessamento, gera 409 (`AreaOperationLock`). Duplicidade sem corrida continua em 422.
 - **A-07:** O par gravimétrico de CC e PMP também é "ambos ou nenhum", com `CC > PMP` quando presente. Um só valor gera 400.
 - **A-08:** O domínio recusa KC e Z com mais de 2 casas decimais, e também CC e PMP gravimétricos (400), para não arredondar valor em silêncio nas colunas `NUMERIC`.
@@ -524,7 +526,7 @@ Números verificados no checkpoint de cada fase (contagens dos XML de `build/tes
 |---|---|---|---|
 | 1: Cadastros opcionais e V4 | 311 | 65 | 88,92% |
 | 2: Value objects e calculador | 463 | 65 | 89,76% |
-| 3: Plano, meteorologia e IR | 565 | 96 | 87,12% |
+| 3: Plano, meteorologia e IM | 565 | 96 | 87,12% |
 | 4: Balanço imutável e reprocessamento | 674 | 147 | 86,63% |
 | 5: Controladores, DTOs e OpenAPI | 761 | 147 | 87,27% |
 | 6: Integração ponta a ponta, ArchUnit e cobertura | 768 | 180 | 88,34% |

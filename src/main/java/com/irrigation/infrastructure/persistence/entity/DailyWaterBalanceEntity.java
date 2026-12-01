@@ -18,7 +18,7 @@ import java.util.UUID;
  * {@code updatable = false}, exceto {@code is_current}, que só muda por consulta em lote
  * ({@code DailyWaterBalanceJpaRepository#markNotCurrent}).
  *
- * <p>ETc, CAD, AFDi, AFDf e I são {@code NUMERIC} sem escala no banco. O mapeamento omite
+ * <p>ETc, CAD, AFDi, AFDf e DH são {@code NUMERIC} sem escala no banco. O mapeamento omite
  * {@code precision} e {@code scale} de propósito: o Hibernate só os usa para gerar DDL (aqui o
  * esquema é do Flyway e a validação compara apenas o tipo), e o valor é lido e gravado como
  * {@link BigDecimal} sem perda de casas.
@@ -68,8 +68,8 @@ public class DailyWaterBalanceEntity {
     @Column(name = "precipitation_mm", nullable = false, updatable = false, precision = 8, scale = 3)
     private BigDecimal precipitationMm;
 
-    @Column(name = "applied_irrigation_mm", nullable = false, updatable = false, precision = 8, scale = 3)
-    private BigDecimal appliedIrrigationMm;
+    @Column(name = "manual_irrigation_mm", nullable = false, updatable = false, precision = 8, scale = 3)
+    private BigDecimal manualIrrigationMm;
 
     @Column(name = "field_capacity_pct", nullable = false, updatable = false, precision = 5, scale = 2)
     private BigDecimal fieldCapacityPct;
@@ -105,8 +105,8 @@ public class DailyWaterBalanceEntity {
     @Column(name = "afd_final_mm", nullable = false, updatable = false)
     private BigDecimal afdFinalMm;
 
-    @Column(name = "ideal_irrigation_mm", nullable = false, updatable = false)
-    private BigDecimal idealIrrigationMm;
+    @Column(name = "water_deficit_mm", nullable = false, updatable = false)
+    private BigDecimal waterDeficitMm;
 
     @Column(name = "irrigation_recommended", nullable = false, updatable = false)
     private boolean irrigationRecommended;
@@ -168,8 +168,8 @@ public class DailyWaterBalanceEntity {
     public void setEtpMm(BigDecimal etpMm) { this.etpMm = etpMm; }
     public BigDecimal getPrecipitationMm() { return precipitationMm; }
     public void setPrecipitationMm(BigDecimal precipitationMm) { this.precipitationMm = precipitationMm; }
-    public BigDecimal getAppliedIrrigationMm() { return appliedIrrigationMm; }
-    public void setAppliedIrrigationMm(BigDecimal appliedIrrigationMm) { this.appliedIrrigationMm = appliedIrrigationMm; }
+    public BigDecimal getManualIrrigationMm() { return manualIrrigationMm; }
+    public void setManualIrrigationMm(BigDecimal manualIrrigationMm) { this.manualIrrigationMm = manualIrrigationMm; }
     public BigDecimal getFieldCapacityPct() { return fieldCapacityPct; }
     public void setFieldCapacityPct(BigDecimal fieldCapacityPct) { this.fieldCapacityPct = fieldCapacityPct; }
     public BigDecimal getWiltingPointPct() { return wiltingPointPct; }
@@ -192,8 +192,8 @@ public class DailyWaterBalanceEntity {
     public void setAfdInitialMm(BigDecimal afdInitialMm) { this.afdInitialMm = afdInitialMm; }
     public BigDecimal getAfdFinalMm() { return afdFinalMm; }
     public void setAfdFinalMm(BigDecimal afdFinalMm) { this.afdFinalMm = afdFinalMm; }
-    public BigDecimal getIdealIrrigationMm() { return idealIrrigationMm; }
-    public void setIdealIrrigationMm(BigDecimal idealIrrigationMm) { this.idealIrrigationMm = idealIrrigationMm; }
+    public BigDecimal getWaterDeficitMm() { return waterDeficitMm; }
+    public void setWaterDeficitMm(BigDecimal waterDeficitMm) { this.waterDeficitMm = waterDeficitMm; }
     public boolean isIrrigationRecommended() { return irrigationRecommended; }
     public void setIrrigationRecommended(boolean irrigationRecommended) { this.irrigationRecommended = irrigationRecommended; }
     public String getNoRecommendationReason() { return noRecommendationReason; }

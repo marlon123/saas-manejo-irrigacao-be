@@ -41,10 +41,10 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
 
     private static final LocalDate DAY_1 = LocalDate.of(2026, 11, 1);
 
-    // Cenário A: ETP, P e IR dos dias 1 a 7, e o TR de cada dia.
+    // Cenário A: ETP, P e IM dos dias 1 a 7, e o TR de cada dia.
     private static final String[] ETP = {"5.00", "6.25", "7.50", "6.25", "10.00", "5.00", "15.00"};
     private static final String[] P = {"0", "0", "2", "0", "0", "0", "0"};
-    private static final String[] IR = {"0", "0", "5", "0", "12", "0", "0"};
+    private static final String[] IM = {"0", "0", "5", "0", "12", "0", "0"};
 
     @Autowired
     MockMvc mvc;
@@ -73,22 +73,22 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(dec(json, "$[0].results.afdInitialMm")).isEqualByComparingTo("32");
         assertThat(dec(json, "$[0].results.etcMm")).isEqualByComparingTo("6");
         assertThat(dec(json, "$[0].results.afdFinalMm")).isEqualByComparingTo("26");
-        assertThat(dec(json, "$[0].results.idealIrrigationMm")).isEqualByComparingTo("10");
+        assertThat(dec(json, "$[0].results.waterDeficitMm")).isEqualByComparingTo("10");
         assertThat(dec(json, "$[0].results.operatingTime.hours")).isEqualByComparingTo("0.0000");
         assertThat(json).contains("\"hours\":0.0000");
         // dia 3: AFDi 26, AFDf 27, DH = 9
         assertThat(dec(json, "$[1].results.afdInitialMm")).isEqualByComparingTo("26");
         assertThat(dec(json, "$[1].results.afdFinalMm")).isEqualByComparingTo("27");
-        assertThat(dec(json, "$[1].results.idealIrrigationMm")).isEqualByComparingTo("9");
+        assertThat(dec(json, "$[1].results.waterDeficitMm")).isEqualByComparingTo("9");
         // dia 4: AFDi 27, AFDf 22, DH = 14
         assertThat(dec(json, "$[2].results.afdInitialMm")).isEqualByComparingTo("27");
         assertThat(dec(json, "$[2].results.afdFinalMm")).isEqualByComparingTo("22");
-        assertThat(dec(json, "$[2].results.idealIrrigationMm")).isEqualByComparingTo("14");
+        assertThat(dec(json, "$[2].results.waterDeficitMm")).isEqualByComparingTo("14");
 
         // banco: valores sem arredondamento da revisão 2 corrente
         Map<String, Object> db2 = persistedRow(areaId, date(2), 2);
         assertThat((BigDecimal) db2.get("afd_final_mm")).isEqualByComparingTo("26");
-        assertThat((BigDecimal) db2.get("ideal_irrigation_mm")).isEqualByComparingTo("10");
+        assertThat((BigDecimal) db2.get("water_deficit_mm")).isEqualByComparingTo("10");
         assertThat((BigDecimal) db2.get("operating_time_hours")).isEqualByComparingTo("0");
         assertThat(db2.get("is_current")).isEqualTo(true);
         Map<String, Object> db3 = persistedRow(areaId, date(3), 2);
@@ -158,7 +158,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         for (int i = 0; i < 7; i++) {
             Map<String, Object> b = before.get(i);
             Map<String, Object> a = after.get(i);
-            for (String column : List.of("etc_mm", "afd_initial_mm", "afd_final_mm", "ideal_irrigation_mm",
+            for (String column : List.of("etc_mm", "afd_initial_mm", "afd_final_mm", "water_deficit_mm",
                     "operating_time_hours", "cad_mm")) {
                 assertThat((BigDecimal) a.get(column)).as("%s do dia %d", column, i + 1)
                         .isEqualByComparingTo((BigDecimal) b.get(column));
@@ -344,7 +344,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
     private UUID scenarioACalculated(String areaName) throws Exception {
         UUID areaId = setUpArea(areaName);
         for (int day = 1; day <= 7; day++) {
-            registerDay(areaId, date(day), ETP[day - 1], P[day - 1], IR[day - 1]);
+            registerDay(areaId, date(day), ETP[day - 1], P[day - 1], IM[day - 1]);
         }
         for (int day = 1; day <= 7; day++) {
             assertThat(calculate(areaId, date(day))).isEqualTo(201);
@@ -376,8 +376,8 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
     private void registerDay(UUID areaId, LocalDate date, String etp, String precipitation, String irrigation)
             throws Exception {
         registerWeather(areaId, date, etp, precipitation);
-        mvc.perform(post("/api/v1/areas/" + areaId + "/applied-irrigation").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"" + date + "\",\"appliedIrrigationMm\":" + irrigation + "}"))
+        mvc.perform(post("/api/v1/areas/" + areaId + "/manual-irrigation").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"" + date + "\",\"manualIrrigationMm\":" + irrigation + "}"))
                 .andExpect(status().isOk());
     }
 

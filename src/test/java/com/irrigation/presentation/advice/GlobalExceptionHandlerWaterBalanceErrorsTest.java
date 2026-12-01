@@ -42,7 +42,7 @@ class GlobalExceptionHandlerWaterBalanceErrorsTest {
         void preconditions() {
             throw new PreconditionsNotMetException(DATE, List.of(
                     new Precondition(Code.WEATHER_MISSING, "Dados climáticos ausentes", List.of("eto", "rainfall")),
-                    new Precondition(Code.APPLIED_IRRIGATION_MISSING, "Irrigação aplicada ausente")));
+                    new Precondition(Code.MANUAL_IRRIGATION_MISSING, "Irrigação aplicada ausente")));
         }
 
         @GetMapping("/test/conflict")
@@ -89,7 +89,7 @@ class GlobalExceptionHandlerWaterBalanceErrorsTest {
                 .andExpect(jsonPath("$.preconditions[0].message").value("Dados climáticos ausentes"))
                 .andExpect(jsonPath("$.preconditions[0].fields[0]").value("eto"))
                 .andExpect(jsonPath("$.preconditions[0].fields[1]").value("rainfall"))
-                .andExpect(jsonPath("$.preconditions[1].code").value("APPLIED_IRRIGATION_MISSING"))
+                .andExpect(jsonPath("$.preconditions[1].code").value("MANUAL_IRRIGATION_MISSING"))
                 .andExpect(jsonPath("$.preconditions[1].fields", hasSize(0)));
     }
 

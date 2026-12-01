@@ -130,7 +130,7 @@ class WaterBalanceTrIntervalServicePropertyTest {
             // DH: AFDi − AFDf no cycleDay = 1; CAD × F − AFDf a partir do cycleDay = 2
             BigDecimal expectedDeficit = i == 0 ? r.afdInitial().subtract(r.afdFinal())
                     : CAD_TIMES_F.subtract(r.afdFinal());
-            assertThat(r.idealIrrigation()).as("DH do dia %d", i).isEqualByComparingTo(expectedDeficit);
+            assertThat(r.waterDeficit()).as("DH do dia %d", i).isEqualByComparingTo(expectedDeficit);
 
             boolean expectedRecommended = i > 0 && expectedDeficit.signum() > 0 && expectedDaysSince >= tr;
             assertThat(r.recommended()).as("recomendado no dia %d", i).isEqualTo(expectedRecommended);
@@ -217,7 +217,7 @@ class WaterBalanceTrIntervalServicePropertyTest {
         assertThat(a.cad()).as("CAD %d", day).isEqualByComparingTo(b.cad());
         assertThat(a.afdInitial()).as("AFDi %d", day).isEqualByComparingTo(b.afdInitial());
         assertThat(a.afdFinal()).as("AFDf %d", day).isEqualByComparingTo(b.afdFinal());
-        assertThat(a.idealIrrigation()).as("DH %d", day).isEqualByComparingTo(b.idealIrrigation());
+        assertThat(a.waterDeficit()).as("DH %d", day).isEqualByComparingTo(b.waterDeficit());
         assertThat(a.recommended()).as("recomendado %d", day).isEqualTo(b.recommended());
         assertThat(a.noRecommendationReason()).as("motivo %d", day).isEqualTo(b.noRecommendationReason());
         assertThat(a.operatingTimeHours()).as("Operating_Time %d", day).isEqualByComparingTo(b.operatingTimeHours());

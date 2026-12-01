@@ -10,7 +10,7 @@ import com.irrigation.domain.model.SoilProfile;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
 import com.irrigation.support.FakeAreaOperationLock;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryDailyWaterBalanceRepository;
 import com.irrigation.support.InMemoryDailyWeatherRepository;
@@ -38,11 +38,11 @@ import static org.mockito.Mockito.when;
 /**
  * Propriedade 16: pré-condições agregadas do cálculo.
  *
- * <p>Para qualquer subconjunto das quatro pré-condições violadas (meteorologia ausente, Irrigação Real
+ * <p>Para qualquer subconjunto das quatro pré-condições violadas (meteorologia ausente, Irrigação Manual
  * ausente, campos do solo ausentes e campos da cultura ausentes, cada um com um subconjunto arbitrário de
  * campos), o cálculo falha com uma única {@link PreconditionsNotMetException}. A lista contém exatamente uma
  * entrada por pré-condição violada, sem omitir nem repetir, com os campos ausentes corretos, e nada é
- * gravado. Sem nenhuma violação, o cálculo ocorre. Irrigação Real igual a zero conta como presente.
+ * gravado. Sem nenhuma violação, o cálculo ocorre. Irrigação Manual igual a zero conta como presente.
  *
  * <p>Os campos do solo são anulados por reflexão, porque o agregado exige densidade aparente e o par
  * gravimétrico "ambos ou nenhum" na construção; o serviço precisa tolerar registros legados.
@@ -91,9 +91,9 @@ class PreconditionsAggregationPropertyTest {
         if (!weatherMissing) {
             weather.upsert(TestData.dailyWeather(areaId, date, "5.00", "0"));
         }
-        InMemoryAppliedIrrigationRepository irrigations = new InMemoryAppliedIrrigationRepository();
+        InMemoryManualIrrigationRepository irrigations = new InMemoryManualIrrigationRepository();
         if (!irrigationMissing) {
-            irrigations.upsert(TestData.appliedIrrigation(areaId, date, zeroIrrigation ? "0" : "12"));
+            irrigations.upsert(TestData.manualIrrigation(areaId, date, zeroIrrigation ? "0" : "12"));
         }
         InMemoryDailyWaterBalanceRepository balances = new InMemoryDailyWaterBalanceRepository();
 
@@ -106,7 +106,7 @@ class PreconditionsAggregationPropertyTest {
             expected.put(Code.WEATHER_MISSING, List.of());
         }
         if (irrigationMissing) {
-            expected.put(Code.APPLIED_IRRIGATION_MISSING, List.of());
+            expected.put(Code.MANUAL_IRRIGATION_MISSING, List.of());
         }
         List<String> soilFields = new ArrayList<>();
         if (soilCapacityMissing) {

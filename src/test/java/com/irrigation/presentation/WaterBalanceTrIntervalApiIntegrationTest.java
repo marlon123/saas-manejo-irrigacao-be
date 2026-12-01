@@ -38,10 +38,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
 
     // Nomes vigentes (renomeados na Fase 9): rota e campo do IM, caminho JSON e coluna do DH.
-    private static final String IM_ROUTE = "/applied-irrigation";
-    private static final String IM_FIELD = "appliedIrrigationMm";
-    private static final String DH_JSON_PATH = "$.results.idealIrrigationMm";
-    private static final String DH_COLUMN = "ideal_irrigation_mm";
+    private static final String IM_ROUTE = "/manual-irrigation";
+    private static final String IM_FIELD = "manualIrrigationMm";
+    private static final String DH_JSON_PATH = "$.results.waterDeficitMm";
+    private static final String DH_COLUMN = "water_deficit_mm";
 
     private static final LocalDate APR_15 = LocalDate.of(2026, 4, 15);
     private static final String BLOCKED = "MIN_IRRIGATION_INTERVAL_NOT_REACHED";
@@ -203,7 +203,7 @@ class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
         }
         List<String> columns = List.of("cycle_day", "min_irrigation_interval_days", "days_since_reference",
                 "afd_initial_mm", "afd_final_mm", DH_COLUMN, "irrigation_recommended", "no_recommendation_reason",
-                "operating_time_hours", "applied_irrigation_mm");
+                "operating_time_hours", "manual_irrigation_mm");
         List<Map<String, Object>> reprocessed = currentRows(s.areaId());
         List<Map<String, Object>> sequential = currentRows(fresh.areaId());
         assertThat(reprocessed).hasSameSizeAs(sequential).hasSize(10);

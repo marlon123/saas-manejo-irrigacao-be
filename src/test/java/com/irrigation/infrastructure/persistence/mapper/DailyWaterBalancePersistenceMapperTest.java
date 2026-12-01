@@ -1,7 +1,7 @@
 package com.irrigation.infrastructure.persistence.mapper;
 
 import com.irrigation.domain.model.DailyWaterBalance;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -50,7 +50,7 @@ class DailyWaterBalancePersistenceMapperTest {
         return new WaterBalanceInputs(
                 new EtpDepth(bd("5.25")),
                 new PrecipitationDepth(bd("1.50")),
-                new AppliedIrrigationDepth(bd("2.75")),
+                new ManualIrrigationDepth(bd("2.75")),
                 new GravimetricWaterContent(bd("30.50")),
                 new GravimetricWaterContent(bd("15.25")),
                 new BulkDensity(bd("1.350")),
@@ -90,7 +90,7 @@ class DailyWaterBalancePersistenceMapperTest {
         assertSameValue(actual.cad(), expected.cad());
         assertSameValue(actual.afdInitial(), expected.afdInitial());
         assertSameValue(actual.afdFinal(), expected.afdFinal());
-        assertSameValue(actual.idealIrrigation(), expected.idealIrrigation());
+        assertSameValue(actual.waterDeficit(), expected.waterDeficit());
         assertSameValue(actual.operatingTimeHours(), expected.operatingTimeHours());
         assertThat(actual.recommended()).isEqualTo(expected.recommended());
         assertThat(actual.noRecommendationReason()).isEqualTo(expected.noRecommendationReason());
@@ -99,7 +99,7 @@ class DailyWaterBalancePersistenceMapperTest {
     private static void assertSameInputs(WaterBalanceInputs actual, WaterBalanceInputs expected) {
         assertSameValue(actual.etp().value(), expected.etp().value());
         assertSameValue(actual.precipitation().value(), expected.precipitation().value());
-        assertSameValue(actual.appliedIrrigation().value(), expected.appliedIrrigation().value());
+        assertSameValue(actual.manualIrrigation().value(), expected.manualIrrigation().value());
         assertSameValue(actual.fieldCapacity().value(), expected.fieldCapacity().value());
         assertSameValue(actual.permanentWiltingPoint().value(), expected.permanentWiltingPoint().value());
         assertSameValue(actual.bulkDensity().value(), expected.bulkDensity().value());
@@ -141,9 +141,9 @@ class DailyWaterBalancePersistenceMapperTest {
         BigDecimal cad = bd("82.3500000000000");
         BigDecimal afdInitial = bd("27.4472550000000");
         BigDecimal afdFinal = bd("21.1234567890123");
-        BigDecimal ideal = afdInitial.subtract(afdFinal);
+        BigDecimal deficit = afdInitial.subtract(afdFinal);
         WaterBalanceResult result = new WaterBalanceResult(
-                bd("5.5125000000000"), cad, afdInitial, afdFinal, ideal,
+                bd("5.5125000000000"), cad, afdInitial, afdFinal, deficit,
                 true, null, bd("1.6900000000"));
         DailyWaterBalance original = balance(inputs(false, afdInitial), result, 1, true);
 
@@ -197,17 +197,17 @@ class DailyWaterBalancePersistenceMapperTest {
         assertRoundTrip(original);
         DailyWaterBalance restored = mapper.toDomain(mapper.toEntity(original));
         assertThat(restored.result().afdFinal().compareTo(restored.result().cad())).isPositive();
-        assertThat(restored.result().idealIrrigation().signum()).isNegative();
+        assertThat(restored.result().waterDeficit().signum()).isNegative();
     }
 
     @Test
     @DisplayName("primeiro dia: motivo FIRST_DAY_OF_FIRST_CYCLE e I são preservados, sem AFDf anterior")
-    void firstDayPreservesReasonAndIdealIrrigation() {
+    void firstDayPreservesReasonAndWaterDeficit() {
         BigDecimal afdInitial = bd("27.4472550000000");
         BigDecimal afdFinal = bd("20.0000000000000");
-        BigDecimal ideal = afdInitial.subtract(afdFinal);
+        BigDecimal deficit = afdInitial.subtract(afdFinal);
         WaterBalanceResult result = new WaterBalanceResult(
-                bd("5.5125000000000"), bd("82.3500000000000"), afdInitial, afdFinal, ideal,
+                bd("5.5125000000000"), bd("82.3500000000000"), afdInitial, afdFinal, deficit,
                 false, NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE, bd("0.0000000000"));
         DailyWaterBalance original = balance(inputs(true, null), result, 1, true);
 
@@ -220,13 +220,13 @@ class DailyWaterBalancePersistenceMapperTest {
         assertThat(restored.result().noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
         assertThat(restored.result().recommended()).isFalse();
-        assertSameValue(restored.result().idealIrrigation(), ideal);
+        assertSameValue(restored.result().waterDeficit(), deficit);
         assertRoundTrip(original);
     }
 
     @Test
     @DisplayName("primeiro dia com I negativa preserva o sinal e o motivo")
-    void firstDayWithNegativeIdealIrrigationIsPreserved() {
+    void firstDayWithNegativeWaterDeficitIsPreserved() {
         BigDecimal afdInitial = bd("10.0000000000000");
         BigDecimal afdFinal = bd("15.5000000000000");
         WaterBalanceResult result = new WaterBalanceResult(
@@ -236,7 +236,7 @@ class DailyWaterBalancePersistenceMapperTest {
         DailyWaterBalance original = balance(inputs(true, null), result, 1, true);
 
         assertRoundTrip(original);
-        assertThat(mapper.toDomain(mapper.toEntity(original)).result().idealIrrigation().signum()).isNegative();
+        assertThat(mapper.toDomain(mapper.toEntity(original)).result().waterDeficit().signum()).isNegative();
     }
 
     @Test
@@ -334,7 +334,7 @@ class DailyWaterBalancePersistenceMapperTest {
     void toEntityRejectsBalanceWithoutCycleContext() {
         WaterBalanceInputs withContext = inputs(false, bd("20"));
         WaterBalanceInputs legacy = new WaterBalanceInputs(withContext.etp(), withContext.precipitation(),
-                withContext.appliedIrrigation(), withContext.fieldCapacity(), withContext.permanentWiltingPoint(),
+                withContext.manualIrrigation(), withContext.fieldCapacity(), withContext.permanentWiltingPoint(),
                 withContext.bulkDensity(), withContext.rootDepth(), withContext.kc(),
                 withContext.availabilityFactor(), withContext.sprinklerRate(), false, bd("20"), null);
         WaterBalanceResult result = new WaterBalanceResult(

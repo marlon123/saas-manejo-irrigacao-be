@@ -75,6 +75,6 @@ class CalculatorDeterminismPropertyTest {
         assertThat(b.etc().scale()).isEqualTo(a.etc().scale());
         assertThat(b.afdInitial().scale()).isEqualTo(a.afdInitial().scale());
         assertThat(b.afdFinal().scale()).isEqualTo(a.afdFinal().scale());
-        assertThat(b.idealIrrigation().scale()).isEqualTo(a.idealIrrigation().scale());
+        assertThat(b.waterDeficit().scale()).isEqualTo(a.waterDeficit().scale());
     }
 }

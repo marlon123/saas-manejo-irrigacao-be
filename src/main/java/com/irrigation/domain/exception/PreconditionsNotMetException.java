@@ -43,7 +43,7 @@ public class PreconditionsNotMetException extends BusinessRuleException {
     /** Códigos das pré-condições (Req 11). */
     public enum Code {
         WEATHER_MISSING,
-        APPLIED_IRRIGATION_MISSING,
+        MANUAL_IRRIGATION_MISSING,
         SOIL_FIELDS_MISSING,
         CROP_FIELDS_MISSING
     }

@@ -266,6 +266,6 @@ class WaterBalanceMigrationIntegrationTest extends PostgresIntegrationTest {
                 + "AND success", Integer.class)).isZero();
         assertThat(snapshot()).isEqualTo(before);
         assertThat(db.queryForObject("SELECT max(version::int) FROM flyway_schema_history WHERE success",
-                Integer.class)).as("a V5, a V6 e a V7 são aplicadas antes da V99 e permanecem").isEqualTo(7);
+                Integer.class)).as("a V5 a V8 são aplicadas antes da V99 e permanecem").isEqualTo(8);
     }
 }

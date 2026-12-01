@@ -2,7 +2,7 @@ package com.irrigation.domain.waterbalance;
 
 import com.irrigation.application.waterbalance.PresentationRounding;
 import com.irrigation.application.waterbalance.PresentationRounding.OperatingTimeView;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -40,12 +40,12 @@ class WaterBalanceEdgeCasesTest {
     }
 
     /** CAD = 72 mm; AFDi do primeiro dia com F = 0,50 é 36 mm. */
-    private static WaterBalanceInputs inputs(String etp, String p, String ir, String rate,
+    private static WaterBalanceInputs inputs(String etp, String p, String im, String rate,
                                              boolean first, BigDecimal previousAfdFinal) {
         return new WaterBalanceInputs(
                 new EtpDepth(bd(etp)),
                 new PrecipitationDepth(bd(p)),
-                new AppliedIrrigationDepth(bd(ir)),
+                new ManualIrrigationDepth(bd(im)),
                 new GravimetricWaterContent(bd("30")),
                 new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")),
@@ -81,14 +81,14 @@ class WaterBalanceEdgeCasesTest {
     void nullValueObjectIsRejected(int nullIndex) {
         Object[] a = {
                 new EtpDepth(bd("5")), new PrecipitationDepth(bd("0")),
-                new AppliedIrrigationDepth(bd("0")), new GravimetricWaterContent(bd("30")),
+                new ManualIrrigationDepth(bd("0")), new GravimetricWaterContent(bd("30")),
                 new GravimetricWaterContent(bd("15")), new BulkDensity(bd("1.2")),
                 new RootDepth(bd("400")), new Kc(bd("0.8")),
                 new AvailabilityFactor(bd("0.50")), new SprinklerRate(bd("6"))};
         a[nullIndex] = null;
 
         assertThatThrownBy(() -> new WaterBalanceInputs(
-                (EtpDepth) a[0], (PrecipitationDepth) a[1], (AppliedIrrigationDepth) a[2],
+                (EtpDepth) a[0], (PrecipitationDepth) a[1], (ManualIrrigationDepth) a[2],
                 (GravimetricWaterContent) a[3], (GravimetricWaterContent) a[4],
                 (BulkDensity) a[5], (RootDepth) a[6], (Kc) a[7],
                 (AvailabilityFactor) a[8], (SprinklerRate) a[9], true, null, TestData.neutralCycleContext(true)))
@@ -136,11 +136,11 @@ class WaterBalanceEdgeCasesTest {
 
     @Test
     @DisplayName("DH exatamente zero: não recomendado, tempo zero e sem motivo")
-    void exactlyZeroIdealIrrigation() {
+    void exactlyZeroWaterDeficit() {
         // CAD × F = 36 e AFDf = 36 (ETP, P e IM zero): DH = 36 − 36 = 0 a partir do cycleDay = 2
         WaterBalanceResult r = calculator.calculate(inputs("0", "0", "0", "6", false, bd("36")));
 
-        assertThat(r.idealIrrigation()).isEqualByComparingTo("0");
+        assertThat(r.waterDeficit()).isEqualByComparingTo("0");
         assertThat(r.recommended()).isFalse();
         assertThat(r.operatingTimeHours()).isEqualByComparingTo("0");
         assertThat(r.noRecommendationReason()).isNull();
@@ -148,11 +148,11 @@ class WaterBalanceEdgeCasesTest {
 
     @Test
     @DisplayName("Segundo dia com DH > 0 e TR = 1: recomendado e sem motivo")
-    void secondDayWithPositiveIdealIsRecommended() {
+    void secondDayWithPositiveWaterDeficitIsRecommended() {
         // ETc = 4, AFDf = 30 − 4 = 26; DH = CAD × F − AFDf = 36 − 26 = 10
         WaterBalanceResult r = calculator.calculate(inputs("5", "0", "0", "6", false, bd("30")));
 
-        assertThat(r.idealIrrigation()).isEqualByComparingTo("10");
+        assertThat(r.waterDeficit()).isEqualByComparingTo("10");
         assertThat(r.recommended()).isTrue();
         assertThat(r.operatingTimeHours()).isGreaterThan(BigDecimal.ZERO);
         assertThat(r.noRecommendationReason()).isNull();
@@ -160,10 +160,10 @@ class WaterBalanceEdgeCasesTest {
 
     @Test
     @DisplayName("Primeiro dia com I > 0: não recomendado, com motivo, I preservado e tempo zero")
-    void firstDayWithPositiveIdealIsNotRecommended() {
+    void firstDayWithPositiveWaterDeficitIsNotRecommended() {
         WaterBalanceResult r = calculator.calculate(inputs("5", "0", "0", "6", true, null));
 
-        assertThat(r.idealIrrigation()).isEqualByComparingTo("4");
+        assertThat(r.waterDeficit()).isEqualByComparingTo("4");
         assertThat(r.recommended()).isFalse();
         assertThat(r.operatingTimeHours()).isEqualByComparingTo("0");
         assertThat(r.noRecommendationReason())

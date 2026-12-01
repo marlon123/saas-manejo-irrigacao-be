@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
 import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
@@ -60,7 +60,7 @@ class RecommendationRulePropertyTest {
                     return new WaterBalanceInputs(
                             new EtpDepth(BigDecimal.valueOf(cents, 2)),
                             new PrecipitationDepth(BigDecimal.ZERO),
-                            new AppliedIrrigationDepth(BigDecimal.valueOf(cents, 2)),
+                            new ManualIrrigationDepth(BigDecimal.valueOf(cents, 2)),
                             in.fieldCapacity(), in.permanentWiltingPoint(), in.bulkDensity(), in.rootDepth(),
                             new Kc(BigDecimal.ONE),
                             in.availabilityFactor(), in.sprinklerRate(), false,
@@ -73,7 +73,7 @@ class RecommendationRulePropertyTest {
     void recommendedIffPositiveDeficitNotFirstDayAndIntervalReached(@ForAll("anyDay") WaterBalanceInputs in) {
         WaterBalanceResult r = calculator.calculate(in);
         CycleContext ctx = in.cycleContext();
-        boolean positive = r.idealIrrigation().signum() > 0;
+        boolean positive = r.waterDeficit().signum() > 0;
         boolean intervalReached = ctx.daysSinceReference() >= ctx.minIrrigationInterval().value();
 
         assertThat(r.recommended()).isEqualTo(positive && !in.firstDayOfFirstPlan() && intervalReached);
@@ -100,7 +100,7 @@ class RecommendationRulePropertyTest {
                 ? r.afdInitial()
                 : r.cad().multiply(in.availabilityFactor().value());
 
-        assertThat(r.idealIrrigation().compareTo(reference.subtract(r.afdFinal()))).isZero();
+        assertThat(r.waterDeficit().compareTo(reference.subtract(r.afdFinal()))).isZero();
     }
 
     // Feature: water-balance-tr-interval-rule, Property 1: primeiro dia do primeiro plano
@@ -113,10 +113,10 @@ class RecommendationRulePropertyTest {
         // a restrição do primeiro dia tem precedência sobre a do intervalo, qualquer que seja o TR
         assertThat(r.noRecommendationReason()).isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
         // DH é preservado com o sinal, seja positivo, zero ou negativo
-        assertThat(r.idealIrrigation().compareTo(r.afdInitial().subtract(r.afdFinal()))).isZero();
+        assertThat(r.waterDeficit().compareTo(r.afdInitial().subtract(r.afdFinal()))).isZero();
         BigDecimal etc = in.kc().value().multiply(in.etp().value());
-        BigDecimal expected = etc.subtract(in.precipitation().value()).subtract(in.appliedIrrigation().value());
-        assertThat(r.idealIrrigation().compareTo(expected)).isZero();
+        BigDecimal expected = etc.subtract(in.precipitation().value()).subtract(in.manualIrrigation().value());
+        assertThat(r.waterDeficit().compareTo(expected)).isZero();
     }
 
     // Feature: water-balance-tr-interval-rule, Property 1: DH não positivo nunca tem motivo nem tempo
@@ -125,7 +125,7 @@ class RecommendationRulePropertyTest {
             @ForAll("followingDay") WaterBalanceInputs in) {
         WaterBalanceResult r = calculator.calculate(in);
 
-        if (r.idealIrrigation().signum() <= 0) {
+        if (r.waterDeficit().signum() <= 0) {
             assertThat(r.recommended()).isFalse();
             assertThat(r.noRecommendationReason()).isNull();
             assertThat(r.operatingTimeHours().compareTo(BigDecimal.ZERO)).isZero();
@@ -136,7 +136,7 @@ class RecommendationRulePropertyTest {
             assertThat(r.noRecommendationReason())
                     .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
             // DH preservado com sinal mesmo bloqueado
-            assertThat(r.idealIrrigation().signum()).isPositive();
+            assertThat(r.waterDeficit().signum()).isPositive();
         }
     }
 
@@ -145,7 +145,7 @@ class RecommendationRulePropertyTest {
     void zeroDeficitIsNotRecommended(@ForAll("followingDayWithZeroDeficit") WaterBalanceInputs in) {
         WaterBalanceResult r = calculator.calculate(in);
 
-        assertThat(r.idealIrrigation().signum()).isZero();
+        assertThat(r.waterDeficit().signum()).isZero();
         assertThat(r.recommended()).isFalse();
         assertThat(r.noRecommendationReason()).isNull();
         assertThat(r.operatingTimeHours().compareTo(BigDecimal.ZERO)).isZero();
@@ -157,9 +157,9 @@ class RecommendationRulePropertyTest {
             @ForAll("anyDay") WaterBalanceInputs in,
             @ForAll("imValues") BigDecimal otherIm) {
 
-        BigDecimal originalIm = in.appliedIrrigation().value();
+        BigDecimal originalIm = in.manualIrrigation().value();
         WaterBalanceInputs changed = new WaterBalanceInputs(
-                in.etp(), in.precipitation(), new AppliedIrrigationDepth(otherIm),
+                in.etp(), in.precipitation(), new ManualIrrigationDepth(otherIm),
                 in.fieldCapacity(), in.permanentWiltingPoint(), in.bulkDensity(), in.rootDepth(),
                 in.kc(), in.availabilityFactor(), in.sprinklerRate(),
                 in.firstDayOfFirstPlan(), in.previousAfdFinal(), in.cycleContext());
@@ -168,12 +168,12 @@ class RecommendationRulePropertyTest {
         WaterBalanceResult after = calculator.calculate(changed);
 
         // o cálculo não sobrescreve o IM nas entradas
-        assertThat(in.appliedIrrigation().value()).isEqualByComparingTo(originalIm);
-        assertThat(changed.appliedIrrigation().value()).isEqualByComparingTo(otherIm);
+        assertThat(in.manualIrrigation().value()).isEqualByComparingTo(originalIm);
+        assertThat(changed.manualIrrigation().value()).isEqualByComparingTo(otherIm);
 
         // alterar o IM muda o DH exatamente em −ΔIM, nas duas fórmulas
         BigDecimal delta = otherIm.subtract(originalIm);
-        assertThat(after.idealIrrigation().compareTo(before.idealIrrigation().subtract(delta))).isZero();
+        assertThat(after.waterDeficit().compareTo(before.waterDeficit().subtract(delta))).isZero();
     }
 
     @Provide

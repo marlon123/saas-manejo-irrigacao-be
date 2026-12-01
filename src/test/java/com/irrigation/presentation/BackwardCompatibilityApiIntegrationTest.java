@@ -284,7 +284,7 @@ class BackwardCompatibilityApiIntegrationTest extends PostgresIntegrationTest {
 
         String areaBase = "/api/v1/areas/{areaId}";
         for (String path : new String[]{
-                areaBase + "/management-plans", areaBase + "/daily-weather", areaBase + "/applied-irrigation",
+                areaBase + "/management-plans", areaBase + "/daily-weather", areaBase + "/manual-irrigation",
                 areaBase + "/water-balance/calculate", areaBase + "/water-balance/reprocess",
                 areaBase + "/water-balance/{date}", areaBase + "/water-balance/{date}/revisions"}) {
             assertThat(paths.has(path)).as("caminho %s", path).isTrue();

@@ -24,8 +24,8 @@ import java.util.Objects;
  * O IM só entra em AFDf: não é irrigação para a regra do intervalo. ETc, CAD, AFDi, AFDf e DH não são
  * arredondados. A conversão de apresentação não fica aqui.
  *
- * <p>Nesta fase o componente do DH em {@link WaterBalanceResult} ainda se chama {@code idealIrrigation}
- * e o do IM em {@link WaterBalanceInputs}, {@code appliedIrrigation}; a renomeação é da Fase 9.
+ * <p>O DH é o componente {@code waterDeficit} de {@link WaterBalanceResult} e o IM é o
+ * {@code manualIrrigation} de {@link WaterBalanceInputs}.
  *
  * (Req 7.1, 8.1 a 8.3, 8.5, 8.6, 9.1 a 9.6, 10.1, 10.2, 15.1 a 15.3, 15.9, 15.10)
  */
@@ -67,7 +67,7 @@ public final class WaterBalanceCalculator {
         BigDecimal afdInitial = in.firstDayOfFirstPlan() ? cadTimesF : in.previousAfdFinal();
 
         BigDecimal afdFinal = afdInitial.add(
-                in.precipitation().value().add(in.appliedIrrigation().value()).subtract(etc));
+                in.precipitation().value().add(in.manualIrrigation().value()).subtract(etc));
 
         // DH: no dia 1 do plano mede-se a partir da AFDi; a partir do dia 2, a partir de CAD × F.
         BigDecimal waterDeficit = context.cycleDay().value() == 1

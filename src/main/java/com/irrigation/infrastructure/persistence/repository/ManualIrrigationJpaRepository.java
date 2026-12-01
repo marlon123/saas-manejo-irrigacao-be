@@ -1,6 +1,6 @@
 package com.irrigation.infrastructure.persistence.repository;
 
-import com.irrigation.infrastructure.persistence.entity.AppliedIrrigationEntity;
+import com.irrigation.infrastructure.persistence.entity.ManualIrrigationEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,12 +12,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface AppliedIrrigationJpaRepository extends JpaRepository<AppliedIrrigationEntity, UUID> {
+public interface ManualIrrigationJpaRepository extends JpaRepository<ManualIrrigationEntity, UUID> {
 
-    Optional<AppliedIrrigationEntity> findByAreaIdAndIrrigationDate(UUID areaId, LocalDate irrigationDate);
+    Optional<ManualIrrigationEntity> findByAreaIdAndManualIrrigationDate(UUID areaId, LocalDate manualIrrigationDate);
 
     /** Registros da área no período (inclusivo), em ordem crescente de data. */
-    List<AppliedIrrigationEntity> findByAreaIdAndIrrigationDateBetweenOrderByIrrigationDateAsc(
+    List<ManualIrrigationEntity> findByAreaIdAndManualIrrigationDateBetweenOrderByManualIrrigationDateAsc(
             UUID areaId, LocalDate from, LocalDate to);
 
     /**
@@ -27,13 +27,13 @@ public interface AppliedIrrigationJpaRepository extends JpaRepository<AppliedIrr
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
-            INSERT INTO applied_irrigation (id, area_id, irrigation_date, applied_irrigation_mm)
-            VALUES (:id, :areaId, :irrigationDate, :appliedIrrigationMm)
-            ON CONFLICT (area_id, irrigation_date) DO UPDATE
-               SET applied_irrigation_mm = EXCLUDED.applied_irrigation_mm
+            INSERT INTO manual_irrigation (id, area_id, manual_irrigation_date, manual_irrigation_mm)
+            VALUES (:id, :areaId, :manualIrrigationDate, :manualIrrigationMm)
+            ON CONFLICT (area_id, manual_irrigation_date) DO UPDATE
+               SET manual_irrigation_mm = EXCLUDED.manual_irrigation_mm
             """, nativeQuery = true)
     int upsert(@Param("id") UUID id,
                @Param("areaId") UUID areaId,
-               @Param("irrigationDate") LocalDate irrigationDate,
-               @Param("appliedIrrigationMm") BigDecimal appliedIrrigationMm);
+               @Param("manualIrrigationDate") LocalDate manualIrrigationDate,
+               @Param("manualIrrigationMm") BigDecimal manualIrrigationMm);
 }

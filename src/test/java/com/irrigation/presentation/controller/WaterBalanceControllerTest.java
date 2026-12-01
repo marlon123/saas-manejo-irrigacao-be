@@ -11,7 +11,7 @@ import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Code;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Precondition;
 import com.irrigation.domain.model.DailyWaterBalance;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -97,14 +97,14 @@ class WaterBalanceControllerTest {
     }
 
     /**
-     * Balanço com valores de escala longa, para exercitar a política de arredondamento: I (3,456) e IR (2,755)
+     * Balanço com valores de escala longa, para exercitar a política de arredondamento: DH (3,456) e IM (2,755)
      * distintos; tempo de 0,9933333333 h = 59,6 min.
      */
     private static DailyWaterBalance balance(LocalDate date, int revision, boolean current, String operatingHours,
                                              boolean recommended, NoRecommendationReason reason) {
         WaterBalanceInputs inputs = new WaterBalanceInputs(
                 new EtpDepth(bd("5.2")), new PrecipitationDepth(bd("1.1")),
-                new AppliedIrrigationDepth(bd("2.7")),
+                new ManualIrrigationDepth(bd("2.7")),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")), new RootDepth(bd("400")), new Kc(bd("0.8")),
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), reason != null, reason != null ? null : bd("36"),
@@ -135,13 +135,13 @@ class WaterBalanceControllerTest {
     private static void assertRounding(ResultActions result, String prefix) throws Exception {
         result.andExpect(jsonPath(prefix + ".inputs.etpMm").value(5.2))
                 .andExpect(jsonPath(prefix + ".inputs.precipitationMm").value(1.1))
-                .andExpect(jsonPath(prefix + ".inputs.appliedIrrigationMm").value(2.7))
+                .andExpect(jsonPath(prefix + ".inputs.manualIrrigationMm").value(2.7))
                 .andExpect(jsonPath(prefix + ".inputs.rootDepthMm").value(400.0))
                 .andExpect(jsonPath(prefix + ".results.etcMm").value(4.01))
                 .andExpect(jsonPath(prefix + ".results.cadMm").value(72.00))
                 .andExpect(jsonPath(prefix + ".results.afdInitialMm").value(36.12))
                 .andExpect(jsonPath(prefix + ".results.afdFinalMm").value(32.67))
-                .andExpect(jsonPath(prefix + ".results.idealIrrigationMm").value(3.46))
+                .andExpect(jsonPath(prefix + ".results.waterDeficitMm").value(3.46))
                 .andExpect(jsonPath(prefix + ".results.operatingTime.hours").value(0.9933))
                 // 59,6 min arredonda para 60 min: vira 1 h 00 min, nunca 0 h 60 min
                 .andExpect(jsonPath(prefix + ".results.operatingTime.wholeHours").value(1))
@@ -171,14 +171,14 @@ class WaterBalanceControllerTest {
     }
 
     @Test
-    void calculateKeepsIdealIrrigationAndAppliedIrrigationDistinct() throws Exception {
+    void calculateKeepsWaterDeficitAndManualIrrigationDistinct() throws Exception {
         when(service.calculate(eq(AREA_ID), any())).thenReturn(output(DAY, 1, true));
 
         mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON).content(calculateBody()))
-                .andExpect(jsonPath("$.results.idealIrrigationMm").value(3.46))
-                .andExpect(jsonPath("$.inputs.appliedIrrigationMm").value(2.7))
-                .andExpect(jsonPath("$.results.appliedIrrigationMm").doesNotExist())
-                .andExpect(jsonPath("$.inputs.idealIrrigationMm").doesNotExist());
+                .andExpect(jsonPath("$.results.waterDeficitMm").value(3.46))
+                .andExpect(jsonPath("$.inputs.manualIrrigationMm").value(2.7))
+                .andExpect(jsonPath("$.results.manualIrrigationMm").doesNotExist())
+                .andExpect(jsonPath("$.inputs.waterDeficitMm").doesNotExist());
     }
 
     @Test
@@ -258,7 +258,7 @@ class WaterBalanceControllerTest {
     void legacyBalanceIsReturnedWithNullCycleDayAndNullIntervalFields() throws Exception {
         DailyWaterBalance current = balance(DAY, 1, true);
         WaterBalanceInputs legacyInputs = new WaterBalanceInputs(
-                current.inputs().etp(), current.inputs().precipitation(), current.inputs().appliedIrrigation(),
+                current.inputs().etp(), current.inputs().precipitation(), current.inputs().manualIrrigation(),
                 current.inputs().fieldCapacity(), current.inputs().permanentWiltingPoint(),
                 current.inputs().bulkDensity(), current.inputs().rootDepth(), current.inputs().kc(),
                 current.inputs().availabilityFactor(), current.inputs().sprinklerRate(),
@@ -318,7 +318,7 @@ class WaterBalanceControllerTest {
     void calculateReturns422WithOneEntryPerFailedPrecondition() throws Exception {
         when(service.calculate(eq(AREA_ID), any())).thenThrow(new PreconditionsNotMetException(DAY, List.of(
                 new Precondition(Code.WEATHER_MISSING, "Meteorologia ausente", List.of("etp", "precipitation")),
-                new Precondition(Code.APPLIED_IRRIGATION_MISSING, "Irrigação real ausente"),
+                new Precondition(Code.MANUAL_IRRIGATION_MISSING, "Irrigação manual ausente"),
                 new Precondition(Code.SOIL_FIELDS_MISSING, "Solo incompleto", List.of("fieldCapacity")),
                 new Precondition(Code.CROP_FIELDS_MISSING, "Cultura incompleta", List.of("rootDepth")))));
 
@@ -330,7 +330,7 @@ class WaterBalanceControllerTest {
                 .andExpect(jsonPath("$.preconditions[0].code").value("WEATHER_MISSING"))
                 .andExpect(jsonPath("$.preconditions[0].message").value("Meteorologia ausente"))
                 .andExpect(jsonPath("$.preconditions[0].fields", hasItems("etp", "precipitation")))
-                .andExpect(jsonPath("$.preconditions[1].code").value("APPLIED_IRRIGATION_MISSING"))
+                .andExpect(jsonPath("$.preconditions[1].code").value("MANUAL_IRRIGATION_MISSING"))
                 .andExpect(jsonPath("$.preconditions[1].fields", hasSize(0)))
                 .andExpect(jsonPath("$.preconditions[2].code").value("SOIL_FIELDS_MISSING"))
                 .andExpect(jsonPath("$.preconditions[2].fields[0]").value("fieldCapacity"))
@@ -408,7 +408,7 @@ class WaterBalanceControllerTest {
         when(service.reprocess(eq(AREA_ID), any())).thenThrow(new PreconditionsNotMetException(
                 DAY.plusDays(2), List.of(
                 new Precondition(Code.WEATHER_MISSING, "Meteorologia ausente", List.of("etp")),
-                new Precondition(Code.APPLIED_IRRIGATION_MISSING, "Irrigação real ausente"))));
+                new Precondition(Code.MANUAL_IRRIGATION_MISSING, "Irrigação manual ausente"))));
 
         mvc.perform(post(BASE + "/reprocess").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"2026-04-10\"}"))

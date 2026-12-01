@@ -56,16 +56,16 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void missingAppliedIrrigationReturns422AndZeroIrrigationCountsAsPresent() throws Exception {
-        Setup s = setUp("Sem IR", "0.50");
+    void missingManualIrrigationReturns422AndZeroIrrigationCountsAsPresent() throws Exception {
+        Setup s = setUp("Sem IM", "0.50");
         registerWeather(s.areaId(), DAY_1, "5", "0");
 
         MvcResult result = calculateExpecting(s.areaId(), DAY_1, 422);
 
-        assertThat(codes(result)).containsExactly("APPLIED_IRRIGATION_MISSING");
+        assertThat(codes(result)).containsExactly("MANUAL_IRRIGATION_MISSING");
         assertThat(balanceCount(s.areaId())).isZero();
 
-        // IR igual a zero é um valor informado: o cálculo passa
+        // IM igual a zero é um valor informado: o cálculo passa
         registerIrrigation(s.areaId(), DAY_1, "0");
         calculateExpecting(s.areaId(), DAY_1, 201);
         assertThat(balanceCount(s.areaId())).isEqualTo(1);
@@ -148,7 +148,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
 
         MvcResult result = calculateExpecting(areaId, DAY_1, 422);
 
-        assertThat(codes(result)).containsExactly("WEATHER_MISSING", "APPLIED_IRRIGATION_MISSING",
+        assertThat(codes(result)).containsExactly("WEATHER_MISSING", "MANUAL_IRRIGATION_MISSING",
                 "SOIL_FIELDS_MISSING", "CROP_FIELDS_MISSING");
         assertThat(balanceCount(areaId)).isZero();
     }
@@ -254,7 +254,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
         mvc.perform(put("/api/v1/crops/" + s.cropId()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Cultura alterada\",\"kc\":1.1,\"rootDepthMm\":700}"))
                 .andExpect(status().isOk());
-        // meteorologia e IR dos dois dias
+        // meteorologia e IM dos dois dias
         registerWeather(s.areaId(), DAY_1, "9", "7");
         registerWeather(s.areaId(), DAY_2, "9", "7");
         registerIrrigation(s.areaId(), DAY_1, "20");
@@ -307,7 +307,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
     private Map<String, Integer> counts() {
         Map<String, Integer> result = new java.util.LinkedHashMap<>();
         for (String table : List.of("areas", "soil_profiles", "crops", "management_plans", "daily_weather",
-                "applied_irrigation", "daily_water_balance")) {
+                "manual_irrigation", "daily_water_balance")) {
             result.put(table, jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class));
         }
         return result;
@@ -358,7 +358,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
                 + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + ",\"minIrrigationIntervalDays\":4}";
     }
 
-    /** Meteorologia e IR (zero) do dia. */
+    /** Meteorologia e IM (zero) do dia. */
     private void registerDay(UUID areaId, LocalDate date) throws Exception {
         registerWeather(areaId, date, "5", "0");
         registerIrrigation(areaId, date, "0");
@@ -373,9 +373,9 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     private void registerIrrigation(UUID areaId, LocalDate date, String mm) throws Exception {
-        mvc.perform(post("/api/v1/areas/" + areaId + "/applied-irrigation")
+        mvc.perform(post("/api/v1/areas/" + areaId + "/manual-irrigation")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"" + date + "\",\"appliedIrrigationMm\":" + mm + "}"))
+                        .content("{\"date\":\"" + date + "\",\"manualIrrigationMm\":" + mm + "}"))
                 .andExpect(status().isOk());
     }
 

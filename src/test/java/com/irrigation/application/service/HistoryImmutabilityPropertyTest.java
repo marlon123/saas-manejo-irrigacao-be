@@ -24,8 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Propriedade 19: imutabilidade do histórico frente a alterações de cadastro.
  *
  * <p>Depois de calcular alguns dias, alterações arbitrárias de solo, cultura, área, fator F, taxa do aspersor,
- * meteorologia e irrigação real não mudam nenhum valor (entradas, resultados, revisão, indicador de corrente)
- * dos balanços já gravados. A alteração de meteorologia ou IR só tem efeito depois de um reprocessamento, e
+ * meteorologia e irrigação manual não mudam nenhum valor (entradas, resultados, revisão, indicador de corrente)
+ * dos balanços já gravados. A alteração de meteorologia ou IM só tem efeito depois de um reprocessamento, e
  * mesmo este preserva as revisões antigas como histórico não corrente.
  *
  * <p>**Validates: Requirements 4.9, 5.8, 6.9, 12.6, 12.7**
@@ -117,7 +117,7 @@ class HistoryImmutabilityPropertyTest {
             case 5 -> h.setWeather(c.a() % 7 + 1, tenths(c.b() % 200), tenths(c.c() % 300));
             default -> {
                 int day = c.a() % 7 + 1;
-                h.irrigation.upsert(TestData.appliedIrrigation(h.areaId, TestData.scenarioDate(day),
+                h.irrigation.upsert(TestData.manualIrrigation(h.areaId, TestData.scenarioDate(day),
                         tenths(c.b() % 300)));
             }
         }

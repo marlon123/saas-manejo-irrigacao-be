@@ -1,12 +1,12 @@
 package com.irrigation.application;
 
-import com.irrigation.application.dto.AppliedIrrigationInput;
-import com.irrigation.application.dto.AppliedIrrigationOutput;
+import com.irrigation.application.dto.ManualIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.dto.DailyWeatherInput;
 import com.irrigation.application.dto.DailyWeatherOutput;
-import com.irrigation.application.service.AppliedIrrigationService;
+import com.irrigation.application.service.ManualIrrigationService;
 import com.irrigation.application.service.DailyWeatherService;
-import com.irrigation.support.InMemoryAppliedIrrigationRepository;
+import com.irrigation.support.InMemoryManualIrrigationRepository;
 import com.irrigation.support.InMemoryAreaRepository;
 import com.irrigation.support.InMemoryDailyWeatherRepository;
 import com.irrigation.support.InMemoryRecommendationRepository;
@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Propriedade 14 do módulo de balanço hídrico: um registro por área e data nas entradas diárias
- * (meteorologia e irrigação real). Roda sem Docker, com repositórios em memória.
+ * (meteorologia e irrigação manual). Roda sem Docker, com repositórios em memória.
  */
 class DailyInputsUniquenessPropertyTest {
 
@@ -42,7 +42,7 @@ class DailyInputsUniquenessPropertyTest {
     private static final int AREA_COUNT = 3;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-30T12:00:00Z"), ZoneOffset.UTC);
 
-    /** Uma gravação: índice da área, data e valores (ETP, precipitação e IR). */
+    /** Uma gravação: índice da área, data e valores (ETP, precipitação e IM). */
     record Op(int areaIndex, LocalDate date, BigDecimal etp, BigDecimal precipitation, BigDecimal irrigation) {
     }
 
@@ -57,8 +57,8 @@ class DailyInputsUniquenessPropertyTest {
         Arbitrary<BigDecimal> mm = Arbitraries.integers().between(0, 100_000).map(i -> BigDecimal.valueOf(i, 2));
         Arbitrary<Op> op = Arbitraries.integers().between(0, AREA_COUNT - 1).flatMap(area ->
                 Arbitraries.integers().between(0, 9).flatMap(day ->
-                        mm.flatMap(etp -> mm.flatMap(p -> mm.map(ir ->
-                                new Op(area, FIRST_DAY.plusDays(day), etp, p, ir))))));
+                        mm.flatMap(etp -> mm.flatMap(p -> mm.map(im ->
+                                new Op(area, FIRST_DAY.plusDays(day), etp, p, im))))));
         return op.list().ofMinSize(0).ofMaxSize(40);
     }
 
@@ -77,9 +77,9 @@ class DailyInputsUniquenessPropertyTest {
         InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
         InMemoryDailyWeatherRepository weatherRepo = new InMemoryDailyWeatherRepository();
-        InMemoryAppliedIrrigationRepository irrigationRepo = new InMemoryAppliedIrrigationRepository();
+        InMemoryManualIrrigationRepository irrigationRepo = new InMemoryManualIrrigationRepository();
         DailyWeatherService weatherService = new DailyWeatherService(weatherRepo, areas, CLOCK);
-        AppliedIrrigationService irrigationService = new AppliedIrrigationService(irrigationRepo, areas, CLOCK);
+        ManualIrrigationService irrigationService = new ManualIrrigationService(irrigationRepo, areas, CLOCK);
 
         List<UUID> areaIds = new ArrayList<>();
         for (int i = 0; i < AREA_COUNT; i++) {
@@ -99,12 +99,12 @@ class DailyInputsUniquenessPropertyTest {
 
             DailyWeatherOutput w = weatherService.upsert(areaId,
                     new DailyWeatherInput(op.date(), op.etp(), op.precipitation()));
-            AppliedIrrigationOutput ir = irrigationService.upsert(areaId,
-                    new AppliedIrrigationInput(op.date(), op.irrigation()));
+            ManualIrrigationOutput im = irrigationService.upsert(areaId,
+                    new ManualIrrigationInput(op.date(), op.irrigation()));
 
             // id estável: o da primeira gravação
             assertThat(w.id()).isEqualTo(weatherIds.computeIfAbsent(key, k -> w.id()));
-            assertThat(ir.id()).isEqualTo(irrigationIds.computeIfAbsent(key, k -> ir.id()));
+            assertThat(im.id()).isEqualTo(irrigationIds.computeIfAbsent(key, k -> im.id()));
         }
 
         // exatamente uma linha por (área, data)
@@ -119,9 +119,9 @@ class DailyInputsUniquenessPropertyTest {
             assertThat(w.etpMm()).isEqualByComparingTo(op.etp());
             assertThat(w.precipitationMm()).isEqualByComparingTo(op.precipitation());
             assertThat(w.id()).isEqualTo(weatherIds.get(key));
-            AppliedIrrigationOutput ir = irrigationService.findByDate(key.areaId(), key.date());
-            assertThat(ir.appliedIrrigationMm()).isEqualByComparingTo(op.irrigation());
-            assertThat(ir.id()).isEqualTo(irrigationIds.get(key));
+            ManualIrrigationOutput im = irrigationService.findByDate(key.areaId(), key.date());
+            assertThat(im.manualIrrigationMm()).isEqualByComparingTo(op.irrigation());
+            assertThat(im.id()).isEqualTo(irrigationIds.get(key));
         }
 
         // consulta por período: inclusiva, crescente, sem datas repetidas
@@ -136,7 +136,7 @@ class DailyInputsUniquenessPropertyTest {
             assertThat(weatherService.findByPeriod(areaId, period.from(), period.to()))
                     .extracting(DailyWeatherOutput::date).containsExactlyElementsOf(expectedDates);
             assertThat(irrigationService.findByPeriod(areaId, period.from(), period.to()))
-                    .extracting(AppliedIrrigationOutput::date).containsExactlyElementsOf(expectedDates);
+                    .extracting(ManualIrrigationOutput::date).containsExactlyElementsOf(expectedDates);
         }
     }
 }

@@ -196,7 +196,7 @@ class WaterBalanceQueryServiceTest {
         assertThat(out.inputs().etpMm()).isEqualByComparingTo("6.25");
         assertThat(out.results().afdInitialMm()).isEqualByComparingTo("28");
         assertThat(out.results().afdFinalMm()).isEqualByComparingTo("23");
-        assertThat(out.results().idealIrrigationMm()).isEqualByComparingTo("13");
+        assertThat(out.results().waterDeficitMm()).isEqualByComparingTo("13");
         // DH > 0, mas 3 dias desde o dia 1 e TR = 4: bloqueado pelo intervalo
         assertThat(out.results().irrigationRecommended()).isFalse();
         assertThat(out.control().revision()).isEqualTo(1);
@@ -216,7 +216,7 @@ class WaterBalanceQueryServiceTest {
         DailyWaterBalance base = h.current(5);
         WaterBalanceInputs in = base.inputs();
         WaterBalanceInputs legacyInputs = new WaterBalanceInputs(in.etp(), in.precipitation(),
-                in.appliedIrrigation(), in.fieldCapacity(), in.permanentWiltingPoint(), in.bulkDensity(),
+                in.manualIrrigation(), in.fieldCapacity(), in.permanentWiltingPoint(), in.bulkDensity(),
                 in.rootDepth(), in.kc(), in.availabilityFactor(), in.sprinklerRate(), false,
                 in.previousAfdFinal(), null);
         h.balances.insert(new DailyWaterBalance(UUID.randomUUID(), h.areaId, scenarioDate(6), base.cropId(),
@@ -229,8 +229,8 @@ class WaterBalanceQueryServiceTest {
         assertThat(legacy.inputs().minIrrigationIntervalDays()).isNull();
         assertThat(legacy.inputs().daysSinceReference()).isNull();
         assertThat(legacy.control().methodologyVersion()).isEqualTo("1.0");
-        assertThat(legacy.results().idealIrrigationMm()).isEqualByComparingTo(day5.results().idealIrrigationMm());
-        assertThat(legacy.inputs().appliedIrrigationMm()).isEqualByComparingTo(day5.inputs().appliedIrrigationMm());
+        assertThat(legacy.results().waterDeficitMm()).isEqualByComparingTo(day5.results().waterDeficitMm());
+        assertThat(legacy.inputs().manualIrrigationMm()).isEqualByComparingTo(day5.inputs().manualIrrigationMm());
     }
 
     @Test

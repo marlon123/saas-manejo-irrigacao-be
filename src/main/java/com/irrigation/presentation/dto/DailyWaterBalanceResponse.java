@@ -10,7 +10,7 @@ import java.util.UUID;
 /**
  * Representação de um balanço hídrico diário, em três grupos: {@code inputs}, {@code results} e
  * {@code control}. Os valores já chegam arredondados para apresentação (Req 15.4 a 15.7).
- * {@code idealIrrigationMm} (I, resultado) e {@code appliedIrrigationMm} (IR, entrada) são distintos.
+ * {@code waterDeficitMm} (DH, resultado) e {@code manualIrrigationMm} (IM, entrada) são distintos.
  */
 @Schema(description = "Balanço hídrico diário de uma área")
 public record DailyWaterBalanceResponse(
@@ -29,7 +29,7 @@ public record DailyWaterBalanceResponse(
     public record InputsResponse(
             @Schema(description = "ETP em mm") BigDecimal etpMm,
             @Schema(description = "Precipitação P em mm") BigDecimal precipitationMm,
-            @Schema(description = "Irrigação real IR em mm") BigDecimal appliedIrrigationMm,
+            @Schema(description = "Irrigação manual IM em mm") BigDecimal manualIrrigationMm,
             @Schema(description = "Capacidade de campo em %") BigDecimal fieldCapacityPct,
             @Schema(description = "Ponto de murcha permanente em %") BigDecimal wiltingPointPct,
             @Schema(description = "Densidade do solo em g/cm³") BigDecimal bulkDensityGCm3,
@@ -56,7 +56,7 @@ public record DailyWaterBalanceResponse(
             @Schema(description = "Capacidade de água disponível CAD em mm") BigDecimal cadMm,
             @Schema(description = "Água facilmente disponível inicial em mm") BigDecimal afdInitialMm,
             @Schema(description = "Água facilmente disponível final em mm") BigDecimal afdFinalMm,
-            @Schema(description = "Irrigação ideal I (resultado) em mm") BigDecimal idealIrrigationMm,
+            @Schema(description = "Déficit hídrico DH (resultado) em mm") BigDecimal waterDeficitMm,
             @Schema(description = "Indica se há recomendação de irrigar") boolean irrigationRecommended,
             @Schema(description = "Motivo de não haver recomendação; nulo quando há. Valores: FIRST_DAY_OF_FIRST_CYCLE (primeiro dia do primeiro plano da área) e MIN_IRRIGATION_INTERVAL_NOT_REACHED (intervalo mínimo de rega ainda não cumprido). Pode ser nulo sem recomendação quando o déficit hídrico não é positivo.", nullable = true)
             String noRecommendationReason,

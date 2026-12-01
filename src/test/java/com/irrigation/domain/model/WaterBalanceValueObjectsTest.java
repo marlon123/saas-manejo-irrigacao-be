@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -65,7 +65,7 @@ class WaterBalanceValueObjectsTest {
                     d("0"), d("1000"), d("1000.01"), d("-0.01")),
             new ScaleSpec("PrecipitationDepth", PrecipitationDepth::new, 2,
                     d("0"), d("1000"), d("1000.01"), d("-0.01")),
-            new ScaleSpec("AppliedIrrigationDepth", AppliedIrrigationDepth::new, 2,
+            new ScaleSpec("ManualIrrigationDepth", ManualIrrigationDepth::new, 2,
                     d("0"), d("1000"), d("1000.01"), d("-0.01")));
 
     @TestFactory

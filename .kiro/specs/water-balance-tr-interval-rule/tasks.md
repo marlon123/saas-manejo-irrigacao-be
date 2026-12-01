@@ -255,7 +255,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - **Portão de fase:** `clean test integrationTest jacocoTestCoverageVerification`. Informar totais, pulados (deve ser zero) e cobertura de linha (meta de 80%). Aguardar aprovação.
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10_
 
-- [ ] 5. Fase 8: escrever o teste exploratório da renomeação IR para IM e I para DH (código NÃO renomeado)
+- [x] 5. Fase 8: escrever o teste exploratório da renomeação IR para IM e I para DH (código NÃO renomeado)
   - **Pré-requisitos:** (1) a regra do intervalo concluída (tarefa 4 aprovada). Esta fase já escreve os **nomes novos** confirmados na Fase 0. **Não iniciar antes de a tarefa 4 estar aprovada.**
   - **Property 1: Bug Condition** - contrato do IM e do DH no lugar da IR e do I (rota, campo, pré-condição, resposta do balanço e OpenAPI)
   - **CRITICAL**: este teste DEVE FALHAR no código atual (regra do intervalo pronta, nomes do IM e do DH ainda antigos). A falha confirma a causa 7 do `design.md`.
@@ -275,13 +275,13 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
   - **Portão de fase:** `clean test integrationTest jacocoTestCoverageVerification` com Docker. Informar a falha dos casos 1 a 4 (rodados antes do `@Disabled`), os totais com a classe desabilitada, a contagem de baseline do IM e a cobertura. Aguardar aprovação.
   - _Requirements: 1.8, 1.9, 2.13, 2.14, 2.15_
 
-- [ ] 6. Fase 9: renomeação IR para IM e I para DH (migração V8 e código, mudança mecânica sem alterar valores)
+- [x] 6. Fase 9: renomeação IR para IM e I para DH (migração V8 e código, mudança mecânica sem alterar valores)
   - **Pré-requisitos:** Fase 8 aprovada.
   - **PORTÃO ÚNICO DESTA FASE.** A V8 e o código renomeado **precisam sair no mesmo release**. Com `spring.jpa.hibernate.ddl-auto: validate` (em `application.yml` e `application-test.yml`), a aplicação não sobe se as entidades citarem nomes que o banco não tem, nem se o banco já tiver a V8 e as entidades ainda citarem os nomes antigos. Por isso as sub-tarefas 6.1 a 6.5 **não têm portão próprio**: o estado intermediário (V8 sem código, ou código sem V8) não é entregável e não deve ser tratado como verde. Entre elas, rodar apenas as verificações parciais indicadas (compilação, `test` e a classe da migração) para orientar o trabalho, sem pedir aprovação. O único portão é o da 6.8.
   - A renomeação é só de nomes: nenhum valor, fórmula, faixa ou escala muda, e a V8 só faz `RENAME`. Nenhuma lógica nova.
   - Usar renomeação semântica (ferramenta de refatoração) para classes e membros e conferir por busca textual. Para os testes que montam o IM ou leem o DH, mudar só nomes e rotas, nunca os valores esperados.
 
-  - [ ] 6.1 Migração V8 e teste de migração (dados e trigger preservados)
+  - [x] 6.1 Migração V8 e teste de migração (dados e trigger preservados)
     - Criar `src/main/resources/db/migration/V8__rename_applied_irrigation_to_manual_irrigation_and_ideal_irrigation_to_water_deficit.sql` conforme o `design.md` (seção "Migração V8"), **só com `RENAME`**, em duas frentes:
       - **(a) Entrada, IR vira IM:** tabela `applied_irrigation` → `manual_irrigation`; colunas `applied_irrigation_mm` → `manual_irrigation_mm` e `irrigation_date` → `manual_irrigation_date` `[DD-09]`; constraints `applied_irrigation_pkey`, `fk_applied_irrigation_area`, `uq_applied_irrigation_area_date` e `chk_applied_irrigation_mm` e o trigger `trg_applied_irrigation_updated_at` com os nomes da tabela de mapeamento acima.
       - **(b) Snapshot de `daily_water_balance`:** `RENAME COLUMN applied_irrigation_mm TO manual_irrigation_mm` e `RENAME COLUMN ideal_irrigation_mm TO water_deficit_mm`.
@@ -303,7 +303,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.4 (imutabilidade), 3.10 (valores do IM), 3.11 (valores gravados)_
     - _Requirements: 2.14, 2.15, 3.4, 3.10, 3.11_
 
-  - [ ] 6.2 Renomeação em domínio, aplicação e persistência (código e testes que compilam juntos)
+  - [x] 6.2 Renomeação em domínio, aplicação e persistência (código e testes que compilam juntos)
     - **Domínio:** `AppliedIrrigationDepth` → `ManualIrrigationDepth` (mesmas regras: 0 a 1.000, até 2 casas, zero válido; mensagens "irrigação manual ..."); `AppliedIrrigation` → `ManualIrrigation`; `AppliedIrrigationRepository` → `ManualIrrigationRepository` (mesmos métodos `upsert`, `findByAreaAndDate`, `findByAreaAndPeriod`); `WaterBalanceInputs.appliedIrrigation` → `manualIrrigation` (mensagem de nulo "IM não pode ser nula", `@param` "IM, irrigação manual aplicada no dia (mm)"); `WaterBalanceResult.idealIrrigation` → `waterDeficit` (Javadoc "DH: `AFDi − AFDf` no `cycleDay = 1` e `(CAD × F) − AFDf` a partir do `cycleDay = 2`; com sinal, sem arredondamento"); Javadoc de `DailyWaterBalance` ("ETP, P, IM, CC, ..."). O calculador usa `in.manualIrrigation().value()` em AFDf e `waterDeficit` na recomendação, no Operating_Time e na construção do resultado, com os mesmos valores.
     - **Pré-condição:** `PreconditionsNotMetException.Code.APPLIED_IRRIGATION_MISSING` → `MANUAL_IRRIGATION_MISSING`, mensagem "Não há Irrigação Manual da área na data ...", mesma posição no enum e mesma regra de agregação (`fields` vazio). Zero continua contando como presente.
     - **Serviço do IM:** `AppliedIrrigationService` → `ManualIrrigationService` (entidade "Irrigação manual"; mesmas verificações: validação 400, área 404, data não posterior à atual em UTC, período de até 366 dias); mensagens de violação "irrigação manual não pode ser negativa", "deve ser no máximo 1.000 mm", "deve ter no máximo 2 casas decimais", com o campo da violação `manualIrrigationMm`. `AppliedIrrigationInput/Output` → `ManualIrrigationInput/Output`. `WaterBalanceService`: `ManualIrrigationRepository manualIrrigationRepository`, `DayData.manualIrrigation`, Javadoc "Irrigação Manual". `WaterBalanceOutput.appliedIrrigationMm` → `manualIrrigationMm` e `idealIrrigationMm` → `waterDeficitMm`, com `PresentationRounding.roundMm` aplicado igual aos dois.
@@ -317,7 +317,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.1 (fórmula de AFDf), 3.2 (Operating_Time), 3.8, 3.10 (faixa, escala, upsert, zero presente)_
     - _Requirements: 2.13, 2.14, 2.15, 3.1, 3.2, 3.8, 3.10_
 
-  - [ ] 6.3 API: controlador, DTOs, OpenAPI, pré-condição na resposta e endpoint antigo removido
+  - [x] 6.3 API: controlador, DTOs, OpenAPI, pré-condição na resposta e endpoint antigo removido
     - `AppliedIrrigationController` → `ManualIrrigationController`, `@RequestMapping("/api/v1/areas/{areaId}/manual-irrigation")`, `@Tag(name = "Irrigação manual", description = "Irrigação manual (IM) informada por dia e área, usada em AFDf")`. `POST` com upsert e data no corpo (200 com o registro persistido) e `GET ?from&to` (até 366 dias), como hoje.
     - `AppliedIrrigationRequest/Response` → `ManualIrrigationRequest/Response` (`date`, `manualIrrigationMm`); `AppliedIrrigationDtoMapper` → `ManualIrrigationDtoMapper` (MapStruct, `unmappedTargetPolicy = ERROR`).
     - **OpenAPI:** `@Operation` do `POST` ("Registra a irrigação manual de um dia (upsert)") e do `GET` ("Lista a irrigação manual de um período"); `@Schema` de `manualIrrigationMm` ("Irrigação manual IM em mm, de 0 a 1.000, até 2 casas decimais; zero é válido", exemplo `12.50`); `@Operation` de `/water-balance/calculate` ("Exige meteorologia, irrigação manual, plano de manejo e dados de solo e cultura"); `DailyWaterBalanceResponse.InputsResponse.appliedIrrigationMm` → `manualIrrigationMm` ("Irrigação manual IM em mm") e `ResultsResponse.idealIrrigationMm` → `waterDeficitMm` ("Déficit hídrico DH (resultado) em mm"); Javadoc da classe distinguindo `waterDeficitMm` (DH, resultado) de `manualIrrigationMm` (IM, entrada).
@@ -330,7 +330,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.8, 3.10 (contrato do IM muda só nos nomes)_
     - _Requirements: 2.13, 2.14, 2.15, 3.8, 3.10_
 
-  - [ ] 6.4 Testes existentes, suporte e fixtures (renomeação, sem mudar valores esperados)
+  - [x] 6.4 Testes existentes, suporte e fixtures (renomeação, sem mudar valores esperados)
     - A lista abaixo vem do `design.md` (seção "Testes existentes que mudam pela renomeação IR para IM e I para DH"). Entre parênteses, o número de ocorrências por arquivo no código atual: **IR** = `applied_irrigation`, `AppliedIrrigation`, `applied-irrigation`, `appliedIrrigation`, `APPLIED_IRRIGATION`, `SCENARIO_A_IRRIGATION`, "Irrigação Real"; **I** = `ideal`. **A busca textual decide a lista final.** Todos em `src/test/java/com/irrigation/` salvo indicação.
     - **Domínio:** `domain/model/WaterBalanceValueObjectsTest` (IR 3); `domain/waterbalance/AfdContinuityPropertyTest` (IR 2), `EtcCadExactnessPropertyTest` (IR 2), `FirstDayAfdInitialPropertyTest` (IR 3), `OperatingTimePropertyTest` (IR 2, I 3), `RecommendationRulePropertyTest` (IR 7, I 15), `WaterBalanceArbitraries` (IR 2), `WaterBalanceConservationPropertyTest` (IR 2, I 2), `WaterBalanceEdgeCasesTest` (IR 4, I 6), `WaterBalanceScenariosTest` (IR 3, I 12), `CalculatorDeterminismPropertyTest` (I 2). `appliedIrrigation` → `manualIrrigation` no construtor de `WaterBalanceInputs`; `idealIrrigation` → `waterDeficit` nas asserções; geradores de IM com a mesma faixa.
     - **Serviço:** `application/service/AppliedIrrigationServiceTest` (IR 43), renomeado para `ManualIrrigationServiceTest`, com mensagens e campo `manualIrrigationMm`; `WaterBalanceServiceTest` (IR 13, I 9), `WaterBalanceReprocessTest` (IR 2, I 3), `WaterBalanceQueryServiceTest` (I 1), `WaterBalanceServiceHarness` (IR 6), `WaterBalanceConcurrencyIntegrationTest` (IR 5), `CompleteViolationCollectionPropertyTest` (IR 17), `HistoryImmutabilityPropertyTest` (IR 2), `PeriodQueryPropertyTest` (IR 13), `PreconditionsAggregationPropertyTest` (IR 7), `ReprocessChainEquivalencePropertyTest` (IR 4, I 2).
@@ -347,7 +347,7 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.1, 3.8, 3.10, 3.11 (os mesmos valores esperados sob os nomes novos)_
     - _Requirements: 2.14, 2.15, 3.1, 3.8, 3.10, 3.11_
 
-  - [ ] 6.5 Testes novos da renomeação
+  - [x] 6.5 Testes novos da renomeação
     - **Endpoint novo** (`ManualIrrigationApiIntegrationTest`, novo, `@Tag("integration")`): `POST /manual-irrigation` com 200 no upsert (cria e substitui com o mesmo id); `GET ?from&to` por período em ordem crescente; 400 com `violations[]` em `manualIrrigationMm` (ausente, negativo, acima de 1.000, mais de 2 casas) e em `date` (ausente, futura); **404 em área inexistente**; período inválido (`from` > `to`, mais de 366 dias).
     - **Endpoint antigo** (mesma classe): `GET` e `POST` em `/applied-irrigation` com 404 (ver a regra de parada na 6.3 se o `POST` der 405), sem gravar nada em `manual_irrigation`.
     - **Testes unitários novos:** `ManualIrrigationDepth` (aceita 0 e 1.000, rejeita negativo, acima de 1.000 e mais de 2 casas; mensagens "irrigação manual ..."), `ManualIrrigation`, `ManualIrrigationPersistenceMapper` (round-trip com `manualIrrigationDate` e `manualIrrigationMm`), `ManualIrrigationService`, `ManualIrrigationController` (MockMvc) e `ForeignKeyViolationTranslatorTest` (casos de colisão de nomes e ordem).
@@ -365,20 +365,20 @@ Decisão: **regra do intervalo primeiro, renomeação depois.** Alternativa desc
     - _Preservation: 3.4, 3.8, 3.10, 3.11_
     - _Requirements: 2.13, 2.14, 2.15, 3.4, 3.8, 3.10, 3.11_
 
-  - [ ] 6.6 Verificar que o teste exploratório da renomeação agora passa
+  - [x] 6.6 Verificar que o teste exploratório da renomeação agora passa
     - **Property 1: Expected Behavior** - contrato do IM e do DH no lugar da IR e do I
     - **IMPORTANT**: reexecutar o MESMO teste da tarefa 5. Não escrever teste novo.
     - Remover o `@Disabled` de `ManualIrrigationContractBugConditionIntegrationTest` e rodar a classe.
     - **EXPECTED OUTCOME**: os casos 1 a 4 PASSAM (confirma a renomeação). A classe passa a ser teste de regressão permanente.
     - _Requirements: 2.13, 2.14, 2.15_
 
-  - [ ] 6.7 Verificar que os testes de preservação continuam passando
+  - [x] 6.7 Verificar que os testes de preservação continuam passando
     - **Property 2: Preservation** - IM e DH com os mesmos valores, imutabilidade e fluxo inalterados
     - **IMPORTANT**: reexecutar os MESMOS testes da tarefa 3 (já renomeados na 6.4) e os da 4.7. Não escrever testes novos.
     - **EXPECTED OUTCOME**: todos PASSAM. Comparar a contagem dos testes do IM com a de baseline da Fase 8 e justificar qualquer diferença. Nenhum teste removido ou enfraquecido.
     - _Requirements: 3.1, 3.4, 3.8, 3.10, 3.11_
 
-  - [ ] 6.8 Portão único da Fase 9
+  - [x] 6.8 Portão único da Fase 9
     - Rodar `clean test integrationTest jacocoTestCoverageVerification` com Docker aberto, **depois** de 6.1 a 6.7 e com a V8 e o código no mesmo estado.
     - Conferir em `build/test-results` totais, falhas, erros e pulados (**pulados devem ser zero**) e a cobertura de linha da tarefa `test` (meta de 80%, base de 88,7%). Informar os números.
     - Informar: a evidência da V8 (dados e funções do trigger preservados, nomes do catálogo, nenhuma constraint de `daily_water_balance` com `manual_irrigation`, checksums de V1 a V7), o resultado do teste GET e POST do endpoint antigo (e se foi preciso consultar o usuário sobre o 405), o OpenAPI sem menção antiga, o resultado da busca textual pelos nomes antigos e a lista dos arquivos de teste que mudaram, com as contagens de ocorrências da 6.4.

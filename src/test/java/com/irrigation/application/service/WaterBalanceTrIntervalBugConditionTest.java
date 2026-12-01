@@ -47,7 +47,7 @@ import org.assertj.core.api.SoftAssertions;
  * ganhou o campo TR (antes não compilava, evidência por inspeção da causa 1). Desde a 4.6 a classe é teste
  * de regressão permanente.
  *
- * <p>Nomes vigentes: o DH ainda é {@code idealIrrigation} e o IM ainda é {@code appliedIrrigation}. O acesso a
+ * <p>Nomes vigentes: o DH ainda é {@code waterDeficit} e o IM ainda é {@code manualIrrigation}. O acesso a
  * ambos fica isolado em {@link #deficitOf} e {@link #setManualIrrigation}, para a Fase 9 renomear um ponto só.
  */
 
@@ -243,7 +243,7 @@ class WaterBalanceTrIntervalBugConditionTest {
         h10.plans.save(h10.plan);
         for (int d = 15; d <= 30; d++) {
             h10.weather.upsert(TestData.dailyWeather(h10.areaId, day(d), "8", "0"));
-            h10.irrigation.upsert(TestData.appliedIrrigation(h10.areaId, day(d), "0"));
+            h10.irrigation.upsert(TestData.manualIrrigation(h10.areaId, day(d), "0"));
         }
         for (int d = 15; d <= 25; d++) {
             h10.service.calculate(h10.areaId, new CalculateWaterBalanceInput(day(d), null));
@@ -258,7 +258,7 @@ class WaterBalanceTrIntervalBugConditionTest {
             }
             var r25 = h10.balances.findCurrent(h10.areaId, day(25)).orElseThrow().result();
             s.assertThat(r25.recommended()).as("TR = 10: recomendado em 25/04").isTrue();
-            s.assertThat(r25.idealIrrigation()).as("TR = 10: DH em 25/04").isEqualByComparingTo("88");
+            s.assertThat(r25.waterDeficit()).as("TR = 10: DH em 25/04").isEqualByComparingTo("88");
         });
     }
 
@@ -270,12 +270,12 @@ class WaterBalanceTrIntervalBugConditionTest {
 
     /** IM do dia (nome vigente: Irrigação Aplicada). Único ponto do teste que cita o agregado antigo. */
     private void setManualIrrigation(LocalDate date, String mm) {
-        h.irrigation.upsert(TestData.appliedIrrigation(h.areaId, date, mm));
+        h.irrigation.upsert(TestData.manualIrrigation(h.areaId, date, mm));
     }
 
-    /** DH do dia (nome vigente: {@code idealIrrigation}). Único ponto do teste que cita o componente antigo. */
+    /** DH do dia (nome vigente: {@code waterDeficit}). Único ponto do teste que cita o componente antigo. */
     private java.math.BigDecimal deficitOf(int dayOfApril) {
-        return stored(dayOfApril).result().idealIrrigation();
+        return stored(dayOfApril).result().waterDeficit();
     }
 
     /** Calcula os dias em ordem, sem enviar {@code cycleDay} (derivado do plano). */

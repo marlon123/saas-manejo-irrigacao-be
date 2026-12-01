@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -45,7 +45,7 @@ class OperatingTimePropertyTest {
                         scaled(1, 200),            // Kc em (0, 2,00]
                         scaled(0, 100_000),        // ETP em [0, 1000]
                         scaled(0, 50_000),         // P em [0, 500]
-                        scaled(0, 50_000),         // IR em [0, 500]
+                        scaled(0, 50_000),         // IM em [0, 500]
                         Arbitraries.longs().between(-100_000, 100_000).map(u -> BigDecimal.valueOf(u, 2)),
                         scaled(1, 50_000),         // taxa em (0, 500]
                         Arbitraries.of(true, false))
@@ -60,7 +60,7 @@ class OperatingTimePropertyTest {
         WaterBalanceInputs inputs = new WaterBalanceInputs(
                 new EtpDepth(s.etp()),
                 new PrecipitationDepth(s.precipitation()),
-                new AppliedIrrigationDepth(s.irrigation()),
+                new ManualIrrigationDepth(s.irrigation()),
                 new GravimetricWaterContent(new BigDecimal("30.00")),
                 new GravimetricWaterContent(new BigDecimal("15.00")),
                 new BulkDensity(new BigDecimal("1.30")),
@@ -76,7 +76,7 @@ class OperatingTimePropertyTest {
 
     // Feature: irrigation-water-balance-module, Property 6: Tempo de funcionamento
     @Property(tries = 300)
-    void operatingTimeIsIdealIrrigationOverSprinklerRate(@ForAll("samples") Sample s) {
+    void operatingTimeIsWaterDeficitOverSprinklerRate(@ForAll("samples") Sample s) {
         WaterBalanceResult result = run(s);
         BigDecimal time = result.operatingTimeHours();
 
@@ -84,10 +84,10 @@ class OperatingTimePropertyTest {
         assertThat(time.signum()).isGreaterThanOrEqualTo(0);
 
         if (result.recommended()) {
-            BigDecimal expected = result.idealIrrigation().divide(s.rate(), SCALE, RoundingMode.HALF_EVEN);
+            BigDecimal expected = result.waterDeficit().divide(s.rate(), SCALE, RoundingMode.HALF_EVEN);
             assertThat(time).isEqualTo(expected);
             // tempo × taxa reconstitui I com erro de no máximo meio ulp (10^-10) × taxa
-            BigDecimal error = time.multiply(s.rate()).subtract(result.idealIrrigation()).abs();
+            BigDecimal error = time.multiply(s.rate()).subtract(result.waterDeficit()).abs();
             assertThat(error).isLessThanOrEqualTo(HALF_ULP.multiply(s.rate()));
         } else {
             assertThat(time.compareTo(BigDecimal.ZERO)).isZero();

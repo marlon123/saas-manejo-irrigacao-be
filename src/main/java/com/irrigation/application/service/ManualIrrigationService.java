@@ -1,12 +1,12 @@
 package com.irrigation.application.service;
 
-import com.irrigation.application.dto.AppliedIrrigationInput;
-import com.irrigation.application.dto.AppliedIrrigationOutput;
+import com.irrigation.application.dto.ManualIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.validation.ViolationCollector;
 import com.irrigation.domain.exception.EntityNotFoundException;
-import com.irrigation.domain.model.AppliedIrrigation;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
-import com.irrigation.domain.repository.AppliedIrrigationRepository;
+import com.irrigation.domain.model.ManualIrrigation;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
+import com.irrigation.domain.repository.ManualIrrigationRepository;
 import com.irrigation.domain.repository.AreaRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,41 +21,41 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Casos de uso da irrigação real (IR) aplicada numa área (Req 6 do módulo de balanço hídrico).
+ * Casos de uso da irrigação manual (IM) aplicada numa área (Req 6 do módulo de balanço hídrico).
  *
- * <p>Ordem das verificações: validação (400), área (404). IR é obrigatória; nulo nunca vira zero, e zero
+ * <p>Ordem das verificações: validação (400), área (404). IM é obrigatória; nulo nunca vira zero, e zero
  * informado explicitamente é válido. A regravação de uma data substitui o valor (upsert) e não altera
- * balanços já calculados (Req 6.9). IR é independente da irrigação ideal recomendada (Req 6.8).
+ * balanços já calculados (Req 6.9). IM é entrada do usuário e independe do DH calculado (Req 6.8).
  */
 @Service
-public class AppliedIrrigationService {
+public class ManualIrrigationService {
 
-    private static final Logger log = LoggerFactory.getLogger(AppliedIrrigationService.class);
-    private static final String ENTITY = "Irrigação real";
+    private static final Logger log = LoggerFactory.getLogger(ManualIrrigationService.class);
+    private static final String ENTITY = "Irrigação manual";
 
     /** Tamanho máximo do período de consulta, em dias, inclusive nas pontas. */
     static final long MAX_PERIOD_DAYS = 366;
 
-    private final AppliedIrrigationRepository irrigations;
+    private final ManualIrrigationRepository irrigations;
     private final AreaRepository areas;
     private final Clock clock;
 
-    public AppliedIrrigationService(AppliedIrrigationRepository irrigations, AreaRepository areas, Clock clock) {
+    public ManualIrrigationService(ManualIrrigationRepository irrigations, AreaRepository areas, Clock clock) {
         this.irrigations = irrigations;
         this.areas = areas;
         this.clock = clock;
     }
 
     /**
-     * Insere ou substitui a IR da área na data e devolve o registro persistido (Req 6.1, 6.7).
+     * Insere ou substitui a IM da área na data e devolve o registro persistido (Req 6.1, 6.7).
      * O controlador decide o status HTTP.
      */
     @Transactional
-    public AppliedIrrigationOutput upsert(UUID areaId, AppliedIrrigationInput input) {
+    public ManualIrrigationOutput upsert(UUID areaId, ManualIrrigationInput input) {
         ViolationCollector v = new ViolationCollector();
         if (input == null) {
             v.add("date", "é obrigatório");
-            v.add("appliedIrrigationMm", "é obrigatório");
+            v.add("manualIrrigationMm", "é obrigatório");
             v.throwIfAny();
         }
         LocalDate date = v.require("date", input.date());
@@ -67,20 +67,20 @@ public class AppliedIrrigationService {
                 }
             });
         }
-        AppliedIrrigationDepth depth =
-                v.build("appliedIrrigationMm", input.appliedIrrigationMm(), AppliedIrrigationDepth::new);
+        ManualIrrigationDepth depth =
+                v.build("manualIrrigationMm", input.manualIrrigationMm(), ManualIrrigationDepth::new);
         v.throwIfAny();
 
         requireArea(areaId);
 
-        AppliedIrrigation saved = irrigations.upsert(new AppliedIrrigation(UUID.randomUUID(), areaId, date, depth));
-        log.info("Irrigação real registrada: areaId={}, date={}", areaId, date);
-        return AppliedIrrigationOutput.from(saved);
+        ManualIrrigation saved = irrigations.upsert(new ManualIrrigation(UUID.randomUUID(), areaId, date, depth));
+        log.info("Irrigação manual registrada: areaId={}, date={}", areaId, date);
+        return ManualIrrigationOutput.from(saved);
     }
 
     /** Registros da área no período, inclusive, em ordem crescente de data (Req 6.10 a 6.12). */
     @Transactional(readOnly = true)
-    public List<AppliedIrrigationOutput> findByPeriod(UUID areaId, LocalDate from, LocalDate to) {
+    public List<ManualIrrigationOutput> findByPeriod(UUID areaId, LocalDate from, LocalDate to) {
         ViolationCollector v = new ViolationCollector();
         v.require("from", from);
         v.require("to", to);
@@ -95,13 +95,13 @@ public class AppliedIrrigationService {
 
         requireArea(areaId);
         return irrigations.findByAreaAndPeriod(areaId, from, to).stream()
-                .map(AppliedIrrigationOutput::from)
+                .map(ManualIrrigationOutput::from)
                 .toList();
     }
 
     /** Registro da área na data; 404 se a área ou o registro não existir. */
     @Transactional(readOnly = true)
-    public AppliedIrrigationOutput findByDate(UUID areaId, LocalDate date) {
+    public ManualIrrigationOutput findByDate(UUID areaId, LocalDate date) {
         if (date == null) {
             ViolationCollector v = new ViolationCollector();
             v.add("date", "é obrigatório");
@@ -109,7 +109,7 @@ public class AppliedIrrigationService {
         }
         requireArea(areaId);
         return irrigations.findByAreaAndDate(areaId, date)
-                .map(AppliedIrrigationOutput::from)
+                .map(ManualIrrigationOutput::from)
                 .orElseThrow(() -> new EntityNotFoundException(ENTITY, "areaId=" + areaId + ", date=" + date));
     }
 

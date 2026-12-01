@@ -10,6 +10,8 @@ O módulo reaproveita os cadastros de Área, Solo e Cultura, o padrão de camada
 
 Esta etapa produz somente a Spec para revisão. Nenhum código foi alterado.
 
+> **Nota de revisão (spec `water-balance-tr-interval-rule`).** A regra de recomendação e a nomenclatura deste documento foram alteradas pela spec `.kiro/specs/water-balance-tr-interval-rule/`: (1) o TR passou a ser o intervalo mínimo de rega do plano (1 a 10 dias), e o dia do ciclo (`cycleDay`) passou a ser derivado do plano; (2) o resultado calculado do dia mudou de fórmula a partir do segundo dia do plano e a recomendação respeita o TR (metodologia "2.0"); (3) **IR (Irrigação Real) passou a se chamar IM (Irrigação Manual)** e **I (Irrigação Ideal) passou a se chamar DH (Déficit Hídrico)**, sem mudar o conceito de cada um. O texto abaixo já usa as regras e os nomes novos. Onde um trecho descreve o comportamento original (versão "1.0"), isso está dito de forma explícita. As fases já concluídas da spec original não foram reabertas.
+
 ## Glossary
 
 - **Water_Balance_Module**: O conjunto de componentes deste módulo (planos de manejo, entradas diárias, cálculo e histórico).
@@ -17,14 +19,14 @@ Esta etapa produz somente a Spec para revisão. Nenhum código foi alterado.
 - **Water_Balance_Calculator**: O serviço de domínio puro (sem Spring ou JPA) que aplica as fórmulas deste documento.
 - **Management_Plan**: Agregado novo que associa uma Area a um Crop e a um Soil_Profile e guarda os parâmetros de manejo F e Sprinkler_Rate, com data de início.
 - **Daily_Weather**: Registro diário, por Area e data, com ETP e P informados manualmente.
-- **Applied_Irrigation**: Registro diário, por Area e data, com a Irrigação Real (IR) efetivamente aplicada.
+- **Manual_Irrigation**: Registro diário, por Area e data, com a Irrigação Manual (IM, antes chamada IR ou Irrigação Real) aplicada pelo usuário.
 - **Daily_Water_Balance**: Registro imutável do cálculo de um dia para uma Area, com entradas usadas, resultados e controle.
 - **Area**, **Crop**, **Soil_Profile**: Agregados já existentes.
 - **Calculation_Engine**: Registry de metodologias já existente, hoje sem nenhuma metodologia registrada em produção.
 - **Problem_Details**: Resposta de erro RFC 7807 já usada pela API.
 - **ETP**: Evapotranspiração potencial diária, em mm. Informada manualmente.
 - **P**: Precipitação diária, em mm. Informada manualmente.
-- **IR**: Irrigação Real, lâmina em mm efetivamente aplicada no dia. Não é a recomendação.
+- **IM**: Irrigação Manual (antes chamada IR, Irrigação Real), lâmina em mm aplicada manualmente no dia e informada pelo usuário. Não é a recomendação e não conta como irrigação para o intervalo mínimo de rega.
 - **KC**: Coeficiente de cultura, adimensional.
 - **ETc**: Evapotranspiração da cultura, em mm, igual a KC multiplicado por ETP.
 - **CC**: Capacidade de campo, em umidade gravimétrica, em porcentagem (%).
@@ -33,12 +35,13 @@ Esta etapa produz somente a Spec para revisão. Nenhum código foi alterado.
 - **Z**: Profundidade radicular, em mm.
 - **CAD**: Capacidade de água disponível, em mm.
 - **F**: Fator de disponibilidade, decimal no intervalo (0, 1], por exemplo 0,50. Nunca dividido por 100.
-- **TR**: Dia dentro do ciclo de rega, inteiro positivo (dia 1, 2, 3...). Ver DP-03.
+- **TR**: Intervalo mínimo de rega do plano, em dias, inteiro de 1 a 10 (campo `minIrrigationIntervalDays` do Management_Plan). Resolve DP-03. Antes da spec `water-balance-tr-interval-rule`, o TR era o "dia dentro do ciclo de rega", informado a cada cálculo e sem efeito no resultado.
+- **cycleDay**: Dia do plano, derivado pelo sistema como `data − data de início do plano + 1`. Não é informado pelo cliente (o corpo do cálculo com `cycleDay` recebe HTTP 400).
 - **Sprinkler_Rate**: Taxa de aplicação do aspersor, em mm/h.
 - **AFDi**: Água facilmente disponível inicial do dia, em mm.
 - **AFDf**: Água facilmente disponível final do dia, em mm.
-- **I**: Irrigação Ideal do dia, em mm, igual a AFDi menos AFDf.
-- **Operating_Time**: Tempo de funcionamento do aspersor, em horas, igual a I dividido por Sprinkler_Rate.
+- **DH**: Déficit Hídrico do dia (antes chamado I, Irrigação Ideal), em mm, resultado calculado e com sinal, nunca informado pelo usuário. No `cycleDay = 1`, DH = AFDi − AFDf. A partir do `cycleDay = 2`, DH = (CAD × F) − AFDf.
+- **Operating_Time**: Tempo de funcionamento do aspersor, em horas, igual a DH dividido por Sprinkler_Rate.
 - **Primeiro_Dia_do_Plano**: A data de início do primeiro Management_Plan da Area (o plano de data de início mais antiga), primeiro dia do primeiro ciclo. Planos posteriores da mesma Area (por exemplo, após trocar Crop ou Soil_Profile) não têm Primeiro_Dia_do_Plano: continuam a cadeia, com AFDi igual à AFDf do dia anterior.
 - **Reprocessamento**: Operação explícita que recalcula dias já calculados e gera novas revisões.
 
@@ -74,32 +77,32 @@ Esta etapa produz somente a Spec para revisão. Nenhum código foi alterado.
 
 ```mermaid
 flowchart TD
-    A[Cadastros: Area, Soil_Profile, Crop] --> B[Management_Plan: area + crop + soil + F + Sprinkler_Rate + data de início]
+    A[Cadastros: Area, Soil_Profile, Crop] --> B[Management_Plan: area + crop + soil + F + Sprinkler_Rate + TR + data de início]
     C[Entrada manual: Daily_Weather ETP, P por area e data] --> G
-    D[Entrada manual: Applied_Irrigation IR por area e data] --> G
-    B --> G[Solicitação de cálculo: area, data, TR]
+    D[Entrada manual: Manual_Irrigation IM por area e data] --> G
+    B --> G[Solicitação de cálculo: area, data. O cycleDay é derivado do plano]
     G --> H{Validar entrada e localizar Area e Management_Plan}
     H -- inválido --> E400[400 ou 404]
     H -- ok --> I{Existe Daily_Water_Balance corrente para area e data?}
     I -- sim, sem reprocessar --> E422a[422 já calculado]
-    I -- não --> J{Existem Daily_Weather e Applied_Irrigation da data?}
+    I -- não --> J{Existem Daily_Weather e Manual_Irrigation da data?}
     J -- não --> E422b[422 informando o dado ausente]
     J -- sim --> K{Dia é o Primeiro_Dia_do_Plano?}
     K -- sim --> L[AFDi = CAD x F]
     K -- não --> M{Existe Daily_Water_Balance corrente do dia anterior?}
     M -- não --> E422c[422 sem histórico válido para AFDi]
     M -- sim --> N[AFDi = AFDf do dia anterior]
-    L --> O[ETc, CAD, AFDf, I]
+    L --> O[ETc, CAD, AFDf, DH: cycleDay 1 usa AFDi - AFDf, cycleDay 2 em diante usa CAD x F - AFDf]
     N --> O
-    O --> P{I > 0 e não é o Primeiro_Dia_do_Plano?}
-    P -- sim --> Q[Operating_Time = I / Sprinkler_Rate]
-    P -- não --> R[Sem recomendação, Operating_Time = 0]
+    O --> P{DH > 0, não é o Primeiro_Dia_do_Plano e dias desde a referência >= TR?}
+    P -- sim --> Q[Operating_Time = DH / Sprinkler_Rate]
+    P -- não --> R[Sem recomendação, motivo FIRST_DAY_OF_FIRST_CYCLE ou MIN_IRRIGATION_INTERVAL_NOT_REACHED, Operating_Time = 0]
     Q --> S[Persistir Daily_Water_Balance com snapshot das entradas]
     R --> S
     S --> T[Consulta da evolução diária]
 ```
 
-Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identificar a Area; obter o Management_Plan e, por ele, o Soil_Profile e o Crop; obter F e Sprinkler_Rate; obter Daily_Weather da data; obter Applied_Irrigation da data; chamar o Water_Balance_Calculator (ETc, CAD, AFDi, AFDf, I, Operating_Time); persistir e disponibilizar para consulta.
+Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identificar a Area; obter o Management_Plan e, por ele, o Soil_Profile e o Crop; obter F e Sprinkler_Rate; obter Daily_Weather da data; obter Manual_Irrigation da data; derivar o `cycleDay` e o dia de referência do intervalo (último dia recomendado do plano, ou o primeiro dia do plano); chamar o Water_Balance_Calculator (ETc, CAD, AFDi, AFDf, DH, Operating_Time); persistir e disponibilizar para consulta.
 
 ---
 
@@ -155,7 +158,7 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 2. ONDE a área em hectares for informada, O Area_Service DEVE validar que ela seja maior que zero e no máximo 1.000.000,00, e ONDE a vazão do sistema for informada, O Area_Service DEVE validar que ela seja maior que zero e no máximo 1.000.000,00
 3. SE a área em hectares ou a vazão do sistema informada estiver fora do intervalo válido, ENTÃO O Area_Service DEVE retornar HTTP 400 Bad Request com uma resposta Problem_Details que identifique o campo inválido, sem criar nem alterar a área
 4. QUANDO uma área existente anterior a este módulo for lida, O Area_Service DEVE retornar todos os valores de nome, área em hectares, localização geográfica, características gerais, tipo de sistema de irrigação e vazão do sistema idênticos aos armazenados antes da introdução deste módulo
-5. SE uma requisição de exclusão de área referenciada por ao menos um registro de Daily_Water_Balance, Daily_Weather, Applied_Irrigation, Management_Plan ou recomendação for recebida, ENTÃO O Area_Service DEVE retornar HTTP 422 Unprocessable Entity com uma resposta Problem_Details e manter a área e todos os registros que a referenciam inalterados
+5. SE uma requisição de exclusão de área referenciada por ao menos um registro de Daily_Water_Balance, Daily_Weather, Manual_Irrigation, Management_Plan ou recomendação for recebida, ENTÃO O Area_Service DEVE retornar HTTP 422 Unprocessable Entity com uma resposta Problem_Details e manter a área e todos os registros que a referenciam inalterados
 
 ### Requisito 4: Plano de Manejo
 
@@ -163,7 +166,7 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 
 #### Critérios de Aceitação
 
-1. `[PADRÃO ADOTADO, PENDENTE: DP-01]` O Water_Balance_Module DEVE persistir o Management_Plan com a Area, o Crop, o Soil_Profile, a data de início, F e Sprinkler_Rate
+1. `[PADRÃO ADOTADO, PENDENTE: DP-01]` O Water_Balance_Module DEVE persistir o Management_Plan com a Area, o Crop, o Soil_Profile, a data de início, F, Sprinkler_Rate e o TR (intervalo mínimo de rega, em dias)
 2. QUANDO uma requisição válida de criação de Management_Plan for recebida, O Water_Balance_Module DEVE persistir o plano sem data de término e retornar HTTP 201 com o plano criado
 3. SE F for menor ou igual a zero, maior que 1 ou tiver mais de 4 casas decimais, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição com HTTP 400 e Problem_Details identificando o campo F, sem persistir o plano. Valores como 0,50 DEVEM ser aceitos como informados, sem divisão por 100
 4. SE Sprinkler_Rate for menor ou igual a zero ou maior que 500 mm/h, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição com HTTP 400 e Problem_Details identificando o campo Sprinkler_Rate, sem persistir o plano. O valor DEVE ser interpretado em mm/h
@@ -171,10 +174,11 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 6. SE a Area, o Crop ou o Soil_Profile informado não existir, ENTÃO O Water_Balance_Module DEVE retornar HTTP 404 com Problem_Details identificando qual recurso não foi encontrado, sem persistir o plano
 7. A Area DEVE ter no máximo um Management_Plan ativo, isto é, sem data de término
 8. SE uma requisição criar um segundo Management_Plan ativo para a mesma Area, ENTÃO O Water_Balance_Module DEVE retornar HTTP 422 com Problem_Details e manter inalterado o plano ativo existente. Se duas requisições de criação para a mesma Area forem processadas simultaneamente, no máximo uma DEVE retornar HTTP 201
-9. QUANDO F ou Sprinkler_Rate de um Management_Plan for atualizado, O Water_Balance_Module DEVE aplicar o novo valor somente aos cálculos iniciados depois da confirmação da atualização, mantendo inalterados os Daily_Water_Balance já persistidos
+9. QUANDO F, Sprinkler_Rate ou TR de um Management_Plan for atualizado, O Water_Balance_Module DEVE aplicar o novo valor somente aos cálculos iniciados depois da confirmação da atualização, mantendo inalterados os Daily_Water_Balance já persistidos
 10. `[PADRÃO ADOTADO, PENDENTE: DP-06]` SE uma requisição tentar trocar o Crop ou o Soil_Profile de um Management_Plan que já tenha pelo menos um Daily_Water_Balance, ENTÃO O Water_Balance_Module DEVE retornar HTTP 422 com Problem_Details orientando a encerrar o plano e criar outro, mantendo o plano inalterado
 11. QUANDO uma requisição de consulta de Management_Plan por Area existente for recebida, O Water_Balance_Module DEVE retornar HTTP 200 com o plano ativo e os planos encerrados, ordenados por data de início decrescente. Se a Area não tiver planos, a lista retornada DEVE ser vazia
 12. SE uma requisição de consulta de Management_Plan referenciar uma Area inexistente, ENTÃO O Water_Balance_Module DEVE retornar HTTP 404 com Problem_Details
+13. `[Alterado pela spec water-balance-tr-interval-rule]` O Water_Balance_Module DEVE exigir `minIrrigationIntervalDays` (TR) na criação e na atualização do plano, como inteiro de 1 a 10, e SE o valor estiver ausente, não for inteiro ou estiver fora da faixa, ENTÃO DEVE rejeitar a requisição com HTTP 400 e uma violação no campo `minIrrigationIntervalDays`, sem criar nem alterar o plano. Planos anteriores à regra do intervalo foram migrados com TR = 1 (resolve DP-03)
 ### Requisito 5: Entrada manual de meteorologia diária
 
 **História de Usuário:** Como agrônomo, quero informar ETP e P de cada dia da área, para que o balanço hídrico use dados do meu campo.
@@ -194,24 +198,24 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 11. SE a Area informada em uma consulta de Daily_Weather por período não existir, ENTÃO O Water_Balance_Module DEVE retornar HTTP 404 com Problem_Details, e NÃO DEVE retornar HTTP 200 com lista vazia
 12. O Water_Balance_Module DEVE aceitar somente entrada manual nesta versão, sem integração com serviços meteorológicos externos
 
-### Requisito 6: Entrada da Irrigação Real
+### Requisito 6: Entrada da Irrigação Manual
 
 **História de Usuário:** Como agrônomo, quero informar a lâmina realmente aplicada a cada dia, para que o balanço considere o que de fato foi irrigado e não o que foi recomendado.
 
 #### Critérios de Aceitação
 
-1. QUANDO uma requisição válida de registro de Applied_Irrigation for recebida, O Water_Balance_Module DEVE persistir IR para a Area e a data informadas e confirmar o registro ao solicitante com os valores persistidos (Area, data e IR)
-2. SE a requisição de registro de Applied_Irrigation tiver IR ausente, nula, negativa, não numérica ou maior que 1.000 mm, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando o campo IR inválido, sem persistir nem alterar nenhum registro
-3. O Water_Balance_Module DEVE aceitar IR com valor de 0 a 1.000 mm, inclusive, com até 2 casas decimais
-4. QUANDO não houve irrigação no dia, O Water_Balance_Module DEVE exigir IR igual a zero informado explicitamente, e SE o IR for omitido, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição sem assumir zero
-5. SE a requisição de registro de Applied_Irrigation referenciar uma Area inexistente, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando que a Area não foi encontrada, sem persistir nenhum registro
-6. SE a data da requisição de registro de Applied_Irrigation estiver ausente, tiver formato inválido ou for posterior à data atual em UTC, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando o campo de data inválido, sem persistir nenhum registro
-7. SE já existir Applied_Irrigation para a Area e a data, ENTÃO O Water_Balance_Module DEVE substituir o valor de IR, mantendo uma única linha por Area e data, inclusive quando duas requisições para a mesma Area e data forem recebidas simultaneamente
-8. O Water_Balance_Module DEVE manter IR e Irrigação Ideal em campos distintos, sem preencher IR com a recomendação, e DEVE retornar IR igual a nulo ou inexistente para datas sem registro de Applied_Irrigation
-9. QUANDO um Applied_Irrigation for substituído depois de a data já ter sido calculada, O Water_Balance_Module DEVE manter o Daily_Water_Balance anterior inalterado até um Reprocessamento, e QUANDO o Reprocessamento da data for concluído, O Water_Balance_Module DEVE gerar uma nova revisão corrente calculada com o valor de IR substituído, de modo que o resultado deixe de ser o do cálculo anterior
-10. QUANDO uma requisição de consulta de Applied_Irrigation por Area e período for recebida, O Water_Balance_Module DEVE retornar os registros do período, inclusive nas datas de início e fim, em ordem cronológica crescente
-11. SE a consulta de Applied_Irrigation tiver data de início posterior à data de fim, data com formato inválido ou Area inexistente, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando o parâmetro inválido ou a Area não encontrada, sem retornar registros
-12. QUANDO a consulta de Applied_Irrigation não encontrar registros no período para uma Area existente, O Water_Balance_Module DEVE retornar uma lista vazia como resultado bem-sucedido
+1. QUANDO uma requisição válida de registro de Manual_Irrigation for recebida, O Water_Balance_Module DEVE persistir IM para a Area e a data informadas e confirmar o registro ao solicitante com os valores persistidos (Area, data e IM)
+2. SE a requisição de registro de Manual_Irrigation tiver IM ausente, nula, negativa, não numérica ou maior que 1.000 mm, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando o campo IM inválido, sem persistir nem alterar nenhum registro
+3. O Water_Balance_Module DEVE aceitar IM com valor de 0 a 1.000 mm, inclusive, com até 2 casas decimais
+4. QUANDO não houve irrigação no dia, O Water_Balance_Module DEVE exigir IM igual a zero informado explicitamente, e SE o IM for omitido, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição sem assumir zero
+5. SE a requisição de registro de Manual_Irrigation referenciar uma Area inexistente, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando que a Area não foi encontrada, sem persistir nenhum registro
+6. SE a data da requisição de registro de Manual_Irrigation estiver ausente, tiver formato inválido ou for posterior à data atual em UTC, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando o campo de data inválido, sem persistir nenhum registro
+7. SE já existir Manual_Irrigation para a Area e a data, ENTÃO O Water_Balance_Module DEVE substituir o valor de IM, mantendo uma única linha por Area e data, inclusive quando duas requisições para a mesma Area e data forem recebidas simultaneamente
+8. O Water_Balance_Module DEVE manter IM e Déficit Hídrico em campos distintos, sem preencher IM com a recomendação, e DEVE retornar IM igual a nulo ou inexistente para datas sem registro de Manual_Irrigation
+9. QUANDO um Manual_Irrigation for substituído depois de a data já ter sido calculada, O Water_Balance_Module DEVE manter o Daily_Water_Balance anterior inalterado até um Reprocessamento, e QUANDO o Reprocessamento da data for concluído, O Water_Balance_Module DEVE gerar uma nova revisão corrente calculada com o valor de IM substituído, de modo que o resultado deixe de ser o do cálculo anterior
+10. QUANDO uma requisição de consulta de Manual_Irrigation por Area e período for recebida, O Water_Balance_Module DEVE retornar os registros do período, inclusive nas datas de início e fim, em ordem cronológica crescente
+11. SE a consulta de Manual_Irrigation tiver data de início posterior à data de fim, data com formato inválido ou Area inexistente, ENTÃO O Water_Balance_Module DEVE rejeitar a requisição indicando o parâmetro inválido ou a Area não encontrada, sem retornar registros
+12. QUANDO a consulta de Manual_Irrigation não encontrar registros no período para uma Area existente, O Water_Balance_Module DEVE retornar uma lista vazia como resultado bem-sucedido
 
 ### Requisito 7: Cálculo diário do balanço hídrico
 
@@ -219,10 +223,10 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 
 #### Critérios de Aceitação
 
-1. QUANDO uma requisição de cálculo com Area, data e TR for recebida e válida, O Water_Balance_Service DEVE executar a sequência: obter Management_Plan, Soil_Profile, Crop, F, Sprinkler_Rate, Daily_Weather e Applied_Irrigation do dia, depois calcular ETc, CAD, AFDi, AFDf, I e Operating_Time
+1. QUANDO uma requisição de cálculo com Area e data for recebida e válida, O Water_Balance_Service DEVE executar a sequência: obter Management_Plan, Soil_Profile, Crop, F, Sprinkler_Rate, TR, Daily_Weather e Manual_Irrigation do dia, derivar o `cycleDay` e o dia de referência do intervalo, depois calcular ETc, CAD, AFDi, AFDf, DH e Operating_Time
 2. QUANDO o cálculo for concluído, O Water_Balance_Service DEVE persistir o resultado em um Daily_Water_Balance conforme o Requisito 12, de forma que, se a persistência falhar, nenhum Daily_Water_Balance parcial do dia seja mantido
 3. QUANDO o cálculo for concluído, O Water_Balance_Service DEVE retornar HTTP 201 com entradas usadas, resultados e controle
-4. SE a requisição tiver TR que não seja inteiro positivo, data ausente ou fora do formato de data ISO 8601, ou data anterior ao início do Management_Plan, ENTÃO O Water_Balance_Service DEVE rejeitar a requisição com HTTP 400 e Problem_Details que indique cada campo inválido, sem persistir Daily_Water_Balance. O limite superior de TR depende de DP-03
+4. SE a requisição trouxer `cycleDay` (valor derivado do plano, que não é informado pelo cliente), data ausente ou fora do formato de data ISO 8601, ou data anterior ao início do primeiro Management_Plan da Area, ENTÃO O Water_Balance_Service DEVE rejeitar a requisição com HTTP 400 e Problem_Details que indique cada campo inválido, sem persistir Daily_Water_Balance. O TR é parâmetro do plano (de 1 a 10 dias, DP-03 resolvido) e não faz parte da requisição de cálculo
 5. SE a Area não existir, ENTÃO O Water_Balance_Service DEVE retornar HTTP 404 com Problem_Details
 6. SE a Area não tiver Management_Plan ativo na data, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details, sem persistir Daily_Water_Balance
 7. SE não existir Daily_Weather da Area para a data solicitada, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details que identifique a entrada ausente, sem persistir Daily_Water_Balance
@@ -238,30 +242,31 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 
 1. QUANDO a data calculada for o Primeiro_Dia_do_Plano, O Water_Balance_Calculator DEVE definir AFDi igual a CAD multiplicada por F, usando os valores de CAD e F vigentes nessa data
 2. QUANDO a data calculada for posterior ao Primeiro_Dia_do_Plano e existir Daily_Water_Balance corrente do dia imediatamente anterior, O Water_Balance_Calculator DEVE definir AFDi igual, sem arredondamento adicional, à AFDf desse Daily_Water_Balance
-3. QUANDO TR voltar a 1 em um novo ciclo, O Water_Balance_Calculator DEVE manter AFDi igual à AFDf do dia anterior, sem reaplicar CAD multiplicada por F
+3. QUANDO o `cycleDay` voltar a 1 no primeiro dia de um novo Management_Plan, O Water_Balance_Calculator DEVE manter AFDi igual à AFDf do dia anterior, sem reaplicar CAD multiplicada por F
 4. SE a data calculada for posterior ao Primeiro_Dia_do_Plano e não existir Daily_Water_Balance corrente do dia imediatamente anterior, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details informando a data sem histórico, NÃO DEVE calcular com valor arbitrário e NÃO DEVE gravar nenhum Daily_Water_Balance para a data solicitada
 5. SE a AFDf calculada for maior que CAD, ENTÃO O Water_Balance_Calculator DEVE manter o valor calculado, sem limitar nem truncar, e DEVE usá-lo como AFDi do dia seguinte
 6. SE a AFDf calculada for negativa, ENTÃO O Water_Balance_Calculator DEVE manter o valor negativo, sem limitar nem truncar, e DEVE usá-lo como AFDi do dia seguinte `[PADRÃO ADOTADO, PENDENTE: DP-10]`
 
-### Requisito 9: Irrigação Ideal e restrição de início
+### Requisito 9: Déficit Hídrico e restrição de início
 
 **História de Usuário:** Como agrônomo, quero ver quanto irrigar em cada dia e que o sistema não recomende irrigação no primeiro dia do primeiro ciclo.
 
 #### Critérios de Aceitação
 
-1. QUANDO o Water_Balance_Calculator processar um dia, O Water_Balance_Calculator DEVE calcular I como AFDi menos AFDf, usando as mesmas unidades de AFDi e AFDf e preservando o sinal do resultado, inclusive quando I for negativo
-2. SE I for maior que zero e a data não for o Primeiro_Dia_do_Plano, ENTÃO O Water_Balance_Service DEVE marcar o dia como recomendado
-3. SE I for menor ou igual a zero, ENTÃO O Water_Balance_Service DEVE marcar o dia como não recomendado, definir Operating_Time igual a zero e não registrar o motivo `FIRST_DAY_OF_FIRST_CYCLE`
-4. SE a data for o Primeiro_Dia_do_Plano, ENTÃO O Water_Balance_Service DEVE marcar o dia como não recomendado, definir Operating_Time igual a zero e registrar o motivo `FIRST_DAY_OF_FIRST_CYCLE`, independentemente de I ser maior, igual ou menor que zero, preservando o valor calculado de I no registro sem alteração
-5. O Water_Balance_Service DEVE manter I e IR em campos distintos no registro e na resposta, sem que o valor de um substitua ou altere o valor do outro
-6. SE a data for o segundo dia do primeiro ciclo (Primeiro_Dia_do_Plano mais um dia) e I for maior que zero, ENTÃO O Water_Balance_Service DEVE marcar o dia como recomendado, sem registrar o motivo `FIRST_DAY_OF_FIRST_CYCLE`
+1. QUANDO o Water_Balance_Calculator processar um dia, O Water_Balance_Calculator DEVE calcular DH como AFDi menos AFDf no `cycleDay = 1` e como (CAD × F) menos AFDf a partir do `cycleDay = 2`, usando as mesmas unidades, preservando o sinal do resultado, inclusive quando DH for negativo, e sem arredondamento `[Alterado pela spec water-balance-tr-interval-rule; na versão "1.0" era AFDi menos AFDf em todos os dias]`
+2. SE DH for maior que zero, a data não for o Primeiro_Dia_do_Plano e os dias desde a referência forem maiores ou iguais ao TR do plano, ENTÃO O Water_Balance_Service DEVE marcar o dia como recomendado. A referência é o último dia recomendado do mesmo plano (balanços correntes) ou, se não houver, o primeiro dia do plano. Só a recomendação conta como irrigação para o intervalo: IM > 0 não serve de referência
+3. SE DH for maior que zero, a data não for o Primeiro_Dia_do_Plano e os dias desde a referência forem menores que o TR, ENTÃO O Water_Balance_Service DEVE marcar o dia como não recomendado, definir Operating_Time igual a zero e registrar o motivo `MIN_IRRIGATION_INTERVAL_NOT_REACHED`. SE DH for menor ou igual a zero, ENTÃO O Water_Balance_Service DEVE marcar o dia como não recomendado, definir Operating_Time igual a zero e não registrar o motivo `FIRST_DAY_OF_FIRST_CYCLE`
+4. SE a data for o Primeiro_Dia_do_Plano, ENTÃO O Water_Balance_Service DEVE marcar o dia como não recomendado, definir Operating_Time igual a zero e registrar o motivo `FIRST_DAY_OF_FIRST_CYCLE`, independentemente de DH ser maior, igual ou menor que zero, preservando o valor calculado de DH no registro sem alteração
+5. O Water_Balance_Service DEVE manter DH e IM em campos distintos no registro e na resposta, sem que o valor de um substitua ou altere o valor do outro
+6. SE a data for o segundo dia do primeiro ciclo (Primeiro_Dia_do_Plano mais um dia), DH for maior que zero e o TR do plano for 1, ENTÃO O Water_Balance_Service DEVE marcar o dia como recomendado, sem registrar o motivo `FIRST_DAY_OF_FIRST_CYCLE`. Com TR maior que 1, o dia fica bloqueado pelo intervalo (`MIN_IRRIGATION_INTERVAL_NOT_REACHED`)
+
 ### Requisito 10: Tempo de funcionamento
 
 **História de Usuário:** Como operador, quero saber por quanto tempo ligar o aspersor, em horas e em horas e minutos.
 
 #### Critérios de Aceitação
 
-1. QUANDO o dia for recomendado e Sprinkler_Rate for maior que zero, O Water_Balance_Calculator DEVE calcular Operating_Time em horas decimais como I dividida por Sprinkler_Rate, com I em mm e Sprinkler_Rate em mm/h, conforme a escala e o arredondamento do Requisito 15
+1. QUANDO o dia for recomendado e Sprinkler_Rate for maior que zero, O Water_Balance_Calculator DEVE calcular Operating_Time em horas decimais como DH dividida por Sprinkler_Rate, com DH em mm e Sprinkler_Rate em mm/h, conforme a escala e o arredondamento do Requisito 15
 2. QUANDO o dia não for recomendado, O Water_Balance_Calculator DEVE definir Operating_Time igual a 0 hora, 0 hora inteira e 0 minuto inteiro
 3. QUANDO o Water_Balance_Service disponibilizar Operating_Time, O Water_Balance_Service DEVE retornar o valor em horas decimais e também em horas inteiras e minutos inteiros, com horas inteiras maiores ou iguais a 0 e minutos inteiros entre 0 e 59, de modo que horas inteiras × 60 + minutos inteiros seja igual a Operating_Time em horas decimais × 60 arredondado ao minuto inteiro mais próximo
 4. SE Sprinkler_Rate for menor ou igual a zero, ENTÃO O Water_Balance_Service DEVE impedir o cálculo do tempo, rejeitar a requisição com erro de regra de negócio (HTTP 422) acompanhado de Problem_Details informando que Sprinkler_Rate deve ser maior que zero, e NÃO DEVE persistir resultado
@@ -275,11 +280,11 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 #### Critérios de Aceitação
 
 1. SE a Area existir e não houver nenhum registro de Daily_Weather da Area para a data solicitada, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details contendo mensagem de ausência de meteorologia e a data consultada, NÃO DEVE calcular o dia e NÃO DEVE gravar nenhum registro de balanço hídrico
-2. SE a Area existir e não houver nenhum registro de Applied_Irrigation da Area para a data solicitada, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details contendo mensagem de ausência de Irrigação Real e a data consultada, NÃO DEVE calcular o dia e NÃO DEVE gravar nenhum registro de balanço hídrico. Um registro de Applied_Irrigation com lâmina igual a zero DEVE ser tratado como presente
+2. SE a Area existir e não houver nenhum registro de Manual_Irrigation da Area para a data solicitada, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details contendo mensagem de ausência de Irrigação Manual e a data consultada, NÃO DEVE calcular o dia e NÃO DEVE gravar nenhum registro de balanço hídrico. Um registro de Manual_Irrigation com lâmina igual a zero DEVE ser tratado como presente
 3. SE o Soil_Profile do plano não tiver valor informado para CC gravimétrico, PMP gravimétrico ou D, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details listando o nome de cada um desses campos ausentes, NÃO DEVE calcular o dia e NÃO DEVE gravar nenhum registro de balanço hídrico
 4. SE o Crop do plano não tiver valor informado para KC ou Z, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details listando o nome de cada um desses campos ausentes, NÃO DEVE calcular o dia e NÃO DEVE gravar nenhum registro de balanço hídrico
 5. SE duas ou mais pré-condições dos critérios 1 a 4 falharem na mesma solicitação, ENTÃO O Water_Balance_Service DEVE retornar uma única resposta HTTP 422 com Problem_Details contendo uma entrada para cada pré-condição não atendida, sem omitir nenhuma e sem repetir a mesma entrada
-6. O Water_Balance_Service DEVE aplicar a seguinte ordem de verificação, interrompendo na primeira etapa que falhar: (1) validação de formato, com HTTP 400; (2) existência da Area, com HTTP 404; (3) pré-condições dos critérios 1 a 4, com HTTP 422
+6. O Water_Balance_Service DEVE aplicar a seguinte ordem de verificação, interrompendo na primeira etapa que falhar: (1) validação de formato, com HTTP 400; (2) existência da Area, com HTTP 404; (3) bloqueio por área, com HTTP 409; (4) plano que cobre a data, com HTTP 422 (data anterior ao primeiro plano: HTTP 400 no campo `date`); (5) balanço corrente já existente para a data (critério 7), com HTTP 422; (6) pré-condições dos critérios 1 a 4, com HTTP 422; (7) lacuna de histórico (Requisito 8.4), com HTTP 422 `[Ordem real do código; a versão original listava só as etapas 1, 2 e 6]`
 7. SE um cálculo for solicitado para uma Area e uma data que já possuem registro corrente de balanço hídrico e a solicitação não indicar Reprocessamento explicitamente, ENTÃO O Water_Balance_Service DEVE retornar HTTP 422 com Problem_Details informando que a data já foi calculada, DEVE manter inalterado o registro corrente existente e NÃO DEVE criar segundo registro corrente para a mesma Area e data
 8. SE a data solicitada tiver formato inválido, ENTÃO O Water_Balance_Service DEVE retornar HTTP 400 com Problem_Details identificando o campo de data inválido, sem consultar a existência da Area nem as pré-condições
 
@@ -289,9 +294,9 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 
 #### Critérios de Aceitação
 
-1. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, em uma única operação atômica, a identificação do cálculo: Area, data (dia civil), Crop, Soil_Profile, Management_Plan e TR
-2. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, na mesma operação atômica, as entradas usadas: ETP, P, IR, CC, PMP, D, Z, KC, F e Sprinkler_Rate, com os valores que estavam em vigor no momento do cálculo
-3. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, na mesma operação atômica, os resultados: ETc, CAD, AFDi, AFDf, Irrigação Ideal, indicador de recomendação (verdadeiro ou falso), motivo de não recomendação e Operating_Time em horas
+1. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, em uma única operação atômica, a identificação do cálculo: Area, data (dia civil), Crop, Soil_Profile, Management_Plan e o `cycleDay` derivado do plano (coluna `cycle_day`; as linhas anteriores à regra do intervalo mantêm o valor antigo em `cycle_day_tr`)
+2. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, na mesma operação atômica, as entradas usadas: ETP, P, IM, CC, PMP, D, Z, KC, F, Sprinkler_Rate, o TR do plano e os dias desde a referência do intervalo, com os valores que estavam em vigor no momento do cálculo
+3. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, na mesma operação atômica, os resultados: ETc, CAD, AFDi, AFDf, DH (Déficit Hídrico), indicador de recomendação (verdadeiro ou falso), motivo de não recomendação e Operating_Time em horas
 4. QUANDO um cálculo do Daily_Water_Balance for concluído com sucesso, O Water_Balance_Service DEVE persistir, na mesma operação atômica, o controle: data e hora da execução em UTC, identificador e versão da metodologia e número da revisão
 5. SE a persistência de qualquer grupo de dados do cálculo (identificação, entradas, resultados ou controle) falhar, ENTÃO O Water_Balance_Service DEVE desfazer a gravação completa do cálculo, não deixar registro parcial e retornar um erro ao chamador indicando falha de persistência
 6. QUANDO um cadastro de Solo, Cultura, Área ou Management_Plan for alterado, O Water_Balance_Module DEVE manter inalterados os valores de entrada e resultado dos Daily_Water_Balance já gravados, de modo que a leitura de um registro após a alteração retorne valores idênticos aos lidos antes dela
@@ -314,6 +319,7 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 6. QUANDO uma consulta de histórico for feita, O Water_Balance_Service DEVE retornar por padrão somente as revisões correntes e DEVE permitir consultar todas as revisões de uma data, em ordem decrescente de número de revisão. QUANDO a consulta de histórico não especificar data, O Water_Balance_Service DEVE retornar as revisões correntes de todas as datas da Area, em ordem cronológica crescente
 7. SE a data inicial do Reprocessamento não possuir revisão corrente para a Area informada, ENTÃO O Water_Balance_Service DEVE rejeitar a requisição sem criar nenhuma revisão e retornar HTTP 422 com Problem_Details indicando que a data não foi calculada
 8. SE já houver um Reprocessamento em andamento para a mesma Area, ENTÃO O Water_Balance_Service DEVE rejeitar a nova requisição sem criar nenhuma revisão e retornar HTTP 409 com Problem_Details indicando conflito
+9. `[Alterado pela spec water-balance-tr-interval-rule]` O Water_Balance_Service DEVE reconstruir a cadeia estritamente em ordem cronológica, porque uma recomendação nova ou removida em um dia muda a referência do intervalo dos dias seguintes. Para cada dia, DEVE derivar o `cycleDay`, usar o TR atual do plano e obter o dia de referência (último dia recomendado do mesmo plano) das revisões criadas na mesma operação, ou das revisões correntes para os dias anteriores à data inicial. Balanços gravados antes da regra permanecem como estão (metodologia "1.0") e só o reprocessamento aplica a regra nova (metodologia "2.0")
 
 ### Requisito 14: Consulta da evolução diária
 
@@ -337,7 +343,7 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 #### Critérios de Aceitação
 
 1. O Water_Balance_Calculator DEVE usar `BigDecimal` em todas as operações, sem `double` ou `float`
-2. O Water_Balance_Calculator DEVE manter ETc, CAD, AFDi, AFDf e I sem arredondamento, pois a multiplicação e a soma em `BigDecimal` são exatas, de modo que o valor persistido seja idêntico ao valor calculado
+2. O Water_Balance_Calculator DEVE manter ETc, CAD, AFDi, AFDf e DH sem arredondamento, pois a multiplicação e a soma em `BigDecimal` são exatas, de modo que o valor persistido seja idêntico ao valor calculado
 3. `[PADRÃO ADOTADO, PENDENTE: DP-09]` O Water_Balance_Calculator DEVE calcular a divisão de Operating_Time com 10 casas decimais, arredondamento HALF_EVEN, e DEVE persistir o resultado com essa escala
 4. `[PADRÃO ADOTADO, PENDENTE: DP-09]` QUANDO uma resposta da API apresentar valores em mm, O Water_Balance_Service DEVE arredondar para 2 casas decimais com HALF_UP somente na apresentação (HALF_UP arredonda metades para longe do zero, inclusive para valores negativos)
 5. `[PADRÃO ADOTADO, PENDENTE: DP-09]` QUANDO uma resposta da API apresentar Operating_Time em horas, O Water_Balance_Service DEVE arredondar para 4 casas decimais com HALF_UP somente na apresentação
@@ -370,18 +376,19 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 | RN-01 | CC e PMP são umidade **gravimétrica** em %. Nunca se usa a umidade volumétrica existente nas fórmulas. |
 | RN-02 | F é decimal em (0, 1]. 0,50 significa 50%, e o valor não é dividido por 100. |
 | RN-03 | Sprinkler_Rate é sempre mm/h. Um valor em mm sem "/h" não é aceito. |
-| RN-04 | IR é a lâmina efetivamente aplicada. I é a necessidade calculada. Os dois nunca são o mesmo campo. |
-| RN-05 | Primeiro dia do primeiro ciclo: AFDi = CAD × F. Todos os outros dias: AFDi = AFDf do dia imediatamente anterior, inclusive na troca de ciclo. |
+| RN-04 | IM é a lâmina aplicada manualmente e informada pelo usuário. DH é o déficit hídrico calculado. Os dois nunca são o mesmo campo, e o IM não conta como irrigação para o intervalo mínimo de rega. |
+| RN-05 | Primeiro dia do primeiro ciclo: AFDi = CAD × F. Todos os outros dias: AFDi = AFDf do dia imediatamente anterior, inclusive na troca de plano. |
 | RN-06 | AFDf maior que CAD é mantida. O dia seguinte usa o valor calculado. |
-| RN-07 | I maior que zero indica necessidade. I menor ou igual a zero indica ausência de recomendação e tempo zero. |
-| RN-08 | Não há recomendação no primeiro dia do primeiro ciclo. A recomendação é permitida a partir do segundo dia. |
-| RN-09 | Operating_Time = I / Sprinkler_Rate quando recomendado. Caso contrário, zero. |
-| RN-10 | Sem meteorologia, sem IR ou sem AFDi válida, o dia não é calculado e a causa é informada. |
+| RN-07 | DH maior que zero indica necessidade e recomenda quando o intervalo mínimo é respeitado (RN-16). DH menor ou igual a zero indica ausência de recomendação e tempo zero. |
+| RN-08 | Não há recomendação no primeiro dia do primeiro ciclo. A recomendação é permitida a partir do segundo dia, respeitado o TR. |
+| RN-09 | Operating_Time = DH / Sprinkler_Rate quando recomendado. Caso contrário, zero. |
+| RN-10 | Sem meteorologia, sem IM ou sem AFDi válida, o dia não é calculado e a causa é informada. |
 | RN-11 | Os dias são calculados em ordem cronológica, sem lacunas. |
 | RN-12 | Uma Area tem no máximo um Daily_Water_Balance corrente por data. Mudar o resultado exige Reprocessamento explícito. |
 | RN-13 | O histórico guarda os valores usados no cálculo e não é alterado por mudanças em cadastros. |
 | RN-14 | Cadastros de Área, Solo e Cultura exigem só o que as fórmulas precisam. A completude para o cálculo é verificada no cálculo (Requisito 11), e não no cadastro, para preservar dados existentes. |
 | RN-15 | Arredondamento só na apresentação. |
+| RN-16 | `[Alterado pela spec water-balance-tr-interval-rule]` Intervalo mínimo de rega: recomenda quando DH > 0, o dia não é o primeiro dia do primeiro plano e (data − referência) >= TR. A referência é o último dia recomendado do mesmo plano ou, se não houver, o primeiro dia do plano. Só a recomendação conta como referência. |
 
 ---
 
@@ -391,7 +398,7 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 |---|---|---|---|---|
 | ETP | Daily_Weather (manual) | decimal, mm | sim | não nulo, ≥ 0 |
 | P | Daily_Weather (manual) | decimal, mm | sim | não nulo, ≥ 0 (0 quando não choveu) |
-| IR | Applied_Irrigation (manual) | decimal, mm | sim | não nulo, ≥ 0 (0 quando não irrigou) |
+| IM | Manual_Irrigation (manual) | decimal, mm | sim | não nulo, ≥ 0 (0 quando não irrigou) |
 | CC | Soil_Profile, coluna nova | decimal, % gravimétrica | sim | 0 a 100, CC > PMP |
 | PMP | Soil_Profile, coluna nova | decimal, % gravimétrica | sim | 0 a 100, PMP < CC |
 | D | Soil_Profile (existente `bulk_density`) | decimal, g/cm³ | sim | > 0 e ≤ 3,00 |
@@ -399,10 +406,11 @@ Sequência executada pelo Water_Balance_Service, na ordem do enunciado: identifi
 | Z | Crop, coluna nova `[DP-05]` | decimal, mm | sim | > 0 e ≤ 5.000,00 |
 | F | Management_Plan | decimal | sim | > 0 e ≤ 1 |
 | Sprinkler_Rate | Management_Plan | decimal, mm/h | sim | > 0 |
-| TR | Requisição de cálculo `[DP-03]` | inteiro, dia do ciclo | sim | inteiro ≥ 1 |
+| TR | Management_Plan (`minIrrigationIntervalDays`) `[DP-03, resolvido]` | inteiro, dias | sim | inteiro de 1 a 10 |
+| cycleDay | Derivado: data − início do plano + 1 | inteiro, dia do plano | derivado | não é informado (400 se vier no corpo) |
 | Area, data | Requisição | UUID, data (ISO 8601, sem hora) | sim | existentes e válidas |
 
-Limites superiores para ETP, P, IR e Sprinkler_Rate: ver DP-11.
+Limites superiores para ETP, P, IM e Sprinkler_Rate: ver DP-11.
 
 Campos existentes que passam a ser opcionais no cadastro (Requisitos 1 a 3): em Soil_Profile, capacidade de campo e ponto de murcha permanente volumétricos, profundidade efetiva de raízes, água disponível e as quatro unidades. Em Crop, estágios (zero a vinte). Em Area, área em hectares, tipo de sistema de irrigação e vazão do sistema `[DP-08]`.
 
@@ -419,13 +427,16 @@ CAD  = 0,01 × (CC − PMP) × D × Z                       [mm]   CC e PMP em %
 AFDi(d) = CAD × F                 se d é o Primeiro_Dia_do_Plano
         = AFDf(d − 1)             caso contrário (continuidade entre dias e ciclos)
 
-AFDf = AFDi + (P + IR − ETc)                           [mm]   sem limitar a CAD
+AFDf = AFDi + (P + IM − ETc)                           [mm]   sem limitar a CAD
 
-I    = AFDi − AFDf                                     [mm]   Irrigação Ideal
+DH   = AFDi − AFDf                se cycleDay = 1             [mm]   Déficit Hídrico
+     = (CAD × F) − AFDf           se cycleDay >= 2
 
-recomendado = (I > 0) E (d não é o Primeiro_Dia_do_Plano)
+cycleDay = data − início do plano + 1                  (derivado, nunca informado)
+referência = último dia recomendado do plano, ou o primeiro dia do plano
+recomendado = (DH > 0) E (d não é o Primeiro_Dia_do_Plano) E ((d − referência) >= TR)
 
-Operating_Time = I / Sprinkler_Rate   se recomendado        [h]
+Operating_Time = DH / Sprinkler_Rate   se recomendado        [h]
                = 0                    caso contrário
 
 Minutos totais = Operating_Time × 60
@@ -433,13 +444,14 @@ Minutos totais = Operating_Time × 60
 
 Observações verificáveis, sem acrescentar regra:
 
-- Por definição, I = AFDi − AFDf = ETc − P − IR. O valor de I de um dia não depende de AFDi. A AFD acumula o saldo, mas a recomendação do dia depende apenas do saldo líquido do próprio dia. O usuário deve confirmar que é isso que deseja (DP-10).
-- Exemplo do enunciado: I = 12 mm e Sprinkler_Rate = 6 mm/h resultam em 2 h.
+- No `cycleDay = 1`, DH = AFDi − AFDf = ETc − P − IM e não depende de AFDi. A partir do `cycleDay = 2`, DH = (CAD × F) − AFDf passa a depender do nível da AFD acumulada. `[Alterado pela spec water-balance-tr-interval-rule; na versão "1.0" DH = AFDi − AFDf em todos os dias, o que motivou a dúvida DP-10]`
+- A recomendação depende também do intervalo mínimo: o dia de referência é o último dia recomendado do plano (ou o primeiro dia do plano) e o IM não conta como referência.
+- Exemplo do enunciado: DH = 12 mm e Sprinkler_Rate = 6 mm/h resultam em 2 h.
 - Se Sprinkler_Rate for 0, a divisão é indefinida. O Requisito 10.4 impede o cálculo.
 
 ### Relação com o Calculation_Engine existente
 
-O motor registrado, sem metodologia em produção, **não é usado** na primeira entrega `[PADRÃO ADOTADO, PENDENTE: DP-02]`. O Water_Balance_Calculator é um serviço de domínio próprio. O Daily_Water_Balance guarda um identificador (`WATER_BALANCE_AFD`) e uma versão (`1.0`) de metodologia, o que preserva a rastreabilidade sem alterar `CalculationEngine`, `CalculationMethod`, `CalculationInput`, `CalculationResult` ou `recommendations`. A `FakeCalculationMethod` dos testes continua não sendo metodologia.
+O motor registrado, sem metodologia em produção, **não é usado** na primeira entrega `[PADRÃO ADOTADO, PENDENTE: DP-02]`. O Water_Balance_Calculator é um serviço de domínio próprio. O Daily_Water_Balance guarda um identificador (`WATER_BALANCE_AFD`) e uma versão de metodologia (`1.0` na entrega original e `2.0` depois da regra do intervalo mínimo), o que preserva a rastreabilidade sem alterar `CalculationEngine`, `CalculationMethod`, `CalculationInput`, `CalculationResult` ou `recommendations`. A `FakeCalculationMethod` dos testes continua não sendo metodologia.
 
 ---
 
@@ -460,21 +472,21 @@ Os mapeadores e entidades JPA de solo, cultura e área passam a aceitar nulos. `
 
 ### 5.2 Tabelas novas
 
-**`management_plans`**: `id UUID PK`, `area_id UUID NOT NULL FK areas ON DELETE RESTRICT`, `crop_id UUID NOT NULL FK crops ON DELETE RESTRICT`, `soil_profile_id UUID NOT NULL FK soil_profiles ON DELETE RESTRICT`, `start_date DATE NOT NULL`, `end_date DATE NULL`, `f_factor NUMERIC(5,4) NOT NULL CHECK (f_factor > 0 AND f_factor <= 1)`, `sprinkler_rate_mm_h NUMERIC(10,4) NOT NULL CHECK (> 0)`, `created_at`, `updated_at`. Índice único parcial `(area_id) WHERE end_date IS NULL`.
+**`management_plans`**: `id UUID PK`, `area_id UUID NOT NULL FK areas ON DELETE RESTRICT`, `crop_id UUID NOT NULL FK crops ON DELETE RESTRICT`, `soil_profile_id UUID NOT NULL FK soil_profiles ON DELETE RESTRICT`, `start_date DATE NOT NULL`, `end_date DATE NULL`, `f_factor NUMERIC(5,4) NOT NULL CHECK (f_factor > 0 AND f_factor <= 1)`, `sprinkler_rate_mm_h NUMERIC(10,4) NOT NULL CHECK (> 0)`, `min_irrigation_interval_days INTEGER NOT NULL CHECK (BETWEEN 1 AND 10)` (V7, spec `water-balance-tr-interval-rule`; planos antigos migraram com 1), `created_at`, `updated_at`. Índice único parcial `(area_id) WHERE end_date IS NULL`.
 
 **`daily_weather`**: `id UUID PK`, `area_id UUID NOT NULL FK RESTRICT`, `weather_date DATE NOT NULL`, `etp_mm NUMERIC(8,3) NOT NULL CHECK (>= 0)`, `precipitation_mm NUMERIC(8,3) NOT NULL CHECK (>= 0)`, `created_at`, `updated_at`. `UNIQUE (area_id, weather_date)`.
 
-**`applied_irrigation`**: `id UUID PK`, `area_id UUID NOT NULL FK RESTRICT`, `irrigation_date DATE NOT NULL`, `applied_irrigation_mm NUMERIC(8,3) NOT NULL CHECK (>= 0)`, `created_at`, `updated_at`. `UNIQUE (area_id, irrigation_date)`.
+**`manual_irrigation`** (antes `applied_irrigation`, com as colunas `irrigation_date` e `applied_irrigation_mm`; renomeada na V8): `id UUID PK`, `area_id UUID NOT NULL FK RESTRICT`, `manual_irrigation_date DATE NOT NULL`, `manual_irrigation_mm NUMERIC(8,3) NOT NULL CHECK (>= 0)`, `created_at`, `updated_at`. `UNIQUE (area_id, manual_irrigation_date)`.
 
-`[PADRÃO ADOTADO, PENDENTE: DP-04]` Meteorologia e Irrigação Real ficam em tabelas separadas para que a ausência de cada uma seja detectada e informada de forma distinta. A estrutura de `recommendations` (JSONB por instante) não foi reaproveitada porque não garante unicidade por área e data.
+`[PADRÃO ADOTADO, PENDENTE: DP-04]` Meteorologia e Irrigação Manual ficam em tabelas separadas para que a ausência de cada uma seja detectada e informada de forma distinta. A estrutura de `recommendations` (JSONB por instante) não foi reaproveitada porque não garante unicidade por área e data.
 
 **`daily_water_balance`** (imutável, sem `updated_at`):
 
 | Grupo | Colunas |
 |---|---|
-| Identificação | `id UUID PK`, `area_id`, `management_plan_id`, `crop_id`, `soil_profile_id` (FKs RESTRICT), `balance_date DATE`, `cycle_day_tr INTEGER CHECK (>= 1)` |
-| Entradas (snapshot) | `etp_mm`, `precipitation_mm`, `applied_irrigation_mm`, `field_capacity_pct`, `wilting_point_pct`, `bulk_density_g_cm3`, `root_depth_mm`, `kc`, `f_factor`, `sprinkler_rate_mm_h` (todas NUMERIC NOT NULL) |
-| Resultados | `etc_mm`, `cad_mm`, `afd_initial_mm`, `afd_final_mm`, `ideal_irrigation_mm` (NUMERIC(24,10), sem CHECK de sinal), `irrigation_recommended BOOLEAN NOT NULL`, `no_recommendation_reason VARCHAR(50) NULL`, `operating_time_hours NUMERIC(24,10) NOT NULL CHECK (>= 0)` |
+| Identificação | `id UUID PK`, `area_id`, `management_plan_id`, `crop_id`, `soil_profile_id` (FKs RESTRICT), `balance_date DATE`, `cycle_day_tr INTEGER CHECK (>= 1)` (V6; na V7 passa a anulável e fica só nas linhas antigas), `cycle_day INTEGER NULL` (V7, dia do plano derivado), `min_irrigation_interval_days INTEGER NULL` e `days_since_reference INTEGER NULL` (V7, nulas nas linhas antigas) |
+| Entradas (snapshot) | `etp_mm`, `precipitation_mm`, `manual_irrigation_mm` (antes `applied_irrigation_mm`, renomeada na V8), `field_capacity_pct`, `wilting_point_pct`, `bulk_density_g_cm3`, `root_depth_mm`, `kc`, `f_factor`, `sprinkler_rate_mm_h` (todas NUMERIC NOT NULL) |
+| Resultados | `etc_mm`, `cad_mm`, `afd_initial_mm`, `afd_final_mm`, `water_deficit_mm` (antes `ideal_irrigation_mm`, renomeada na V8; NUMERIC(24,10), sem CHECK de sinal), `irrigation_recommended BOOLEAN NOT NULL`, `no_recommendation_reason VARCHAR(50) NULL`, `operating_time_hours NUMERIC(24,10) NOT NULL CHECK (>= 0)` |
 | Controle | `calculated_at TIMESTAMP NOT NULL` (UTC), `methodology_id VARCHAR(100)`, `methodology_version VARCHAR(50)`, `revision INTEGER NOT NULL DEFAULT 1`, `is_current BOOLEAN NOT NULL` |
 
 Restrições: índice único parcial `(area_id, balance_date) WHERE is_current` (RN-12). `UNIQUE (area_id, balance_date, revision)`. Índice `(area_id, balance_date)` para consulta por período. Minutos não são persistidos, pois derivam de `operating_time_hours` (evita redundância).
@@ -491,38 +503,39 @@ Area, Crop e Soil_Profile referenciados por qualquer tabela nova não podem ser 
 
 Valores exatos, calculáveis à mão. Os testes automatizados devem reproduzir cada linha.
 
-### Cenário A: Evolução de 7 dias, três ciclos de rega, continuidade e restrição de início
+### Cenário A: Evolução de 7 dias com TR = 1, continuidade e restrição de início
 
-Parâmetros: CC = 30 %, PMP = 15 %, D = 1,2 g/cm³, Z = 400 mm, KC = 0,8, F = 0,50, Sprinkler_Rate = 6 mm/h.
+> `[Alterado pela spec water-balance-tr-interval-rule]` Os valores abaixo seguem a regra vigente (metodologia "2.0"): plano começando no dia 1, TR = 1, `cycleDay` derivado (dia 1 a 7) e DH = (CAD × F) − AFDf a partir do `cycleDay = 2`. Na versão "1.0" o DH era AFDi − AFDf em todos os dias (DH dos dias 1 a 7: 4, 5, −1, 5, −4, 4 e 12), com `cycleDay` informado pelo cliente.
 
-CAD = 0,01 × (30 − 15) × 1,2 × 400 = 0,01 × 15 × 1,2 × 400 = **72 mm**. AFDi do dia 1 = 72 × 0,50 = **36 mm**.
+Parâmetros: CC = 30 %, PMP = 15 %, D = 1,2 g/cm³, Z = 400 mm, KC = 0,8, F = 0,50, Sprinkler_Rate = 6 mm/h, TR = 1.
 
-| Dia | TR | ETP | ETc = 0,8 × ETP | P | IR | AFDi | AFDf = AFDi + (P + IR − ETc) | I = AFDi − AFDf | Recomendado | Tempo (h) | h e min |
+CAD = 0,01 × (30 − 15) × 1,2 × 400 = 0,01 × 15 × 1,2 × 400 = **72 mm**. AFDi do dia 1 = 72 × 0,50 = **36 mm**. CAD × F = **36 mm**.
+
+| Dia | cycleDay | ETP | ETc = 0,8 × ETP | P | IM | AFDi | AFDf = AFDi + (P + IM − ETc) | DH | Recomendado | Tempo (h) | h e min |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | 5,00 | 4,00 | 0 | 0 | 36,00 | 32,00 | 4,00 | não (`FIRST_DAY_OF_FIRST_CYCLE`) | 0 | 0 h 00 min |
-| 2 | 2 | 6,25 | 5,00 | 0 | 0 | 32,00 | 27,00 | 5,00 | sim | 5/6 = 0,8333 | 0 h 50 min |
-| 3 | 3 | 7,50 | 6,00 | 2 | 5 | 27,00 | 28,00 | −1,00 | não (I ≤ 0) | 0 | 0 h 00 min |
-| 4 | 1 | 6,25 | 5,00 | 0 | 0 | 28,00 | 23,00 | 5,00 | sim | 0,8333 | 0 h 50 min |
-| 5 | 2 | 10,00 | 8,00 | 0 | 12 | 23,00 | 27,00 | −4,00 | não (I ≤ 0) | 0 | 0 h 00 min |
-| 6 | 3 | 5,00 | 4,00 | 0 | 0 | 27,00 | 23,00 | 4,00 | sim | 4/6 = 0,6667 | 0 h 40 min |
-| 7 | 1 | 15,00 | 12,00 | 0 | 0 | 23,00 | 11,00 | 12,00 | sim | 12/6 = 2,0000 | 2 h 00 min |
+| 1 | 1 | 5,00 | 4,00 | 0 | 0 | 36,00 | 32,00 | 4,00 (AFDi − AFDf) | não (`FIRST_DAY_OF_FIRST_CYCLE`) | 0 | 0 h 00 min |
+| 2 | 2 | 6,25 | 5,00 | 0 | 0 | 32,00 | 27,00 | 9,00 (36 − 27) | sim | 9/6 = 1,5000 | 1 h 30 min |
+| 3 | 3 | 7,50 | 6,00 | 2 | 5 | 27,00 | 28,00 | 8,00 (36 − 28) | sim | 8/6 = 1,3333 | 1 h 20 min |
+| 4 | 4 | 6,25 | 5,00 | 0 | 0 | 28,00 | 23,00 | 13,00 (36 − 23) | sim | 13/6 = 2,1667 | 2 h 10 min |
+| 5 | 5 | 10,00 | 8,00 | 0 | 12 | 23,00 | 27,00 | 9,00 (36 − 27) | sim | 1,5000 | 1 h 30 min |
+| 6 | 6 | 5,00 | 4,00 | 0 | 0 | 27,00 | 23,00 | 13,00 (36 − 23) | sim | 2,1667 | 2 h 10 min |
+| 7 | 7 | 15,00 | 12,00 | 0 | 0 | 23,00 | 11,00 | 25,00 (36 − 11) | sim | 25/6 = 4,1667 | 4 h 10 min |
 
-Pontos verificados: o dia 1 tem I = 4 > 0 mas não é recomendado (RN-08). O dia 4 inicia um novo ciclo (TR = 1) com AFDi = 28 e não 36 (RN-05). O dia 3 tem I = −1 e o dia 5 tem I = −4 (sem recomendação, tempo zero). O dia 7 reproduz o exemplo 12 mm ÷ 6 mm/h = 2 h.
+Pontos verificados: o dia 1 tem DH = 4 > 0 mas não é recomendado (RN-08). O DH do dia 2 em diante usa CAD × F = 36, e não AFDi. O dia 3, com IM = 5 e P = 2, termina com AFDf = 28 e DH = 8 (antes −1). Com TR = 1, todo DH > 0 a partir do dia 2 recomenda. Com TR = 4 no mesmo plano, só o dia 5 recomenda (DH > 0 e 4 dias desde o dia 1, a referência), e os dias 2, 3 e 4 ficam com `MIN_IRRIGATION_INTERVAL_NOT_REACHED`. O IM de 5 mm no dia 3 e de 12 mm no dia 5 entra em AFDf, mas não conta como referência do intervalo.
 
 ### Cenário B: AFDf maior que CAD mantida
 
-Mesmos parâmetros, exceto F = 0,90. CAD = 72 mm. AFDi do dia 1 = 72 × 0,90 = **64,8 mm**.
+Mesmos parâmetros, exceto F = 0,90 e TR = 1. CAD = 72 mm. AFDi do dia 1 = 72 × 0,90 = **64,8 mm**. CAD × F = **64,8 mm**.
 
-| Dia | TR | ETP | ETc | P | IR | AFDi | AFDf | I | Recomendado | Tempo (h) | h e min |
+| Dia | cycleDay | ETP | ETc | P | IM | AFDi | AFDf | DH | Recomendado | Tempo (h) | h e min |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | 5,00 | 4,00 | 20 | 0 | 64,80 | 80,80 | −16,00 | não | 0 | 0 h 00 min |
-| 2 | 2 | 5,00 | 4,00 | 0 | 0 | 80,80 | 76,80 | 4,00 | sim | 0,6667 | 0 h 40 min |
+| 1 | 1 | 5,00 | 4,00 | 20 | 0 | 64,80 | 80,80 | −16,00 (AFDi − AFDf) | não | 0 | 0 h 00 min |
+| 2 | 2 | 5,00 | 4,00 | 0 | 0 | 80,80 | 76,80 | −12,00 (64,8 − 76,8) | não (DH ≤ 0) | 0 | 0 h 00 min |
 
-AFDf do dia 1 = 80,80 > CAD = 72, mantida sem truncar. O dia 2 usa AFDi = 80,80.
-
+AFDf do dia 1 = 80,80 > CAD = 72, mantida sem truncar. O dia 2 usa AFDi = 80,80. Na versão "1.0" o DH do dia 2 era 4,00 e o dia era recomendado.
 ### Cenário C: Conversão de tempo para horas e minutos
 
-| I (mm) | Sprinkler_Rate (mm/h) | Horas | Minutos totais | h e min `[DP-09]` |
+| DH (mm) | Sprinkler_Rate (mm/h) | Horas | Minutos totais | h e min `[DP-09]` |
 |---|---|---|---|---|
 | 12 | 6 | 2,0000 | 120 | 2 h 00 min |
 | 1 | 6 | 0,1667 | 10 | 0 h 10 min |
@@ -535,7 +548,7 @@ AFDf do dia 1 = 80,80 > CAD = 72, mantida sem truncar. O dia 2 usa AFDi = 80,80.
 | Situação | Resultado esperado |
 |---|---|
 | Dia sem Daily_Weather | 422, informa ausência de meteorologia da data, nada persistido |
-| Dia sem Applied_Irrigation | 422, informa ausência de Irrigação Real da data, nada persistido |
+| Dia sem Manual_Irrigation | 422, informa ausência de Irrigação Manual da data, nada persistido |
 | Dia 3 solicitado sem o dia 2 calculado (plano iniciado no dia 1) | 422, informa data sem histórico para AFDi |
 | Mesma Area e data calculadas duas vezes | 422 na segunda, uma linha corrente |
 | Sprinkler_Rate = 0 | 422 de plano inválido ou 400 na criação do plano, sem cálculo do tempo |
@@ -544,7 +557,7 @@ AFDf do dia 1 = 80,80 > CAD = 72, mantida sem truncar. O dia 2 usa AFDi = 80,80.
 
 ### Cenário E: Reprocessamento
 
-Com o Cenário A calculado, o usuário corrige ETP do dia 2 de 6,25 para 7,50 (ETc = 6,00). Após reprocessar a partir do dia 2: AFDf dia 2 = 32 − 6 = 26, I = 6, tempo = 1,0000 h. O dia 3 passa a AFDi = 26 e AFDf = 26 + (2 + 5 − 6) = 27, I = −1. O dia 4 passa a AFDi = 27 e AFDf = 22, I = 5. As revisões antigas permanecem com `is_current = false`.
+Com o Cenário A calculado, o usuário corrige ETP do dia 2 de 6,25 para 7,50 (ETc = 6,00). Após reprocessar a partir do dia 2: AFDf dia 2 = 32 − 6 = 26, DH = 36 − 26 = 10, tempo = 10/6 = 1,6667 h (1 h 40 min). O dia 3 passa a AFDi = 26 e AFDf = 26 + (2 + 5 − 6) = 27, DH = 36 − 27 = 9. O dia 4 passa a AFDi = 27 e AFDf = 22, DH = 36 − 22 = 14. As revisões antigas permanecem com `is_current = false`. (Valores com TR = 1 e a regra "2.0"; na versão "1.0" o DH dos dias 2, 3 e 4 reprocessados era 6, −1 e 5.)
 
 ### Critérios de aceite transversais
 
@@ -562,10 +575,10 @@ Segue os padrões do projeto: tarefa `test` sem Docker, `integrationTest` com `@
 
 ### 7.1 Testes unitários (exemplos)
 
-- `WaterBalanceCalculator`: ETc; CAD com umidade gravimétrica (72 mm no Cenário A); AFDi do primeiro dia (36); AFDi dos dias seguintes pela AFDf anterior; AFDf com P, IR e ETc; I positiva, zero e negativa; restrição do primeiro dia; continuidade na troca de ciclo (dia 4 do Cenário A); AFDf > CAD mantida (Cenário B); tempo em horas; conversão para h e min com carry (59,6 min → 1 h 00 min); Sprinkler_Rate zero recusada; Cenários A, B, C e E linha a linha.
-- Value objects novos (CC/PMP percentuais, F, TR, Sprinkler_Rate, IR, ETP, P): limites e mensagens.
+- `WaterBalanceCalculator`: ETc; CAD com umidade gravimétrica (72 mm no Cenário A); AFDi do primeiro dia (36); AFDi dos dias seguintes pela AFDf anterior; AFDf com P, IM e ETc; DH positiva, zero e negativa; restrição do primeiro dia; continuidade na troca de plano (AFDi igual à AFDf do dia anterior no `cycleDay = 1` do plano novo); intervalo mínimo com TR = 1 e TR = 4; AFDf > CAD mantida (Cenário B); tempo em horas; conversão para h e min com carry (59,6 min → 1 h 00 min); Sprinkler_Rate zero recusada; Cenários A, B, C e E linha a linha.
+- Value objects novos (CC/PMP percentuais, F, TR, Sprinkler_Rate, IM, ETP, P): limites e mensagens.
 - `SoilProfile`, `Crop`, `Area`: cadastro com apenas obrigatórios; par volumétrico incompleto recusado; estágios zero a vinte.
-- `WaterBalanceService` com repositórios falsos: ordem de verificação (400, 404, 422); ausência de meteorologia, de IR, de histórico e de campos do solo/cultura; duplicidade sem reprocessamento; reprocessamento atômico (falha no meio não altera nada).
+- `WaterBalanceService` com repositórios falsos: ordem de verificação (400, 404, 409, 422); ausência de meteorologia, de IM, de histórico e de campos do solo/cultura; duplicidade sem reprocessamento; reprocessamento atômico (falha no meio não altera nada).
 - Mapeadores de persistência dos novos agregados.
 - Presentation: DTOs, `violations[]`, política de arredondamento.
 
@@ -573,11 +586,12 @@ Segue os padrões do projeto: tarefa `test` sem Docker, `integrationTest` com `@
 
 | Propriedade | Tipo |
 |---|---|
-| I = ETc − P − IR para quaisquer entradas válidas | Invariante |
-| AFDf − AFDi = P + IR − ETc | Invariante |
-| Operating_Time × Sprinkler_Rate = I quando recomendado (tolerância da escala 10) | Round trip |
-| Operating_Time ≥ 0 e = 0 quando I ≤ 0 | Invariante |
-| Para uma sequência de N dias, AFDi(d) = AFDf(d−1) para todo d > 1, independentemente de TR | Invariante |
+| `cycleDay = 1`: DH = ETc − P − IM. `cycleDay >= 2`: DH = (CAD × F) − AFDf, para quaisquer entradas válidas | Invariante |
+| AFDf − AFDi = P + IM − ETc | Invariante |
+| Operating_Time × Sprinkler_Rate = DH quando recomendado (tolerância da escala 10) | Round trip |
+| Operating_Time ≥ 0 e = 0 quando DH ≤ 0 | Invariante |
+| Para uma sequência de N dias, AFDi(d) = AFDf(d−1) para todo d > 1, independentemente do TR | Invariante |
+| Recomenda se e somente se DH > 0, não é o primeiro dia do primeiro plano e (data − referência) >= TR | Invariante |
 | Calcular a mesma sequência duas vezes dá resultados idênticos | Idempotência |
 | Reprocessar sem mudar dados reproduz os mesmos valores | Idempotência |
 | Horas e minutos apresentados reconvertidos diferem do tempo real em no máximo 0,5 min | Metamórfica |
@@ -588,7 +602,7 @@ Não se usa PBT para integração com banco ou HTTP, conforme os critérios da s
 ### 7.3 Testes de integração (Testcontainers, `@Tag("integration")`)
 
 - Migração: banco com V1 a V3 e linhas de área, solo, cultura e recomendação; aplicar V4 em diante; conferir que todas as linhas e valores permanecem; novas colunas nulas; CHECKs e índices únicos parciais.
-- Round trip dos novos agregados (plano, meteorologia, IR, balanço) com precisão de `NUMERIC(24,10)`.
+- Round trip dos novos agregados (plano, meteorologia, IM, balanço) com precisão de `NUMERIC(24,10)`.
 - Ciclo de vida HTTP: cadastro mínimo de solo, cultura e área, plano, entradas diárias, cálculo dos 7 dias do Cenário A com conferência da tabela, consulta por período e por data.
 - Duplicidade: segunda chamada para a mesma data retorna 422 e mantém uma linha corrente.
 - Reprocessamento (Cenário E): revisões antigas preservadas, corrente única, transação atômica.
@@ -611,33 +625,33 @@ Segue o ritmo do projeto: uma fase por vez, com build, testes e relatório antes
 | 0 | Revisão desta spec e decisão das pendências DP-01 a DP-11 |
 | 1 | Migrações de relaxamento e novas colunas em solo, cultura e área. Domínio, DTOs e mapeadores ajustados. Testes de regressão e de migração com dados |
 | 2 | Value objects e `WaterBalanceCalculator` puro, com testes unitários e PBT dos Cenários A, B, C e E |
-| 3 | `Management_Plan`, `Daily_Weather` e `Applied_Irrigation`: migrações, domínio, persistência, serviços e API |
+| 3 | `Management_Plan`, `Daily_Weather` e `Manual_Irrigation`: migrações, domínio, persistência, serviços e API |
 | 4 | `Daily_Water_Balance`: migração, persistência, `WaterBalanceService` (sequência, ordem, histórico, duplicidade, reprocessamento), consulta |
 | 5 | Controladores, OpenAPI, Problem_Details, política de apresentação |
 | 6 | Testes de integração completos, cobertura, ArchUnit |
 | 7 | README, ADR-006 (balanço hídrico fora do motor registrado) e atualização do `tasks.md` desta spec |
 
-Endpoints propostos (sujeitos à fase de design): `POST/GET/PUT /api/v1/areas/{areaId}/management-plans`, `PUT/GET /api/v1/areas/{areaId}/daily-weather/{date}`, `PUT/GET /api/v1/areas/{areaId}/applied-irrigation/{date}`, `POST /api/v1/areas/{areaId}/water-balance/{date}/calculate`, `POST /api/v1/areas/{areaId}/water-balance/reprocess`, `GET /api/v1/areas/{areaId}/water-balance?from&to`, `GET /api/v1/areas/{areaId}/water-balance/{date}`.
+Endpoints propostos (sujeitos à fase de design): `POST/GET/PUT /api/v1/areas/{areaId}/management-plans`, `PUT/GET /api/v1/areas/{areaId}/daily-weather/{date}`, `PUT/GET /api/v1/areas/{areaId}/manual-irrigation/{date}`, `POST /api/v1/areas/{areaId}/water-balance/{date}/calculate`, `POST /api/v1/areas/{areaId}/water-balance/reprocess`, `GET /api/v1/areas/{areaId}/water-balance?from&to`, `GET /api/v1/areas/{areaId}/water-balance/{date}`.
 
 ---
 
 # Ambiguidades e Decisões Pendentes
 
-Cada item traz o padrão adotado nesta spec. Nenhum deles foi confirmado pelo usuário.
+Cada item traz o padrão adotado nesta spec. Nenhum deles foi confirmado pelo usuário, exceto o DP-03, resolvido pela spec `water-balance-tr-interval-rule`.
 
 | Id | Questão | Alternativas | Padrão adotado |
 |---|---|---|---|
 | DP-01 | Onde guardar F e Sprinkler_Rate, e como ligar Area a Solo e Cultura. Hoje não há vínculo. | (a) Novo agregado Management_Plan (área, cultura, solo, início, F, taxa). (b) Colunas em `areas`. (c) F no Solo/Cultura. | (a). F e a taxa mudam por manejo, não por solo ou cultura. Colunas em `areas` perderiam o histórico de planos. |
 | DP-02 | Relação das fórmulas com o `Calculation_Engine`, que está vazio. | (a) Serviço de domínio próprio, motor intocado. (b) Implementar um `CalculationMethod` e ampliar `CalculationInput/Result` e o motor. (c) Substituir o motor. | (a). O motor é sem estado e o balanço depende do dia anterior. Isso evita quebrar `recommendations`. Decidir se a rota `/recommendations/calculate` seguirá existindo sem metodologia. |
-| DP-03 | Significado de TR. O enunciado diz "dia dentro do ciclo", mas também o lista como parâmetro de manejo. | (a) Informado a cada cálculo como dia do ciclo (1, 2, 3...). (b) Duração do ciclo de rega no plano, com dia derivado por data. | (a). O cálculo só usa TR para registro e para a troca de ciclo. Confirmar: TR deve ser validado como sequência (dia anterior + 1, ou volta a 1)? O primeiro dia do plano deve ter TR = 1? O ciclo de rega se relaciona com `cultivation_cycle_days` da cultura (que é ciclo da cultura, outra coisa)? |
-| DP-04 | Estrutura da meteorologia e da IR. | (a) Duas tabelas. (b) Uma tabela de entradas diárias com colunas nulas. (c) Reaproveitar `recommendations.input_data`. | (a). Ausências distintas e unicidade por área e data. (c) não garante unicidade. |
+| DP-03 | Significado de TR. O enunciado diz "dia dentro do ciclo", mas também o lista como parâmetro de manejo. | (a) Informado a cada cálculo como dia do ciclo (1, 2, 3...). (b) Parâmetro do plano, com o dia do plano derivado por data. | **RESOLVIDO pela spec `water-balance-tr-interval-rule`:** o TR é parâmetro do Management_Plan (`minIrrigationIntervalDays`), o intervalo mínimo de rega em dias, inteiro de 1 a 10. O dia do plano é o `cycleDay`, derivado (data − início do plano + 1) e nunca informado. Planos antigos migraram com TR = 1. O padrão original era (a), com o TR só registrado e sem efeito. |
+| DP-04 | Estrutura da meteorologia e da IM. | (a) Duas tabelas. (b) Uma tabela de entradas diárias com colunas nulas. (c) Reaproveitar `recommendations.input_data`. | (a). Ausências distintas e unicidade por área e data. (c) não garante unicidade. |
 | DP-05 | De onde vêm KC e Z. Hoje Kc é por estágio (sem duração) e Z está no solo (`effective_root_depth`). | (a) KC e Z novos na cultura, estágios opcionais. (b) KC do estágio escolhido no plano. (c) Z do solo existente. | (a), como o enunciado. KC e Z duplicam conceitos existentes (Kc do estágio, profundidade do solo). A cultura passa a ter dois lugares para Kc. O campo de solo `effective_root_depth` fica opcional e sem uso nas fórmulas. |
 | DP-06 | Troca de cultura ou solo no meio de um plano. A continuidade da AFD deixa de ser coerente. | (a) Proibir com histórico, exigir novo plano. (b) Permitir. | (a). Decisão do usuário: o "primeiro dia" (AFDi = CAD × F e sem recomendação) vale só para o primeiro plano da Area. O novo plano herda a cadeia, com AFDi = AFDf do dia anterior, sem reiniciar. A lacuna de histórico entre planos gera 422. |
-| DP-07 | Reprocessamento: o que usa e até onde propaga. | (a) Do dia escolhido até o último dia calculado, com meteorologia e IR atuais, e snapshot de solo/cultura/F/taxa recalculado a partir dos cadastros atuais. (b) Idem, mas reutilizando os parâmetros gravados no dia. (c) Só o dia escolhido. | (a) com revisões. (c) deixaria os dias seguintes inconsistentes com a nova AFDf. Decidir se reprocessar deve aplicar cadastros atuais (a) ou manter os antigos (b). |
+| DP-07 | Reprocessamento: o que usa e até onde propaga. | (a) Do dia escolhido até o último dia calculado, com meteorologia e IM atuais, e snapshot de solo/cultura/F/taxa recalculado a partir dos cadastros atuais. (b) Idem, mas reutilizando os parâmetros gravados no dia. (c) Só o dia escolhido. | (a) com revisões. (c) deixaria os dias seguintes inconsistentes com a nova AFDf. Decidir se reprocessar deve aplicar cadastros atuais (a) ou manter os antigos (b). |
 | DP-08 | Quais campos de Área ficam opcionais. | (a) Só o nome obrigatório. (b) Manter como está. | (a), pela diretriz do enunciado. Altera os Requisitos 1.12, 1.14 e 1.15 da spec original. |
 | DP-09 | Política de arredondamento. O enunciado pede política consistente, sem defini-la. | Escala e modo (HALF_UP, HALF_EVEN). | mm: 2 casas HALF_UP. Horas: 4 casas HALF_UP. Minutos: inteiros HALF_UP, com carry para a hora. Divisão interna com 10 casas HALF_EVEN. |
-| DP-10 | Comportamento da AFDf. Ela pode ficar abaixo de zero, o enunciado só trata AFDf > CAD. Também, I = ETc − P − IR não depende da AFD. | (a) Aceitar negativa sem limitar. (b) Limitar em zero. (c) Alertar. | (a), por ausência de regra. Confirmar com o agrônomo se a recomendação deve depender do nível da AFD. |
-| DP-11 | Limites superiores de ETP, P, IR e Sprinkler_Rate. O enunciado só dá mínimos. | (a) Sem máximo além da capacidade numérica. (b) Reaproveitar limites do motor existente (ETo até 15 mm/dia, precipitação até 500 mm). | (a) nos requisitos, com `NUMERIC(8,3)` como teto. Alertar em valores improváveis é uma decisão do usuário. |
+| DP-10 | Comportamento da AFDf. Ela pode ficar abaixo de zero, o enunciado só trata AFDf > CAD. Na versão "1.0", DH = ETc − P − IM não dependia da AFD. | (a) Aceitar negativa sem limitar. (b) Limitar em zero. (c) Alertar. | (a), por ausência de regra. A parte sobre a dependência da AFD foi tratada pela spec `water-balance-tr-interval-rule`: a partir do `cycleDay = 2`, DH = (CAD × F) − AFDf depende do nível da AFD. |
+| DP-11 | Limites superiores de ETP, P, IM e Sprinkler_Rate. O enunciado só dá mínimos. | (a) Sem máximo além da capacidade numérica. (b) Reaproveitar limites do motor existente (ETo até 15 mm/dia, precipitação até 500 mm). | (a) nos requisitos, com `NUMERIC(8,3)` como teto. Alertar em valores improváveis é uma decisão do usuário. |
 | DP-12 | Cálculo para datas futuras e em lote. | (a) Recusar datas posteriores a hoje (UTC). (b) Permitir. E calcular um dia por chamada ou um intervalo. | Um dia por chamada. Datas futuras não tratadas explicitamente; recomenda-se recusar com 422. |
 | DP-13 | Códigos HTTP para duplicidade e pré-condições. A spec original só usa 400, 404 e 422. | 409 ou 422. | 422, por consistência. |
 | DP-14 | Solos já existentes (volumétricos). | (a) Ficam sem CC e PMP gravimétricos e precisam ser atualizados para entrar no balanço. (b) Converter por fórmula. | (a). A conversão exigiria uma regra agronômica que não foi fornecida. |

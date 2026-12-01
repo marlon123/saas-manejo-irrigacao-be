@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -23,7 +23,7 @@ import java.util.Objects;
  *
  * @param etp                ETP do dia (mm)
  * @param precipitation      P, precipitação do dia (mm)
- * @param appliedIrrigation  IR, irrigação real aplicada no dia (mm)
+ * @param manualIrrigation  IM, irrigação manual aplicada no dia (mm)
  * @param fieldCapacity      CC gravimétrica (%)
  * @param permanentWiltingPoint PMP gravimétrico (%)
  * @param bulkDensity        D, densidade do solo
@@ -41,7 +41,7 @@ import java.util.Objects;
 public record WaterBalanceInputs(
         EtpDepth etp,
         PrecipitationDepth precipitation,
-        AppliedIrrigationDepth appliedIrrigation,
+        ManualIrrigationDepth manualIrrigation,
         GravimetricWaterContent fieldCapacity,
         GravimetricWaterContent permanentWiltingPoint,
         BulkDensity bulkDensity,
@@ -56,7 +56,7 @@ public record WaterBalanceInputs(
     public WaterBalanceInputs {
         Objects.requireNonNull(etp, "ETP não pode ser nula");
         Objects.requireNonNull(precipitation, "P não pode ser nula");
-        Objects.requireNonNull(appliedIrrigation, "IR não pode ser nula");
+        Objects.requireNonNull(manualIrrigation, "IM não pode ser nula");
         Objects.requireNonNull(fieldCapacity, "CC não pode ser nula");
         Objects.requireNonNull(permanentWiltingPoint, "PMP não pode ser nulo");
         Objects.requireNonNull(bulkDensity, "D não pode ser nula");

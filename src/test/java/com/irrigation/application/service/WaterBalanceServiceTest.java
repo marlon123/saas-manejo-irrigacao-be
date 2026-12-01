@@ -274,7 +274,7 @@ class WaterBalanceServiceTest {
         // recomendado sem motivo; agora é bloqueado com MIN_IRRIGATION_INTERVAL_NOT_REACHED. O DH segue 5.
         assertThat(stored.inputs().cycleContext().cycleDay().value()).isEqualTo(1);
         assertThat(stored.inputs().cycleContext().daysSinceReference()).isZero();
-        assertThat(stored.result().idealIrrigation()).isEqualByComparingTo("5");
+        assertThat(stored.result().waterDeficit()).isEqualByComparingTo("5");
         assertThat(stored.result().recommended()).isFalse();
         assertThat(stored.result().noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
@@ -351,25 +351,25 @@ class WaterBalanceServiceTest {
     }
 
     @Test
-    @DisplayName("Req 11.2 e Cenário D: sem Irrigação Real é 422 APPLIED_IRRIGATION_MISSING com a data")
-    void missingAppliedIrrigationIsReportedAlone() {
+    @DisplayName("Req 11.2 e Cenário D: sem Irrigação Manual é 422 MANUAL_IRRIGATION_MISSING com a data")
+    void missingManualIrrigationIsReportedAlone() {
         h.irrigation.hide(scenarioDate(1));
 
         PreconditionsNotMetException e = preconditionsFailure(1);
 
-        assertThat(codes(e)).containsExactly(Code.APPLIED_IRRIGATION_MISSING);
+        assertThat(codes(e)).containsExactly(Code.MANUAL_IRRIGATION_MISSING);
         assertThat(e.getPreconditions().get(0).message()).contains(scenarioDate(1).toString());
         assertThat(h.balances.count()).isZero();
     }
 
     @Test
-    @DisplayName("Req 11.2: Irrigação Real com lâmina zero conta como presente")
-    void zeroAppliedIrrigationCountsAsPresent() {
-        assertThat(TestData.SCENARIO_A_IRRIGATION.get(0)).isEqualTo("0");
+    @DisplayName("Req 11.2: Irrigação Manual com lâmina zero conta como presente")
+    void zeroManualIrrigationCountsAsPresent() {
+        assertThat(TestData.SCENARIO_A_MANUAL_IRRIGATION.get(0)).isEqualTo("0");
 
         WaterBalanceOutput out = h.calculateDay(1);
 
-        assertThat(out.inputs().appliedIrrigationMm()).isEqualByComparingTo("0");
+        assertThat(out.inputs().manualIrrigationMm()).isEqualByComparingTo("0");
         assertThat(h.balances.count()).isEqualTo(1);
     }
 
@@ -418,7 +418,7 @@ class WaterBalanceServiceTest {
 
         PreconditionsNotMetException e = preconditionsFailure(1);
 
-        assertThat(codes(e)).containsExactly(Code.WEATHER_MISSING, Code.APPLIED_IRRIGATION_MISSING,
+        assertThat(codes(e)).containsExactly(Code.WEATHER_MISSING, Code.MANUAL_IRRIGATION_MISSING,
                 Code.SOIL_FIELDS_MISSING, Code.CROP_FIELDS_MISSING);
         assertThat(e.getPreconditions()).doesNotHaveDuplicates();
         assertThat(h.balances.count()).isZero();
@@ -500,11 +500,11 @@ class WaterBalanceServiceTest {
             assertThat(stored.result().etc()).isEqualByComparingTo(etc[i]);
             assertThat(stored.result().afdInitial()).isEqualByComparingTo(TestData.SCENARIO_A_AFD_INITIAL.get(i));
             assertThat(stored.result().afdFinal()).isEqualByComparingTo(TestData.SCENARIO_A_AFD_FINAL.get(i));
-            assertThat(stored.result().idealIrrigation())
-                    .isEqualByComparingTo(TestData.SCENARIO_A_IDEAL_IRRIGATION.get(i));
+            assertThat(stored.result().waterDeficit())
+                    .isEqualByComparingTo(TestData.SCENARIO_A_WATER_DEFICIT.get(i));
             assertThat(stored.result().recommended()).isEqualTo(recommended[i]);
             BigDecimal expectedHours = recommended[i]
-                    ? bd(TestData.SCENARIO_A_IDEAL_IRRIGATION.get(i)).divide(bd("6"), 10, RoundingMode.HALF_EVEN)
+                    ? bd(TestData.SCENARIO_A_WATER_DEFICIT.get(i)).divide(bd("6"), 10, RoundingMode.HALF_EVEN)
                     : BigDecimal.ZERO;
             assertThat(stored.result().operatingTimeHours()).isEqualByComparingTo(expectedHours);
             NoRecommendationReason expectedReason = day == 1
@@ -523,8 +523,8 @@ class WaterBalanceServiceTest {
             assertThat(stored.inputs().etp().value()).isEqualByComparingTo(TestData.SCENARIO_A_ETP.get(i));
             assertThat(stored.inputs().precipitation().value())
                     .isEqualByComparingTo(TestData.SCENARIO_A_PRECIPITATION.get(i));
-            assertThat(stored.inputs().appliedIrrigation().value())
-                    .isEqualByComparingTo(TestData.SCENARIO_A_IRRIGATION.get(i));
+            assertThat(stored.inputs().manualIrrigation().value())
+                    .isEqualByComparingTo(TestData.SCENARIO_A_MANUAL_IRRIGATION.get(i));
             assertThat(stored.inputs().availabilityFactor().value()).isEqualByComparingTo("0.5");
             assertThat(stored.inputs().firstDayOfFirstPlan()).isEqualTo(day == 1);
 
@@ -533,16 +533,16 @@ class WaterBalanceServiceTest {
             assertThat(out.results().operatingTime().wholeHours()).isEqualTo(Integer.parseInt(hm[0]));
             assertThat(out.results().operatingTime().minutes()).isEqualTo(Integer.parseInt(hm[1]));
             assertThat(out.results().irrigationRecommended()).isEqualTo(recommended[i]);
-            assertThat(out.results().idealIrrigationMm())
-                    .isEqualByComparingTo(TestData.SCENARIO_A_IDEAL_IRRIGATION.get(i));
+            assertThat(out.results().waterDeficitMm())
+                    .isEqualByComparingTo(TestData.SCENARIO_A_WATER_DEFICIT.get(i));
         }
 
         assertThat(h.balances.count()).isEqualTo(7);
         assertThat(h.balances.countCurrent()).isEqualTo(7);
         // pontos verificados do cenário
         assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("28"); // AFDf do dia 3, não CAD × F
-        assertThat(h.current(1).result().idealIrrigation()).isEqualByComparingTo("4"); // DH > 0, primeiro dia
-        assertThat(h.current(3).result().idealIrrigation()).isEqualByComparingTo("8");
+        assertThat(h.current(1).result().waterDeficit()).isEqualByComparingTo("4"); // DH > 0, primeiro dia
+        assertThat(h.current(3).result().waterDeficit()).isEqualByComparingTo("8");
         assertThat(h.current(7).result().operatingTimeHours()).isEqualByComparingTo("0"); // bloqueado pelo TR
         assertThat(h.current(5).result().operatingTimeHours()).isEqualByComparingTo("1.5");
     }
@@ -557,8 +557,8 @@ class WaterBalanceServiceTest {
         h.replacePlanWithFactor("0.90");
         h.setWeather(1, "5.00", "20");
         h.setWeather(2, "5.00", "0");
-        h.irrigation.upsert(TestData.appliedIrrigation(h.areaId, scenarioDate(1), "0"));
-        h.irrigation.upsert(TestData.appliedIrrigation(h.areaId, scenarioDate(2), "0"));
+        h.irrigation.upsert(TestData.manualIrrigation(h.areaId, scenarioDate(1), "0"));
+        h.irrigation.upsert(TestData.manualIrrigation(h.areaId, scenarioDate(2), "0"));
 
         WaterBalanceOutput day1 = h.calculateDay(1);
         WaterBalanceOutput day2 = h.calculateDay(2);
@@ -568,7 +568,7 @@ class WaterBalanceServiceTest {
         assertThat(d1.result().afdInitial()).isEqualByComparingTo("64.8");
         assertThat(d1.result().afdFinal()).isEqualByComparingTo("80.8");
         assertThat(d1.result().afdFinal()).isGreaterThan(d1.result().cad());
-        assertThat(d1.result().idealIrrigation()).isEqualByComparingTo("-16");
+        assertThat(d1.result().waterDeficit()).isEqualByComparingTo("-16");
         assertThat(d1.result().recommended()).isFalse();
         assertThat(day1.results().afdFinalMm()).isEqualByComparingTo("80.80");
 
@@ -577,7 +577,7 @@ class WaterBalanceServiceTest {
         assertThat(d2.result().afdFinal()).isEqualByComparingTo("76.8");
         // Mudança de valor esperado: no cycleDay = 2 o DH é CAD × F (64,8) − AFDf (76,8) = −12 (antes,
         // AFDi − AFDf = 4 e o dia era recomendado). Sem DH positivo, não há recomendação nem motivo.
-        assertThat(d2.result().idealIrrigation()).isEqualByComparingTo("-12");
+        assertThat(d2.result().waterDeficit()).isEqualByComparingTo("-12");
         assertThat(d2.result().recommended()).isFalse();
         assertThat(d2.result().noRecommendationReason()).isNull();
         assertThat(d2.result().operatingTimeHours()).isEqualByComparingTo("0");

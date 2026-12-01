@@ -1,6 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -45,7 +45,7 @@ class WaterBalanceTrIntervalCalculatorTest {
     private WaterBalanceInputs day(String im, BigDecimal previousAfdFinal, boolean firstDayOfFirstPlan,
                                    CycleContext context) {
         return new WaterBalanceInputs(
-                new EtpDepth(bd("8")), new PrecipitationDepth(bd("0")), new AppliedIrrigationDepth(bd(im)),
+                new EtpDepth(bd("8")), new PrecipitationDepth(bd("0")), new ManualIrrigationDepth(bd(im)),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("20")),
                 new BulkDensity(bd("1.00")), new RootDepth(bd("400")), new Kc(bd("1.0")),
                 new AvailabilityFactor(bd("0.50")), new SprinklerRate(bd("5")),
@@ -90,7 +90,7 @@ class WaterBalanceTrIntervalCalculatorTest {
         String[] deficit = {"8", "16", "24", "32", "40", "48", "56", "64", "72"};
         boolean[] recommended = {false, false, false, false, true, false, false, false, true};
         for (int i = 0; i < 9; i++) {
-            assertThat(r.get(i).idealIrrigation()).as("DH dia %d", i + 1).isEqualByComparingTo(deficit[i]);
+            assertThat(r.get(i).waterDeficit()).as("DH dia %d", i + 1).isEqualByComparingTo(deficit[i]);
             assertThat(r.get(i).recommended()).as("recomendado dia %d", i + 1).isEqualTo(recommended[i]);
         }
         assertThat(r.get(0).noRecommendationReason()).isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
@@ -115,11 +115,11 @@ class WaterBalanceTrIntervalCalculatorTest {
 
         // 19/04: AFDf = −12 + 40 − 8 = 20 e DH = 20 − 20 = 0, sem recomendação
         assertThat(r.get(4).afdFinal()).isEqualByComparingTo("20");
-        assertThat(r.get(4).idealIrrigation()).isEqualByComparingTo("0");
+        assertThat(r.get(4).waterDeficit()).isEqualByComparingTo("0");
         assertThat(r.get(4).recommended()).isFalse();
         assertThat(r.get(4).noRecommendationReason()).isNull();
         // 20/04: referência 15/04 (5 dias), DH = 8, 1,6 h
-        assertThat(r.get(5).idealIrrigation()).isEqualByComparingTo("8");
+        assertThat(r.get(5).waterDeficit()).isEqualByComparingTo("8");
         assertThat(r.get(5).recommended()).isTrue();
         assertThat(r.get(5).operatingTimeHours()).isEqualTo(bd("1.6000000000"));
         // 21, 22 e 23/04 bloqueados
@@ -129,7 +129,7 @@ class WaterBalanceTrIntervalCalculatorTest {
                     .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
         }
         // 24/04: DH = 40, 8 h
-        assertThat(r.get(9).idealIrrigation()).isEqualByComparingTo("40");
+        assertThat(r.get(9).waterDeficit()).isEqualByComparingTo("40");
         assertThat(r.get(9).recommended()).isTrue();
         assertThat(r.get(9).operatingTimeHours()).isEqualTo(bd("8.0000000000"));
     }
@@ -145,7 +145,7 @@ class WaterBalanceTrIntervalCalculatorTest {
         assertThat(before.recommended()).isFalse();
         assertThat(before.noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
-        assertThat(before.idealIrrigation()).isEqualByComparingTo("40");
+        assertThat(before.waterDeficit()).isEqualByComparingTo("40");
     }
 
     @Test
@@ -156,8 +156,8 @@ class WaterBalanceTrIntervalCalculatorTest {
         // AFDf = 40 − 8 = 32 → DH = −12
         WaterBalanceResult negative = calculator.calculate(day("0", bd("40"), false, ctx(10, 4, 9)));
 
-        assertThat(zero.idealIrrigation()).isEqualByComparingTo("0");
-        assertThat(negative.idealIrrigation()).isEqualByComparingTo("-12");
+        assertThat(zero.waterDeficit()).isEqualByComparingTo("0");
+        assertThat(negative.waterDeficit()).isEqualByComparingTo("-12");
         for (WaterBalanceResult r : List.of(zero, negative)) {
             assertThat(r.recommended()).isFalse();
             assertThat(r.noRecommendationReason()).isNull();
@@ -172,7 +172,7 @@ class WaterBalanceTrIntervalCalculatorTest {
 
         assertThat(r.recommended()).isFalse();
         assertThat(r.noRecommendationReason()).isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
-        assertThat(r.idealIrrigation()).isEqualByComparingTo("8");
+        assertThat(r.waterDeficit()).isEqualByComparingTo("8");
     }
 
     @Test
@@ -181,7 +181,7 @@ class WaterBalanceTrIntervalCalculatorTest {
         // AFDi = AFDf do dia anterior = 12, AFDf = 4, DH = AFDi − AFDf = 8
         WaterBalanceResult r = calculator.calculate(day("0", bd("12"), false, ctx(1, 2, 0)));
 
-        assertThat(r.idealIrrigation()).isEqualByComparingTo("8");
+        assertThat(r.waterDeficit()).isEqualByComparingTo("8");
         assertThat(r.recommended()).isFalse();
         assertThat(r.noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
@@ -207,8 +207,8 @@ class WaterBalanceTrIntervalCalculatorTest {
         List<String> names = Arrays.stream(WaterBalanceInputs.class.getRecordComponents())
                 .map(RecordComponent::getName).toList();
 
-        assertThat(names).doesNotContain("idealIrrigation", "waterDeficit", "deficit");
-        assertThat(names).contains("appliedIrrigation", "cycleContext", "firstDayOfFirstPlan");
+        assertThat(names).doesNotContain("waterDeficit", "waterDeficit", "deficit");
+        assertThat(names).contains("manualIrrigation", "cycleContext", "firstDayOfFirstPlan");
         assertThat(WaterBalanceCalculator.METHODOLOGY_VERSION).isEqualTo("2.0");
     }
 }

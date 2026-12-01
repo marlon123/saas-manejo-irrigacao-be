@@ -1,13 +1,13 @@
 package com.irrigation.presentation.controller;
 
-import com.irrigation.application.dto.AppliedIrrigationInput;
-import com.irrigation.application.dto.AppliedIrrigationOutput;
-import com.irrigation.application.service.AppliedIrrigationService;
+import com.irrigation.application.dto.ManualIrrigationInput;
+import com.irrigation.application.dto.ManualIrrigationOutput;
+import com.irrigation.application.service.ManualIrrigationService;
 import com.irrigation.application.validation.FieldViolation;
 import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.exception.BusinessRuleException;
 import com.irrigation.domain.exception.EntityNotFoundException;
-import com.irrigation.presentation.mapper.AppliedIrrigationDtoMapperImpl;
+import com.irrigation.presentation.mapper.ManualIrrigationDtoMapperImpl;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,24 +34,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(AppliedIrrigationController.class)
-@Import(AppliedIrrigationDtoMapperImpl.class)
-class AppliedIrrigationControllerTest {
+@WebMvcTest(ManualIrrigationController.class)
+@Import(ManualIrrigationDtoMapperImpl.class)
+class ManualIrrigationControllerTest {
 
     private static final String PROBLEM = "application/problem+json";
     private static final UUID AREA = UUID.randomUUID();
-    private static final String BASE = "/api/v1/areas/{areaId}/applied-irrigation";
+    private static final String BASE = "/api/v1/areas/{areaId}/manual-irrigation";
     private static final String BODY = """
-            {"date":"2026-04-10","appliedIrrigationMm":12.50}""";
+            {"date":"2026-04-10","manualIrrigationMm":12.50}""";
 
     @Autowired
     MockMvc mvc;
 
     @MockBean
-    AppliedIrrigationService service;
+    ManualIrrigationService service;
 
-    private static AppliedIrrigationOutput output(String date, String mm) {
-        return new AppliedIrrigationOutput(UUID.randomUUID(), AREA, LocalDate.parse(date), new BigDecimal(mm));
+    private static ManualIrrigationOutput output(String date, String mm) {
+        return new ManualIrrigationOutput(UUID.randomUUID(), AREA, LocalDate.parse(date), new BigDecimal(mm));
     }
 
     @Test
@@ -62,12 +62,12 @@ class AppliedIrrigationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.areaId").value(AREA.toString()))
                 .andExpect(jsonPath("$.date").value("2026-04-10"))
-                .andExpect(jsonPath("$.appliedIrrigationMm").value(12.50));
+                .andExpect(jsonPath("$.manualIrrigationMm").value(12.50));
 
-        ArgumentCaptor<AppliedIrrigationInput> captor = ArgumentCaptor.forClass(AppliedIrrigationInput.class);
+        ArgumentCaptor<ManualIrrigationInput> captor = ArgumentCaptor.forClass(ManualIrrigationInput.class);
         verify(service).upsert(eq(AREA), captor.capture());
         assertThat(captor.getValue().date()).isEqualTo(LocalDate.parse("2026-04-10"));
-        assertThat(captor.getValue().appliedIrrigationMm()).isEqualByComparingTo("12.50");
+        assertThat(captor.getValue().manualIrrigationMm()).isEqualByComparingTo("12.50");
     }
 
     @Test
@@ -75,26 +75,26 @@ class AppliedIrrigationControllerTest {
         when(service.upsert(eq(AREA), any())).thenReturn(output("2026-04-10", "0.00"));
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"2026-04-10\",\"appliedIrrigationMm\":0}"))
+                        .content("{\"date\":\"2026-04-10\",\"manualIrrigationMm\":0}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.appliedIrrigationMm").value(0.0));
+                .andExpect(jsonPath("$.manualIrrigationMm").value(0.0));
 
-        ArgumentCaptor<AppliedIrrigationInput> captor = ArgumentCaptor.forClass(AppliedIrrigationInput.class);
+        ArgumentCaptor<ManualIrrigationInput> captor = ArgumentCaptor.forClass(ManualIrrigationInput.class);
         verify(service).upsert(eq(AREA), captor.capture());
-        assertThat(captor.getValue().appliedIrrigationMm()).isEqualByComparingTo("0");
+        assertThat(captor.getValue().manualIrrigationMm()).isEqualByComparingTo("0");
     }
 
     @Test
     void upsertReportsAllInvalidFieldsInViolations() throws Exception {
         when(service.upsert(eq(AREA), any())).thenThrow(new ValidationFailedException(List.of(
                 new FieldViolation("date", "obrigatória"),
-                new FieldViolation("appliedIrrigationMm", "obrigatória"))));
+                new FieldViolation("manualIrrigationMm", "obrigatória"))));
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM))
                 .andExpect(jsonPath("$.violations.length()").value(2))
-                .andExpect(jsonPath("$.violations[*].field", hasItems("date", "appliedIrrigationMm")));
+                .andExpect(jsonPath("$.violations[*].field", hasItems("date", "manualIrrigationMm")));
     }
 
     @Test
@@ -105,13 +105,13 @@ class AppliedIrrigationControllerTest {
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content("{invalid"))
                 .andExpect(status().isBadRequest());
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"2026-13-45\",\"appliedIrrigationMm\":1}"))
+                        .content("{\"date\":\"2026-13-45\",\"manualIrrigationMm\":1}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.violations[0].field").value("date"));
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\":\"2026-04-10\",\"appliedIrrigationMm\":\"abc\"}"))
+                        .content("{\"date\":\"2026-04-10\",\"manualIrrigationMm\":\"abc\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.violations[0].field").value("appliedIrrigationMm"));
+                .andExpect(jsonPath("$.violations[0].field").value("manualIrrigationMm"));
     }
 
     @Test

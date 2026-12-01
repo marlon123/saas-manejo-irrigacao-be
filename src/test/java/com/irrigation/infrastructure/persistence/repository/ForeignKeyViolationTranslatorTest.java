@@ -33,10 +33,26 @@ class ForeignKeyViolationTranslatorTest {
     void mapsEachConstraintNameToItsReferenceType() {
         assertThat(translate(hibernateFk("fk_management_plans_area", "23503"))).contains("planos de manejo");
         assertThat(translate(hibernateFk("fk_daily_weather_area", "23503"))).contains("dados meteorológicos diários");
-        assertThat(translate(hibernateFk("fk_applied_irrigation_area", "23503"))).contains("irrigações reais");
+        assertThat(translate(hibernateFk("fk_manual_irrigation_area", "23503"))).contains("irrigações manuais");
         assertThat(translate(hibernateFk("fk_daily_water_balance_area", "23503"))).contains("balanços hídricos");
         assertThat(translate(hibernateFk("fk_recommendations_area", "23503"))).contains("recomendações de irrigação");
         assertThat(translate(hibernateFk("fk_other", "23503"))).contains("registros");
+    }
+
+    @Test
+    void everyBalanceTableConstraintIsTranslatedAsBalancesNeverAsManualIrrigations() {
+        // colisão de nomes e ordem dos ramos: nenhuma constraint de daily_water_balance cita manual_irrigation
+        for (String name : new String[]{"fk_daily_water_balance_area", "fk_daily_water_balance_crop",
+                "fk_daily_water_balance_plan", "fk_daily_water_balance_soil_profile"}) {
+            assertThat(translate(hibernateFk(name, "23503"))).as(name)
+                    .contains("balanços hídricos").doesNotContain("irrigações manuais");
+        }
+    }
+
+    @Test
+    void theOldAppliedIrrigationConstraintNameIsNoLongerRecognized() {
+        assertThat(translate(hibernateFk("fk_applied_irrigation_area", "23503")))
+                .doesNotContain("irrigações manuais").contains("registros");
     }
 
     @Test
@@ -54,8 +70,8 @@ class ForeignKeyViolationTranslatorTest {
     void translatesPlainSqlExceptionAndReadsConstraintFromMessage() {
         SQLException sql = new SQLException(
                 "ERROR: update or delete on table \"areas\" violates foreign key constraint "
-                        + "\"fk_applied_irrigation_area\" on table \"applied_irrigation\"", "23503");
-        assertThat(translate(new DataIntegrityViolationException("erro", sql))).contains("irrigações reais");
+                        + "\"fk_manual_irrigation_area\" on table \"manual_irrigation\"", "23503");
+        assertThat(translate(new DataIntegrityViolationException("erro", sql))).contains("irrigações manuais");
     }
 
     @Test

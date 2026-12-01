@@ -2,7 +2,7 @@ package com.irrigation.domain.waterbalance;
 
 import com.irrigation.application.waterbalance.PresentationRounding;
 import com.irrigation.application.waterbalance.PresentationRounding.OperatingTimeView;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.EtpDepth;
@@ -34,12 +34,12 @@ class WaterBalanceScenariosTest {
 
     private final WaterBalanceCalculator calculator = new WaterBalanceCalculator();
 
-    /** Entradas diárias: ETP, P e IR. */
-    private record Day(String etp, String p, String ir) {
+    /** Entradas diárias: ETP, P e IM. */
+    private record Day(String etp, String p, String im) {
     }
 
     /** Linha esperada da tabela: ETc, AFDi, AFDf, I, recomendado, horas, h e min. */
-    private record Expected(String etc, String afdi, String afdf, String ideal,
+    private record Expected(String etc, String afdi, String afdf, String deficit,
                             boolean recommended, String hours, int wholeHours, int minutes) {
     }
 
@@ -59,7 +59,7 @@ class WaterBalanceScenariosTest {
         return new WaterBalanceInputs(
                 new EtpDepth(bd(d.etp())),
                 new PrecipitationDepth(bd(d.p())),
-                new AppliedIrrigationDepth(bd(d.ir())),
+                new ManualIrrigationDepth(bd(d.im())),
                 new GravimetricWaterContent(bd("30")),
                 new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")),
@@ -93,7 +93,7 @@ class WaterBalanceScenariosTest {
             assertThat(r.etc()).as(label + " ETc").isEqualByComparingTo(e.etc());
             assertThat(r.afdInitial()).as(label + " AFDi").isEqualByComparingTo(e.afdi());
             assertThat(r.afdFinal()).as(label + " AFDf").isEqualByComparingTo(e.afdf());
-            assertThat(r.idealIrrigation()).as(label + " I").isEqualByComparingTo(e.ideal());
+            assertThat(r.waterDeficit()).as(label + " I").isEqualByComparingTo(e.deficit());
             assertThat(r.recommended()).as(label + " recomendado").isEqualTo(e.recommended());
             assertThat(r.operatingTimeHours()).as(label + " horas")
                     .isEqualByComparingTo(e.hours());
@@ -172,17 +172,17 @@ class WaterBalanceScenariosTest {
             "7,   6, 1.1667, 70,  1, 10",
             "2.5, 4, 0.6250, 38,  0, 38"
     })
-    void scenarioC(String ideal, String rate, String hours, int totalMinutes, int wholeHours, int minutes) {
+    void scenarioC(String deficit, String rate, String hours, int totalMinutes, int wholeHours, int minutes) {
         // Dia 2 de um plano (AFDi = 30, CAD × F = 36): ETP = 20 gera ETc = 16 e AFDf = 14 + P.
         // DH = 36 − AFDf = 22 − P, então P = 22 − DH produz exatamente o DH desejado
         // (P e ETP ficam com no máximo 2 casas decimais).
-        BigDecimal precipitation = bd("22").subtract(bd(ideal));
+        BigDecimal precipitation = bd("22").subtract(bd(deficit));
         Day day = new Day("20", precipitation.toPlainString(), "0");
         WaterBalanceInputs in = inputs(day, "0.50", rate, bd("30"));
 
         WaterBalanceResult r = calculator.calculate(in);
 
-        assertThat(r.idealIrrigation()).isEqualByComparingTo(ideal);
+        assertThat(r.waterDeficit()).isEqualByComparingTo(deficit);
         assertThat(r.recommended()).isTrue();
         OperatingTimeView view = PresentationRounding.operatingTime(r.operatingTimeHours());
         assertThat(view.hours()).isEqualByComparingTo(hours);
@@ -203,13 +203,13 @@ class WaterBalanceScenariosTest {
 
     @ParameterizedTest(name = "Cenário C: I não positivo ({0}) gera 0 h 00 min")
     @CsvSource({"0", "-1.00", "-4.00"})
-    void scenarioCNonPositiveIdeal(String ideal) {
+    void scenarioCNonPositiveDeficit(String deficit) {
         // Dia 2 (AFDi = 30, CAD × F = 36), ETP zero: AFDf = 30 + P e DH = 6 − P, então P = 6 − DH.
-        BigDecimal needed = bd("6").subtract(bd(ideal));
+        BigDecimal needed = bd("6").subtract(bd(deficit));
         WaterBalanceInputs in = new WaterBalanceInputs(
                 new EtpDepth(bd("0")),
                 new PrecipitationDepth(needed),
-                new AppliedIrrigationDepth(bd("0")),
+                new ManualIrrigationDepth(bd("0")),
                 new GravimetricWaterContent(bd("30")),
                 new GravimetricWaterContent(bd("15")),
                 new BulkDensity(bd("1.2")),
@@ -223,7 +223,7 @@ class WaterBalanceScenariosTest {
 
         WaterBalanceResult r = calculator.calculate(in);
 
-        assertThat(r.idealIrrigation()).isEqualByComparingTo(ideal);
+        assertThat(r.waterDeficit()).isEqualByComparingTo(deficit);
         assertThat(r.recommended()).isFalse();
         assertThat(r.operatingTimeHours()).isEqualByComparingTo("0");
         OperatingTimeView view = PresentationRounding.operatingTime(r.operatingTimeHours());

@@ -5,7 +5,7 @@ import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.domain.model.SoilProfile;
-import com.irrigation.domain.model.valueobjects.AppliedIrrigationDepth;
+import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
 import com.irrigation.domain.model.valueobjects.CycleDay;
@@ -94,7 +94,7 @@ class LastRecommendedDateIntegrationTest extends PostgresIntegrationTest {
         BigDecimal afdFinal = bd("-12");
         BigDecimal im = recommended ? bd("0") : bd("55");
         WaterBalanceInputs inputs = new WaterBalanceInputs(
-                new EtpDepth(bd("8")), new PrecipitationDepth(bd("0")), new AppliedIrrigationDepth(im),
+                new EtpDepth(bd("8")), new PrecipitationDepth(bd("0")), new ManualIrrigationDepth(im),
                 new GravimetricWaterContent(bd("30")), new GravimetricWaterContent(bd("20")),
                 new BulkDensity(bd("1.0")), new RootDepth(bd("400")), new Kc(bd("1.0")),
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("5")), false, afdInitial,
