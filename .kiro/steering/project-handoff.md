@@ -4,15 +4,17 @@ inclusion: always
 
 # Contexto do projeto (handoff entre sessões)
 
-Este arquivo resume o estado do projeto ao fim da sessão de 11/11/2026. Leia antes de agir. Ele complementa a spec em `.kiro/specs/irrigation-management-backend/` (requirements.md, design.md e tasks.md, todos em pt-br). Em caso de divergência sobre o estado das fases, o `tasks.md` é a referência.
+Este arquivo resume o estado do projeto ao fim da sessão de 01/12/2026 (a anterior foi 11/11/2026). Leia antes de agir. Ele complementa a spec em `.kiro/specs/irrigation-management-backend/` (requirements.md, design.md e tasks.md, todos em pt-br) e também as specs `.kiro/specs/irrigation-water-balance-module/` e `.kiro/specs/water-balance-tr-interval-rule/`. Em caso de divergência sobre o estado das fases, o `tasks.md` é a referência.
 
 ## Regras de trabalho combinadas com o usuário
 
 - **Idioma:** toda documentação nova em pt-br. Identificadores de código ficam em inglês.
 - **Ritmo:** trabalhar por fases do `tasks.md`. Ao fim de cada fase, compilar, rodar os testes, informar o que foi feito, as decisões e as pendências, e aguardar aprovação antes da fase seguinte.
-- **Fórmulas:** não inventar fórmulas agronômicas (Item em Aberto 1). O motor de cálculo não tem nenhuma metodologia registrada em produção. A `FakeCalculationMethod` dos testes devolve um resultado fixo e não é uma metodologia.
+- **Fórmulas:** não inventar fórmulas agronômicas (Item em Aberto 1). O motor de cálculo não tem nenhuma metodologia registrada em produção. A `FakeCalculationMethod` dos testes devolve um resultado fixo e não é uma metodologia. O balanço hídrico (`WaterBalanceCalculator`, fora do motor) usa só as fórmulas fornecidas pelo usuário, metodologia `WATER_BALANCE_AFD` versão "2.0".
 - **Decisões relevantes:** apresentar alternativas e justificar antes de decidir.
 - **Status das fases:** não dar uma fase como concluída sem ter verificado build e testes de fato. Conferir os números nos relatórios (`build/test-results`, JaCoCo), não só o `BUILD SUCCESSFUL`.
+- **Encerramento de spec:** a spec só é encerrada com a aprovação do usuário.
+- **Renomeações:** nos testes de preservação, mudam só nomes, rotas e rótulos, nunca valores esperados.
 
 ## Ambiente
 
@@ -26,7 +28,8 @@ Este arquivo resume o estado do projeto ao fim da sessão de 11/11/2026. Leia an
   ```powershell
   $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.13.0.3"; $env:GRADLE_EXIT_CONSOLE = "1"; .\gradlew.bat <tarefas> --no-daemon --console=plain
   ```
-  O `GRADLE_EXIT_CONSOLE` evita que um build com falha pare no `Press any key to exit`. Verificação completa: `clean test integrationTest jacocoTestCoverageVerification` (cerca de 1 min 45 s).
+  O `GRADLE_EXIT_CONSOLE` evita que um build com falha pare no `Press any key to exit`. Verificação completa: `clean test integrationTest jacocoTestCoverageVerification` (cerca de 4 minutos).
+- **Processos Java órfãos:** processos de execuções anteriores podem travar `build\test-results`. Encerrar só o processo órfão e rodar de novo.
 - **Docker no terminal do agente:** a ferramenta bloqueia `docker run -d`. Para isso, usar o processo gerenciado (`control_pwsh_process`) e sempre remover o contêiner num `finally`. No PowerShell 5.1, chamar a API com `curl.exe --noproxy '*' --max-time N`, porque o `Invoke-RestMethod` pode travar.
 
 ## Stack
@@ -39,8 +42,11 @@ Este arquivo resume o estado do projeto ao fim da sessão de 11/11/2026. Leia an
 
 ## Estado das fases (tasks.md)
 
-- **Fases 1 a 8:** concluídas e marcadas no `tasks.md`. Todas as 8 fases do plano estão entregues.
-- **Última verificação (11/11/2026, build com `clean`):** 219 testes unitários e 41 de integração, sem falhas nem testes pulados. Cobertura de linha de 88,7% (1.246 de 1.405 linhas), medida só com os unitários.
+- **Fases 1 a 8 (irrigation-management-backend):** concluídas e marcadas no `tasks.md`. Todas as 8 fases do plano estão entregues.
+- **irrigation-water-balance-module:** spec concluída.
+- **water-balance-tr-interval-rule:** spec concluída (Fases 0 a 10 e checkpoint) e aprovada pelo usuário em 01/12/2026.
+- **Migrações:** V1 a V8.
+- **Última verificação (completa, executada pelo usuário em 01/12/2026):** 845 testes unitários (80 arquivos) e 244 de integração (29 arquivos), sem falhas, erros nem testes pulados. Cobertura de linha de 88,68% (2.648 de 2.986 linhas), medida só com os unitários.
 - **Testes de integração** (`@Tag("integration")`, base `support/PostgresIntegrationTest` com container singleton e `@ServiceConnection`):
   - `MigrationIntegrationTest`: V1 a V3 em ordem, schema, constraint deferrable, JSONB e falha de migração (uma `V99__broken_migration.sql` em `src/test/resources/db/failing-migration`).
   - `RepositoryRoundTripIntegrationTest`: round-trip dos quatro agregados, inclusive JSONB e troca de estágios de cultura.
@@ -49,6 +55,7 @@ Este arquivo resume o estado do projeto ao fim da sessão de 11/11/2026. Leia an
   - `HealthIntegrationTest` e `DatabaseDownHealthIntegrationTest`: banco no ar e banco derrubado durante o teste.
   - `StructuredLoggingIntegrationTest`: logs JSON da aplicação completa.
   - `AuditTimestampsIntegrationTest`: defaults em UTC e trigger de `updated_at` (V3).
+  - Principais novas (módulo de balanço hídrico e regra do TR): `ManagementPlanTrMigrationIntegrationTest`, `ManualIrrigationRenameMigrationIntegrationTest`, `LegacyBalanceBeforeV8ApiIntegrationTest`, `WaterBalanceTrIntervalApiIntegrationTest`, `ManualIrrigationApiIntegrationTest`, `OpenApiTerminologyIntegrationTest`, `LastRecommendedDateIntegrationTest`, `WaterBalanceUpdateStatementsIntegrationTest` e `ManualIrrigationContractBugConditionIntegrationTest`.
 - **Fase 8 (Docker, README e ADRs):** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.env.example`, `.gitattributes`, `README.md` e `docs/adr/` (ADR-001 a ADR-005). Verificada com `docker compose up --build`. Existe um `.env` local, criado na verificação com senha aleatória, fora do versionamento.
 
 ## Decisões tomadas
@@ -70,9 +77,23 @@ Todas já estão refletidas no `design.md` e no `tasks.md`.
 13. **Credenciais sem valor padrão** (Req 11.6): só `SPRING_DATASOURCE_URL` tem padrão. Sem usuário e senha, a aplicação falha no Flyway com `password authentication failed for user "${SPRING_DATASOURCE_USERNAME}"`, e o compose recusa iniciar (`${VAR:?}`).
 14. **Contêineres:** `bootJar` com nome fixo `irrigation-backend.jar` e JAR plain desligado. Runtime como usuário não-root `app`. Portas publicadas só em `127.0.0.1`, porque no Docker Desktop uma porta publicada em todas as interfaces abria um listener em `::1` que travava as chamadas a `localhost`. Healthcheck do banco com `pg_isready -h 127.0.0.1`.
 
+### Módulo de balanço hídrico
+
+15. **TR é parâmetro do plano:** `minIrrigationIntervalDays`, inteiro de 1 a 10, obrigatório. Planos antigos migraram com TR = 1.
+16. **`cycleDay` derivado:** `data − início do plano + 1`, reinicia na troca de plano. Enviá-lo no corpo de `/calculate` dá 400.
+17. **DH (antiga I, Irrigação Ideal):** `AFDi − AFDf` no `cycleDay = 1` e `(CAD × F) − AFDf` a partir do `cycleDay = 2`. F é decimal. AFDi do dia seguinte = AFDf do dia anterior.
+18. **Regra de recomendação:** recomenda quando DH > 0, não é o primeiro dia do primeiro plano (`FIRST_DAY_OF_FIRST_CYCLE`) e `data − referência >= TR`. A referência é o último dia recomendado do mesmo plano ou o primeiro dia do plano. Motivo de bloqueio: `MIN_IRRIGATION_INTERVAL_NOT_REACHED`.
+19. **IM (antiga IR, Irrigação Real → Irrigação Manual):** segue como entrada manual por área e data, soma em AFDf e não conta como referência do intervalo (IM > 0 não serve de referência).
+20. **Migrações V7 e V8 separadas:** V7 traz o TR no plano e as colunas `cycle_day`, `min_irrigation_interval_days`, `days_since_reference`, mais o índice parcial `idx_daily_water_balance_plan_recommended`. V8 é só RENAME: `applied_irrigation` → `manual_irrigation`, `applied_irrigation_mm` → `manual_irrigation_mm`, `irrigation_date` → `manual_irrigation_date`, `ideal_irrigation_mm` → `water_deficit_mm`. Vão no mesmo release do código (`ddl-auto: validate`). Sem undo; rollback manual descrito no README (ADR-007).
+21. **Rota antiga removida:** `/applied-irrigation` responde 404, sem convivência. Rota nova: `/manual-irrigation`.
+22. **Balanços gravados permanecem:** os da versão "1.0" são lidos com `cycleDay`, TR e `daysSinceReference` nulos. Só o reprocessamento aplica a regra nova (versão "2.0", ADR-006).
+23. **`ForeignKeyViolationTranslator`** testa `manual_irrigation` ("irrigações manuais"). Nenhuma constraint de `daily_water_balance` pode conter esse trecho.
+24. **Comentário "AFDf e I" na V6** fica como está (checksum do Flyway).
+
 ## Pendências
 
 - **Validação explícita das credenciais na inicialização:** é opcional (ver design.md, Containerização). Hoje a falha acontece, mas com uma mensagem indireta.
 - **Pasta antiga do OneDrive:** o usuário decide se apaga. Os arquivos temporários dela já foram removidos.
 - **Itens em aberto da spec:** os 11 itens em aberto do requirements.md continuam sem confirmação do usuário (unidades, fontes de ETo e precipitação etc.). Foram adotados os padrões propostos.
 - **Cobertura de integração:** o JaCoCo não soma os testes de integração. Se for desejado, criar um relatório combinado informativo, fora da regra do `check`, para o build continuar funcionando sem Docker.
+- **Commit das Fases 3 a 10 da spec water-balance-tr-interval-rule:** o usuário faz manualmente.

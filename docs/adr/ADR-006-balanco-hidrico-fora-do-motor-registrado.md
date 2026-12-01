@@ -26,6 +26,8 @@ A spec `water-balance-tr-interval-rule` alterou o cálculo do balanço, e por is
 - **Balanços já gravados.** Continuam com a versão `1.0` e os valores gravados, e só o reprocessamento aplica a regra nova (as revisões novas saem com `2.0`). A regra do intervalo e a renomeação ficam em migrações separadas (V7 e V8), o que permite reverter uma sem a outra (ver o README, seção de rollback manual).
 - **Sem fórmula nova inventada.** As fórmulas vêm do usuário (spec `water-balance-tr-interval-rule`). O `CalculationEngine` continua sem metodologia registrada.
 
+A decisão de fazer a renomeação numa migração separada está no [ADR-007](ADR-007-renomeacao-ir-im-i-dh-em-migracao-separada.md).
+
 ## Alternativas consideradas
 
 - **Implementar o balanço como um `CalculationMethod` no motor.** Rejeitada: o motor é sem estado, exige campos que não existem neste cálculo e o balanço depende do dia anterior. Adaptar o motor alteraria contratos já testados.
