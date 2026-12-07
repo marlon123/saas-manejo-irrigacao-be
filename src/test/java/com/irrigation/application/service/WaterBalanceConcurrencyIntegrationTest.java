@@ -171,10 +171,6 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
             return saved;
         }
 
-        @Override
-        public Optional<LocalDate> findLastRecommendedDate(UUID managementPlanId, LocalDate before) {
-            return delegate.findLastRecommendedDate(managementPlanId, before);
-        }
 
         @Override
         public Optional<DailyWaterBalance> findCurrent(UUID areaId, LocalDate date) {

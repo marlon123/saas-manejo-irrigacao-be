@@ -57,7 +57,7 @@ public record WaterBalanceOutput(
             Integer daysSinceReference) {
 
         static WaterBalanceInputsOutput from(WaterBalanceInputs in) {
-            // TR e distância até a referência vêm do contexto do ciclo; nulos em balanço legado.
+            // TR vem do contexto do ciclo; nulo em balanço legado.
             var context = in.cycleContext();
             return new WaterBalanceInputsOutput(
                     PresentationRounding.roundMm(in.etp().value()),
@@ -71,7 +71,9 @@ public record WaterBalanceOutput(
                     in.availabilityFactor().value(),
                     in.sprinklerRate().value(),
                     context == null ? null : context.minIrrigationInterval().value(),
-                    context == null ? null : context.daysSinceReference());
+                    // Conceito removido (spec afd-final, Req 8): sempre nulo em balanços novos;
+                    // mantido no contrato para leitura de dados legados persistidos.
+                    null);
         }
     }
 
@@ -91,6 +93,7 @@ public record WaterBalanceOutput(
             BigDecimal afdInitialMm,
             BigDecimal afdFinalMm,
             BigDecimal waterDeficitMm,
+            BigDecimal appliedDepthMm,
             boolean irrigationRecommended,
             String noRecommendationReason,
             OperatingTimeOutput operatingTime) {
@@ -102,6 +105,7 @@ public record WaterBalanceOutput(
                     PresentationRounding.roundMm(r.afdInitial()),
                     PresentationRounding.roundMm(r.afdFinal()),
                     PresentationRounding.roundMm(r.waterDeficit()),
+                    PresentationRounding.roundMm(r.appliedDepth()),
                     r.recommended(),
                     r.noRecommendationReason() == null ? null : r.noRecommendationReason().name(),
                     OperatingTimeOutput.from(r.operatingTimeHours()));

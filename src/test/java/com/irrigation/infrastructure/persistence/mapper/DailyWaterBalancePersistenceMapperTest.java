@@ -325,7 +325,8 @@ class DailyWaterBalancePersistenceMapperTest {
 
         assertThat(entity.getCycleDay()).isEqualTo(7);
         assertThat(entity.getMinIrrigationIntervalDays()).isEqualTo(4);
-        assertThat(entity.getDaysSinceReference()).isEqualTo(3);
+        assertThat(entity.getDaysSinceReference()).isNull(); // conceito removido: coluna legado não é escrita
+        assertThat(entity.getAppliedDepth()).isEqualByComparingTo("0"); // LA do resultado (0 aqui)
         assertThat(entity.getCycleDayTr()).isNull();
     }
 

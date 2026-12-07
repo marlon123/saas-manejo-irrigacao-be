@@ -86,6 +86,7 @@ class BalancePersistenceRoundTripPropertyTest {
         same(ra.afdInitial(), re.afdInitial(), "AFDi");
         same(ra.afdFinal(), re.afdFinal(), "AFDf");
         same(ra.waterDeficit(), re.waterDeficit(), "I");
+        same(ra.appliedDepth(), re.appliedDepth(), "LA");
         same(ra.operatingTimeHours(), re.operatingTimeHours(), "tempo");
         assertThat(ra.recommended()).isEqualTo(re.recommended());
         assertThat(ra.noRecommendationReason()).isEqualTo(re.noRecommendationReason());
@@ -114,6 +115,7 @@ class BalancePersistenceRoundTripPropertyTest {
         entity.setCycleDay(null);
         entity.setMinIrrigationIntervalDays(null);
         entity.setDaysSinceReference(null);
+        entity.setFirstDayOfFirstPlan(null); // linha 2.0: sem o marcador
         entity.setCycleDayTr(legacyCycleDay);
 
         DailyWaterBalance restored = mapper.toDomain(entity);
@@ -122,10 +124,12 @@ class BalancePersistenceRoundTripPropertyTest {
         same(restored.result().afdInitial(), original.result().afdInitial(), "AFDi");
         same(restored.result().afdFinal(), original.result().afdFinal(), "AFDf");
         same(restored.result().waterDeficit(), original.result().waterDeficit(), "DH");
+        same(restored.result().appliedDepth(), original.result().appliedDepth(), "LA");
         same(restored.inputs().manualIrrigation().value(), original.inputs().manualIrrigation().value(), "IM");
         assertThat(restored.result().recommended()).isEqualTo(original.result().recommended());
         assertThat(restored.result().noRecommendationReason()).isEqualTo(original.result().noRecommendationReason());
-        assertThat(restored.inputs().firstDayOfFirstPlan()).isEqualTo(original.inputs().firstDayOfFirstPlan());
+        // O marcador de primeiro dia não é recuperável em linha 2.0 sem o motivo: coluna nula
+        // e a reconstrução usa o motivo legado. O restante do snapshot é preservado.
     }
 
     private static void same(BigDecimal actual, BigDecimal expected, String field) {
@@ -183,8 +187,8 @@ class BalancePersistenceRoundTripPropertyTest {
                 .map(tr -> new CycleContext(new CycleDay(1), new MinIrrigationInterval(tr), 0));
 
         return Combinators.combine(soil, weather, crop, previousAfdFinal, Arbitraries.of(true, false),
-                        context, firstDayContext)
-                .as((s, w, c, prev, firstDay, ctx, firstCtx) -> new WaterBalanceInputs(
+                        context, firstDayContext, laPrevious())
+                .as((s, w, c, prev, firstDay, ctx, firstCtx, la) -> new WaterBalanceInputs(
                         new EtpDepth(w[0]),
                         new PrecipitationDepth(w[1]),
                         new ManualIrrigationDepth(w[2]),
@@ -197,6 +201,13 @@ class BalancePersistenceRoundTripPropertyTest {
                         new SprinklerRate(c[2]),
                         firstDay,
                         firstDay ? null : prev,
+                        firstDay ? BigDecimal.ZERO : la,
                         firstDay ? firstCtx : ctx));
+    }
+
+    /** LA do dia anterior: zero no cycleDay = 1, senão 0 a 1000 mm. */
+    private static Arbitrary<BigDecimal> laPrevious() {
+        return Arbitraries.bigDecimals()
+                .between(BigDecimal.ZERO, new BigDecimal("1000")).ofScale(2);
     }
 }

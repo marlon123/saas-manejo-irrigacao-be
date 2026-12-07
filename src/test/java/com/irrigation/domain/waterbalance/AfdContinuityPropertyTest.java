@@ -9,7 +9,8 @@ import com.irrigation.domain.model.valueobjects.Kc;
 import com.irrigation.domain.model.valueobjects.PrecipitationDepth;
 import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
-import com.irrigation.support.TestData;
+import com.irrigation.domain.model.valueobjects.CycleDay;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -81,7 +82,8 @@ class AfdContinuityPropertyTest {
                 .list().ofMinSize(1).ofMaxSize(30);
     }
 
-    private WaterBalanceInputs inputs(Plan p, Day d, BigDecimal previousAfdFinal) {
+    private WaterBalanceInputs inputs(Plan p, Day d, BigDecimal previousAfdFinal, BigDecimal laPrevious,
+                                      int cycleDay, int tr) {
         return new WaterBalanceInputs(
                 new EtpDepth(d.etp()),
                 new PrecipitationDepth(d.precipitation()),
@@ -95,16 +97,21 @@ class AfdContinuityPropertyTest {
                 new SprinklerRate(d.sprinklerRate()),
                 previousAfdFinal == null,
                 previousAfdFinal,
-                TestData.neutralCycleContext(previousAfdFinal == null));
+                laPrevious,
+                new CycleContext(new CycleDay(cycleDay), new MinIrrigationInterval(tr)));
     }
 
     private List<WaterBalanceResult> run(Plan plan, List<Day> days) {
         List<WaterBalanceResult> results = new java.util.ArrayList<>();
         BigDecimal previous = null;
-        for (Day day : days) {
-            WaterBalanceResult result = calculator.calculate(inputs(plan, day, previous));
+        BigDecimal laPrevious = BigDecimal.ZERO;
+        for (int i = 0; i < days.size(); i++) {
+            Day day = days.get(i);
+            WaterBalanceResult result = calculator.calculate(
+                    inputs(plan, day, previous, laPrevious, i + 1, day.tr()));
             results.add(result);
             previous = result.afdFinal();
+            laPrevious = result.appliedDepth();
         }
         return results;
     }
@@ -125,7 +132,6 @@ class AfdContinuityPropertyTest {
                 .multiply(plan.rootDepth());
         assertThat(results.get(0).afdInitial().compareTo(expectedCad.multiply(plan.factor()))).isZero();
 
-        BigDecimal expectedAfdi = results.get(0).afdInitial();
         for (int i = 0; i < results.size(); i++) {
             Day day = days.get(i);
             WaterBalanceResult result = results.get(i);
@@ -136,33 +142,48 @@ class AfdContinuityPropertyTest {
                         .as("AFDi do dia %d", i + 1).isZero();
             }
 
-            // AFDf = AFDi + P + IM - ETP×KC, sem limitar (Req 8.3), recalculada de forma independente
+            // AFDf pela regra nova, recalculada de forma independente:
+            // dia 1: min(Op1, AFDi); demais: min(Op1 + LA anterior, CAD × F)
             BigDecimal etc = day.etp().multiply(day.kc());
-            expectedAfdi = result.afdInitial();
-            BigDecimal expectedFinal = expectedAfdi
-                    .add(day.precipitation()).add(day.irrigation()).subtract(etc);
+            BigDecimal cadTimesF = expectedCad.multiply(plan.factor());
+            BigDecimal op1 = result.afdInitial().add(day.precipitation()).subtract(etc);
+            BigDecimal laPrevious = i == 0 ? BigDecimal.ZERO : results.get(i - 1).appliedDepth();
+            BigDecimal expectedFinal = i == 0
+                    ? (op1.compareTo(result.afdInitial()) > 0 ? result.afdInitial() : op1)
+                    : (op1.add(laPrevious).compareTo(cadTimesF) > 0 ? cadTimesF : op1.add(laPrevious));
             assertThat(result.afdFinal().compareTo(expectedFinal))
-                    .as("AFDf do dia %d (sem limitação nem arredondamento)", i + 1).isZero();
+                    .as("AFDf do dia %d (regra Op1/Op2/Op3)", i + 1).isZero();
         }
     }
 
-    // Feature: irrigation-water-balance-module, Property 4: Continuidade da AFDi em sequências de dias
+    // Feature: irrigation-water-balance-module, Property 4: o TR afeta apenas recomendação e LA
     @Property(tries = 100)
-    void trDoesNotInfluenceTheChain(
+    void trAffectsOnlyRecommendationAndLa(
             @ForAll("plan") Plan plan,
             @ForAll("days") List<Day> days) {
 
-        // a mesma sequência com TR diferente (todos 1) produz exatamente os mesmos valores
-        List<Day> allOnes = days.stream()
+        // A mesma sequência com TR 1 e com TR 2. Enquanto os LA dos dias anteriores coincidem, o
+        // estado (AFDi) é o mesmo e AFDf e DH do dia independem do TR; só a recomendação e o LA do
+        // dia podem divergir, e a partir daí as cadeias deixam de ser comparáveis.
+        List<Day> tr1 = days.stream()
                 .map(d -> new Day(1, d.etp(), d.precipitation(), d.irrigation(), d.kc(), d.sprinklerRate()))
                 .toList();
+        List<Day> tr2 = days.stream()
+                .map(d -> new Day(2, d.etp(), d.precipitation(), d.irrigation(), d.kc(), d.sprinklerRate()))
+                .toList();
 
-        List<WaterBalanceResult> original = run(plan, days);
-        List<WaterBalanceResult> reset = run(plan, allOnes);
+        List<WaterBalanceResult> run1 = run(plan, tr1);
+        List<WaterBalanceResult> run2 = run(plan, tr2);
 
-        for (int i = 0; i < original.size(); i++) {
-            assertThat(reset.get(i).afdInitial().compareTo(original.get(i).afdInitial())).isZero();
-            assertThat(reset.get(i).afdFinal().compareTo(original.get(i).afdFinal())).isZero();
+        boolean diverged = false;
+        for (int i = 0; i < run1.size() && !diverged; i++) {
+            assertThat(run2.get(i).afdInitial().compareTo(run1.get(i).afdInitial()))
+                    .as("AFDi do dia %d antes da divergência", i + 1).isZero();
+            assertThat(run2.get(i).afdFinal().compareTo(run1.get(i).afdFinal()))
+                    .as("AFDf do dia %d antes da divergência", i + 1).isZero();
+            assertThat(run2.get(i).waterDeficit().compareTo(run1.get(i).waterDeficit()))
+                    .as("DH do dia %d antes da divergência", i + 1).isZero();
+            diverged = run1.get(i).appliedDepth().compareTo(run2.get(i).appliedDepth()) != 0;
         }
     }
 }

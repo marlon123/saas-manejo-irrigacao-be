@@ -257,7 +257,7 @@ class WaterBalanceServiceTest {
     // ------------------------------------------------------------ Planos posteriores (DP-06)
 
     @Test
-    @DisplayName("DP-06: o segundo plano continua a cadeia (AFDi = AFDf do dia anterior); o 1º dia dele não recomenda (TR)")
+    @DisplayName("DP-06: o segundo plano continua a cadeia (AFDi = AFDf do dia anterior); o 1º dia dele sem LA anterior")
     void secondPlanContinuesTheChainWithoutRestart() {
         h.calculateDays(3);
         var second = h.startSecondPlanAt(4);
@@ -268,35 +268,31 @@ class WaterBalanceServiceTest {
         assertThat(stored.managementPlanId()).isEqualTo(second.getId());
         assertThat(stored.inputs().firstDayOfFirstPlan()).isFalse();
         assertThat(stored.result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
-        assertThat(stored.result().afdInitial()).isEqualByComparingTo("28"); // não CAD × F = 36
-        // Mudança de valor esperado (regra do intervalo): DH = AFDi − AFDf = 5 > 0 no cycleDay = 1 do plano
-        // novo, mas a referência é o próprio dia (daysSinceReference = 0 < TR = 4). Antes o dia era
-        // recomendado sem motivo; agora é bloqueado com MIN_IRRIGATION_INTERVAL_NOT_REACHED. O DH segue 5.
+        assertThat(stored.result().afdInitial()).isEqualByComparingTo("23"); // não CAD × F = 36
+        // cycleDay = 1 do plano novo: Op1 = 23 − 5 = 18 < AFDi → AFDf = 18, DH = 5; TR = 4 exige
+        // DH >= 12, então não recomenda, sem motivo. O LA anterior é zero no primeiro dia do turno.
         assertThat(stored.inputs().cycleContext().cycleDay().value()).isEqualTo(1);
-        assertThat(stored.inputs().cycleContext().daysSinceReference()).isZero();
+        assertThat(stored.result().afdFinal()).isEqualByComparingTo("18");
         assertThat(stored.result().waterDeficit()).isEqualByComparingTo("5");
         assertThat(stored.result().recommended()).isFalse();
-        assertThat(stored.result().noRecommendationReason())
-                .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
+        assertThat(stored.result().noRecommendationReason()).isNull();
+        assertThat(stored.result().appliedDepth()).isEqualByComparingTo("0");
         assertThat(day4.results().irrigationRecommended()).isFalse();
     }
 
     @Test
-    @DisplayName("DP-06: só o primeiro dia do primeiro plano tem a restrição de recomendação")
+    @DisplayName("DP-06: o primeiro dia do primeiro plano pode recomendar quando o DH supera o limiar de TR")
     void firstDayRestrictionAppliesOnlyToTheFirstPlan() {
         h.calculateDays(3);
         h.startSecondPlanAt(4);
         h.calculateDay(4);
 
         assertThat(h.current(1).inputs().firstDayOfFirstPlan()).isTrue();
+        // DH 4 < 3 × TR (12): não recomenda, sem motivo — o bloqueio do primeiro dia não existe mais
         assertThat(h.current(1).result().recommended()).isFalse();
-        assertThat(h.current(1).result().noRecommendationReason())
-                .isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
+        assertThat(h.current(1).result().noRecommendationReason()).isNull();
         assertThat(h.current(4).inputs().firstDayOfFirstPlan()).isFalse();
-        // Mudança de valor esperado: o 1º dia do plano posterior não tem o motivo do primeiro dia do
-        // primeiro plano; com DH > 0 e TR = 4 o motivo é o do intervalo (antes era nulo).
-        assertThat(h.current(4).result().noRecommendationReason())
-                .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
+        assertThat(h.current(4).result().noRecommendationReason()).isNull();
     }
 
     @Test
@@ -473,11 +469,10 @@ class WaterBalanceServiceTest {
     @Test
     @DisplayName("Cenário A: 7 dias pelo serviço, valores persistidos coincidem com a tabela sem arredondamento")
     void scenarioAFullThroughTheService() {
-        // Plano com TR = 4: DH > 0 nos dias 2 a 7, mas só o dia 5 (4 dias desde o dia 1) recomenda; o dia 5
-        // vira a referência e os dias 6 e 7 ficam bloqueados.
-        boolean[] recommended = {false, false, false, false, true, false, false};
-        String[] hoursAndMinutes = {"0:0", "0:0", "0:0", "0:0", "1:30", "0:0", "0:0"};
-        int[] daysSinceReference = {0, 1, 2, 3, 4, 1, 2};
+        // Plano com TR = 4: recomenda quando DH >= 3 × TR = 12, isto é, os dias 3 (13), 6 (12) e 7 (12).
+        // O LA desses dias é IM + DH e alimenta o Op3 do dia seguinte; o dia 4 volta ao teto (Op2 = 36).
+        boolean[] recommended = {false, false, true, false, false, true, true};
+        String[] hoursAndMinutes = {"0:0", "0:0", "2:10", "0:0", "0:0", "2:0", "2:0"};
         String[] etc = {"4", "5", "6", "5", "8", "4", "12"};
 
         for (int day = 1; day <= 7; day++) {
@@ -489,7 +484,6 @@ class WaterBalanceServiceTest {
             assertThat(stored.date()).isEqualTo(scenarioDate(day));
             assertThat(stored.inputs().cycleContext().cycleDay().value()).isEqualTo(day);
             assertThat(stored.inputs().cycleContext().minIrrigationInterval().value()).isEqualTo(4);
-            assertThat(stored.inputs().cycleContext().daysSinceReference()).isEqualTo(daysSinceReference[i]);
             assertThat(out.cycleDay()).isEqualTo(day);
             assertThat(stored.managementPlanId()).isEqualTo(h.plan.getId());
             assertThat(stored.cropId()).isEqualTo(h.crop.getId());
@@ -507,10 +501,9 @@ class WaterBalanceServiceTest {
                     ? bd(TestData.SCENARIO_A_WATER_DEFICIT.get(i)).divide(bd("6"), 10, RoundingMode.HALF_EVEN)
                     : BigDecimal.ZERO;
             assertThat(stored.result().operatingTimeHours()).isEqualByComparingTo(expectedHours);
-            NoRecommendationReason expectedReason = day == 1
-                    ? NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE
-                    : recommended[i] ? null : NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED;
-            assertThat(stored.result().noRecommendationReason()).isEqualTo(expectedReason);
+            assertThat(stored.result().noRecommendationReason()).isNull();
+            assertThat(stored.result().appliedDepth())
+                    .isEqualByComparingTo(TestData.SCENARIO_A_APPLIED_DEPTH.get(i));
 
             // controle
             assertThat(stored.revision()).isEqualTo(1);
@@ -535,22 +528,27 @@ class WaterBalanceServiceTest {
             assertThat(out.results().irrigationRecommended()).isEqualTo(recommended[i]);
             assertThat(out.results().waterDeficitMm())
                     .isEqualByComparingTo(TestData.SCENARIO_A_WATER_DEFICIT.get(i));
+            assertThat(out.results().appliedDepthMm())
+                    .isEqualByComparingTo(TestData.SCENARIO_A_APPLIED_DEPTH.get(i));
         }
 
         assertThat(h.balances.count()).isEqualTo(7);
         assertThat(h.balances.countCurrent()).isEqualTo(7);
         // pontos verificados do cenário
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("28"); // AFDf do dia 3, não CAD × F
-        assertThat(h.current(1).result().waterDeficit()).isEqualByComparingTo("4"); // DH > 0, primeiro dia
-        assertThat(h.current(3).result().waterDeficit()).isEqualByComparingTo("8");
-        assertThat(h.current(7).result().operatingTimeHours()).isEqualByComparingTo("0"); // bloqueado pelo TR
-        assertThat(h.current(5).result().operatingTimeHours()).isEqualByComparingTo("1.5");
+        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("23"); // AFDf do dia 3, não CAD × F
+        assertThat(h.current(1).result().waterDeficit()).isEqualByComparingTo("4"); // DH > 0, sem recomendação (4 < 12)
+        assertThat(h.current(3).result().waterDeficit()).isEqualByComparingTo("13");
+        assertThat(h.current(3).result().appliedDepth()).isEqualByComparingTo("18"); // IM 5 + DH 13
+        assertThat(h.current(7).result().operatingTimeHours()).isEqualByComparingTo("2"); // 12 / 6
+        assertThat(h.current(5).result().operatingTimeHours()).isEqualByComparingTo("0"); // DH 8 < 12
+        // o LA do dia 3 recomposição de turno: o dia 4 volta ao teto de CAD × F
+        assertThat(h.current(4).result().afdFinal()).isEqualByComparingTo("36");
     }
 
     // ------------------------------------------------------------ Cenário B
 
     @Test
-    @DisplayName("Cenário B: F = 0,90, AFDf maior que CAD é mantida e vira a AFDi do dia seguinte")
+    @DisplayName("Cenário B: F = 0,90; dia 1 chuvoso limita AFDf a AFDi e o dia 2 seca sem recomendação")
     void scenarioBKeepsAfdFinalAboveCad() {
         h = new WaterBalanceServiceHarness();
         h.registerBase();
@@ -566,24 +564,24 @@ class WaterBalanceServiceTest {
         DailyWaterBalance d1 = h.current(1);
         assertThat(d1.result().cad()).isEqualByComparingTo("72");
         assertThat(d1.result().afdInitial()).isEqualByComparingTo("64.8");
-        assertThat(d1.result().afdFinal()).isEqualByComparingTo("80.8");
-        assertThat(d1.result().afdFinal()).isGreaterThan(d1.result().cad());
-        assertThat(d1.result().waterDeficit()).isEqualByComparingTo("-16");
+        // Op1 = 64,8 + 20 − 4 = 80,8 > AFDi: clamp do primeiro dia, AFDf = AFDi, DH = 0
+        assertThat(d1.result().afdFinal()).isEqualByComparingTo("64.8");
+        assertThat(d1.result().afdFinal()).isLessThan(d1.result().cad());
+        assertThat(d1.result().waterDeficit()).isEqualByComparingTo("0");
         assertThat(d1.result().recommended()).isFalse();
-        assertThat(day1.results().afdFinalMm()).isEqualByComparingTo("80.80");
+        assertThat(day1.results().afdFinalMm()).isEqualByComparingTo("64.80");
 
         DailyWaterBalance d2 = h.current(2);
-        assertThat(d2.result().afdInitial()).isEqualByComparingTo("80.8");
-        assertThat(d2.result().afdFinal()).isEqualByComparingTo("76.8");
-        // Mudança de valor esperado: no cycleDay = 2 o DH é CAD × F (64,8) − AFDf (76,8) = −12 (antes,
-        // AFDi − AFDf = 4 e o dia era recomendado). Sem DH positivo, não há recomendação nem motivo.
-        assertThat(d2.result().waterDeficit()).isEqualByComparingTo("-12");
+        assertThat(d2.result().afdInitial()).isEqualByComparingTo("64.8");
+        // Op1 = 64,8 − 4 = 60,8; DH = 64,8 − 60,8 = 4 < 3 × TR (12): sem recomendação
+        assertThat(d2.result().afdFinal()).isEqualByComparingTo("60.8");
+        assertThat(d2.result().waterDeficit()).isEqualByComparingTo("4");
         assertThat(d2.result().recommended()).isFalse();
         assertThat(d2.result().noRecommendationReason()).isNull();
+        assertThat(d2.result().appliedDepth()).isEqualByComparingTo("0");
         assertThat(d2.result().operatingTimeHours()).isEqualByComparingTo("0");
         assertThat(day2.results().operatingTime().hours()).isEqualByComparingTo("0");
         assertThat(day2.results().operatingTime().wholeHours()).isZero();
         assertThat(day2.results().operatingTime().minutes()).isZero();
     }
 }
-

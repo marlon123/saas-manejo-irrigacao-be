@@ -117,15 +117,15 @@ class WaterBalanceQueryServiceTest {
     @Test
     @DisplayName("Req 14.6: valores em mm saem com a política de apresentação (2 casas) e tempo em 4 casas")
     void periodAppliesPresentationRounding() {
-        // Dia 5 é o único recomendado do Cenário A com TR = 4 (DH = 9, 9 ÷ 6 = 1,5 h)
-        WaterBalanceOutput day5 = h.query.findByPeriod(h.areaId, scenarioDate(5), scenarioDate(5), null, null)
+        // Dia 3 recomenda no Cenário A com TR = 4 (DH = 13 >= 12, 13 ÷ 6 = 2,1667 h = 2 h 10 min)
+        WaterBalanceOutput day3 = h.query.findByPeriod(h.areaId, scenarioDate(3), scenarioDate(3), null, null)
                 .content().get(0);
 
-        assertThat(day5.results().afdFinalMm().scale()).isEqualTo(2);
-        assertThat(day5.results().operatingTime().hours()).isEqualByComparingTo("1.5000");
-        assertThat(day5.results().operatingTime().hours().scale()).isEqualTo(4);
-        assertThat(day5.results().operatingTime().wholeHours()).isEqualTo(1);
-        assertThat(day5.results().operatingTime().minutes()).isEqualTo(30);
+        assertThat(day3.results().afdFinalMm().scale()).isEqualTo(2);
+        assertThat(day3.results().operatingTime().hours()).isEqualByComparingTo("2.1667");
+        assertThat(day3.results().operatingTime().hours().scale()).isEqualTo(4);
+        assertThat(day3.results().operatingTime().wholeHours()).isEqualTo(2);
+        assertThat(day3.results().operatingTime().minutes()).isEqualTo(10);
     }
 
     // ------------------------------------------------------------ Período inválido
@@ -194,23 +194,25 @@ class WaterBalanceQueryServiceTest {
         assertThat(out.date()).isEqualTo(scenarioDate(4));
         assertThat(out.cycleDay()).isEqualTo(4);
         assertThat(out.inputs().etpMm()).isEqualByComparingTo("6.25");
-        assertThat(out.results().afdInitialMm()).isEqualByComparingTo("28");
-        assertThat(out.results().afdFinalMm()).isEqualByComparingTo("23");
-        assertThat(out.results().waterDeficitMm()).isEqualByComparingTo("13");
-        // DH > 0, mas 3 dias desde o dia 1 e TR = 4: bloqueado pelo intervalo
+        // Op1 = 23 − 5 = 18; Op3 = 18 + LA do dia 3 (18) = 36 = CAD × F: AFDf = 36, DH = 0
+        assertThat(out.results().afdInitialMm()).isEqualByComparingTo("23");
+        assertThat(out.results().afdFinalMm()).isEqualByComparingTo("36");
+        assertThat(out.results().waterDeficitMm()).isEqualByComparingTo("0");
+        assertThat(out.results().appliedDepthMm()).isEqualByComparingTo("0");
         assertThat(out.results().irrigationRecommended()).isFalse();
         assertThat(out.control().revision()).isEqualTo(1);
         assertThat(out.control().current()).isTrue();
     }
 
     @Test
-    @DisplayName("PA-07: balanço novo devolve cycleDay, TR e daysSinceReference; legado devolve os três nulos")
+    @DisplayName("PA-07: balanço novo devolve cycleDay e TR (daysSinceReference removido, nulo); legado devolve nulos")
     void newBalanceExposesTheCycleContextAndLegacyBalanceExposesNulls() {
         WaterBalanceOutput day5 = h.query.findByDate(h.areaId, scenarioDate(5));
         assertThat(day5.cycleDay()).isEqualTo(5);
         assertThat(day5.inputs().minIrrigationIntervalDays()).isEqualTo(4);
-        assertThat(day5.inputs().daysSinceReference()).isEqualTo(4);
-        assertThat(day5.results().irrigationRecommended()).isTrue();
+        assertThat(day5.inputs().daysSinceReference()).isNull();
+        // Dia 5: DH = 8 < 3 x TR (12): sem recomendação
+        assertThat(day5.results().irrigationRecommended()).isFalse();
 
         // balanço gravado pela regra antiga: sem contexto do ciclo, valores gravados devolvidos como estão
         DailyWaterBalance base = h.current(5);

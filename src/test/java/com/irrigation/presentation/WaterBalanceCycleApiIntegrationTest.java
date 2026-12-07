@@ -44,16 +44,20 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
                        String hoursShown, int wholeHours, int minutes) {
     }
 
-    // Cenario A (F = 0,50, TR = 4). Dias 1 a 7. DH do dia 2 em diante = CAD x F (36) - AFDf; so o dia 5
-    // (4 dias depois do dia 1) recomenda, os demais com DH > 0 ficam bloqueados pelo intervalo.
+    // Cenario A (F = 0,50, TR = 4), metodologia 3.0. Dias 1 a 7. Op2 = CAD x F = 36. Recomenda quando
+    // DH >= 3 x TR = 12: dias 3 (13), 6 (12) e 7 (12). LA = IM + DH quando recomendado e alimenta o Op3 do
+    // dia seguinte (o LA 18 do dia 3 leva o dia 4 de volta ao teto de 36).
     private static final List<Row> SCENARIO_A = List.of(
-            new Row(1, "5.00", "0", "0", "4", "36", "32", "4", false, "FIRST_DAY_OF_FIRST_CYCLE", "0", "0.0000", 0, 0),
-            new Row(2, "6.25", "0", "0", "5", "32", "27", "9", false, "MIN_IRRIGATION_INTERVAL_NOT_REACHED", "0", "0.0000", 0, 0),
-            new Row(3, "7.50", "2", "5", "6", "27", "28", "8", false, "MIN_IRRIGATION_INTERVAL_NOT_REACHED", "0", "0.0000", 0, 0),
-            new Row(4, "6.25", "0", "0", "5", "28", "23", "13", false, "MIN_IRRIGATION_INTERVAL_NOT_REACHED", "0", "0.0000", 0, 0),
-            new Row(5, "10.00", "0", "12", "8", "23", "27", "9", true, null, "1.5", "1.5000", 1, 30),
-            new Row(6, "5.00", "0", "0", "4", "27", "23", "13", false, "MIN_IRRIGATION_INTERVAL_NOT_REACHED", "0", "0.0000", 0, 0),
-            new Row(7, "15.00", "0", "0", "12", "23", "11", "25", false, "MIN_IRRIGATION_INTERVAL_NOT_REACHED", "0", "0.0000", 0, 0));
+            new Row(1, "5.00", "0", "0", "4", "36", "32", "4", false, null, "0", "0.0000", 0, 0),
+            new Row(2, "6.25", "0", "0", "5", "32", "27", "9", false, null, "0", "0.0000", 0, 0),
+            new Row(3, "7.50", "2", "5", "6", "27", "23", "13", true, null, "2.1666666667", "2.1667", 2, 10),
+            new Row(4, "6.25", "0", "0", "5", "23", "36", "0", false, null, "0", "0.0000", 0, 0),
+            new Row(5, "10.00", "0", "12", "8", "36", "28", "8", false, null, "0", "0.0000", 0, 0),
+            new Row(6, "5.00", "0", "0", "4", "28", "24", "12", true, null, "2", "2.0000", 2, 0),
+            new Row(7, "15.00", "0", "0", "12", "24", "24", "12", true, null, "2", "2.0000", 2, 0));
+
+    /** LA esperada por dia do Cenário A: IM + DH quando recomendado; senão 0. */
+    private static final List<String> SCENARIO_A_LA = List.of("0", "0", "18", "0", "0", "12", "12");
 
     // ---------------------------------------------------------------- Cenário A
 
@@ -85,6 +89,10 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
             assertThat((BigDecimal) db.get("water_deficit_mm")).isEqualByComparingTo(row.deficit());
             assertThat(db.get("irrigation_recommended")).isEqualTo(row.recommended());
             assertThat(db.get("no_recommendation_reason")).isEqualTo(row.reason());
+            assertThat((BigDecimal) db.get("applied_depth"))
+                    .isEqualByComparingTo(SCENARIO_A_LA.get(row.day() - 1));
+            assertThat(db.get("first_day_of_first_plan")).isEqualTo(row.day() == 1);
+            assertThat(db.get("days_since_reference")).isNull();
             assertThat((BigDecimal) db.get("operating_time_hours")).isEqualByComparingTo(row.hoursPersisted());
             assertThat(db.get("cycle_day")).isEqualTo(row.day());
             assertThat(db.get("revision")).isEqualTo(1);
@@ -136,7 +144,7 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.content[0].date").value("2026-11-04"))
                 .andExpect(jsonPath("$.content[2].date").value("2026-11-06"));
 
-        // por data: confere a linha do dia 7 (DH = 25 mm, bloqueado pelo intervalo)
+        // por data: confere a linha do dia 7 (DH = 12 mm, recomendado: 12 >= 3 x TR)
         Row day7 = SCENARIO_A.get(6);
         MvcResult byDate = mvc.perform(get(base + "/2026-11-07")).andExpect(status().isOk()).andReturn();
         assertCalculatedDay(byDate.getResponse().getContentAsString(), day7);
@@ -150,9 +158,11 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
     @Test
     void scenarioBKeepsAfdFinalAboveCadAndUsesItTheNextDay() throws Exception {
         UUID areaId = setUpArea("Cenário B", "0.90");
-        Row day1 = new Row(1, "5.00", "20", "0", "4", "64.8", "80.8", "-16", false,
-                "FIRST_DAY_OF_FIRST_CYCLE", "0", "0.0000", 0, 0);
-        Row day2 = new Row(2, "5.00", "0", "0", "4", "80.8", "76.8", "-12", false,
+        // dia 1: Op1 = 64,8 + 20 − 4 = 80,8 > AFDi, então AFDf = AFDi = 64,8 e DH = 0
+        Row day1 = new Row(1, "5.00", "20", "0", "4", "64.8", "64.8", "0", false,
+                null, "0", "0.0000", 0, 0);
+        // dia 2: Op1 = 64,8 − 4 = 60,8 <= Op2 (64,8); DH = 4 < 3 x TR (12): sem recomendação
+        Row day2 = new Row(2, "5.00", "0", "0", "4", "64.8", "60.8", "4", false,
                 null, "0", "0.0000", 0, 0);
         registerDay(areaId, day1);
         registerDay(areaId, day2);
@@ -162,19 +172,20 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
         MvcResult r2 = calculate(areaId, DAY_1.plusDays(1));
         assertCalculatedDay(r2.getResponse().getContentAsString(), day2);
 
-        // AFDf do dia 1 (80,80) fica acima do CAD (72) e é mantida, sem truncar
+        // AFDf do dia 1 é limitada a AFDi (64,8): o teto do primeiro dia impede 80,8
         Map<String, Object> db1 = persisted(areaId, DAY_1);
         assertThat((BigDecimal) db1.get("cad_mm")).isEqualByComparingTo("72");
         assertThat((BigDecimal) db1.get("afd_initial_mm")).isEqualByComparingTo("64.8");
-        assertThat((BigDecimal) db1.get("afd_final_mm")).isEqualByComparingTo("80.8");
-        assertThat((BigDecimal) db1.get("afd_final_mm")).isGreaterThan((BigDecimal) db1.get("cad_mm"));
-        assertThat((BigDecimal) db1.get("water_deficit_mm")).isEqualByComparingTo("-16");
+        assertThat((BigDecimal) db1.get("afd_final_mm")).isEqualByComparingTo("64.8");
+        assertThat((BigDecimal) db1.get("afd_final_mm")).isLessThan((BigDecimal) db1.get("cad_mm"));
+        assertThat((BigDecimal) db1.get("water_deficit_mm")).isEqualByComparingTo("0");
 
         Map<String, Object> db2 = persisted(areaId, DAY_1.plusDays(1));
-        assertThat((BigDecimal) db2.get("afd_initial_mm")).isEqualByComparingTo("80.8");
-        assertThat((BigDecimal) db2.get("afd_final_mm")).isEqualByComparingTo("76.8");
-        // DH = CAD x F (64,8) - AFDf (76,8) = -12 a partir do cycleDay = 2: sem recomendacao
-        assertThat((BigDecimal) db2.get("water_deficit_mm")).isEqualByComparingTo("-12");
+        assertThat((BigDecimal) db2.get("afd_initial_mm")).isEqualByComparingTo("64.8");
+        assertThat((BigDecimal) db2.get("afd_final_mm")).isEqualByComparingTo("60.8");
+        // DH = CAD x F (64,8) - AFDf (60,8) = 4 a partir do cycleDay = 2: abaixo de 3 x TR, sem recomendacao
+        assertThat((BigDecimal) db2.get("water_deficit_mm")).isEqualByComparingTo("4");
+        assertThat((BigDecimal) db2.get("applied_depth")).isEqualByComparingTo("0");
         assertThat((BigDecimal) db2.get("operating_time_hours")).isEqualByComparingTo("0");
         assertThat(db2.get("irrigation_recommended")).isEqualTo(false);
         assertThat((BigDecimal) db2.get("f_factor")).isEqualByComparingTo("0.9");

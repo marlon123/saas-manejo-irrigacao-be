@@ -19,20 +19,26 @@ import com.irrigation.domain.waterbalance.WaterBalanceResult;
 import com.irrigation.infrastructure.persistence.entity.DailyWaterBalanceEntity;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.ZoneOffset;
 
 /**
  * Converte entre {@link DailyWaterBalanceEntity} (persistência) e {@link DailyWaterBalance} (domínio).
  *
- * <p>A tabela não tem colunas para {@code firstDayOfFirstPlan} nem {@code previousAfdFinal}. Elas são
- * reconstruídas sem perda: o primeiro dia do primeiro plano é o único caso com motivo
- * {@link NoRecommendationReason#FIRST_DAY_OF_FIRST_CYCLE}, e nos demais dias a AFDi é, por
- * definição, a AFDf anterior. Na gravação, essas duas entradas não são persistidas.
+ * <p>A tabela não tem colunas para {@code firstDayOfFirstPlan}, {@code previousAfdFinal} nem
+ * {@code previousDayAppliedDepth} (o LA do dia anterior, derivável do balanço anterior). São
+ * reconstruídas: o primeiro dia do primeiro plano é marcado apenas em linhas da metodologia 2.0
+ * pelo motivo {@link NoRecommendationReason#FIRST_DAY_OF_FIRST_CYCLE}; nos demais dias a AFDi é,
+ * por definição, a AFDf anterior, e o LA anterior é reconstruído como zero (o snapshot não é
+ * reusado para recálculo; o serviço recarrega das fontes). Na gravação, essas entradas não são
+ * persistidas.
  *
- * <p>O contexto do ciclo é gravado em {@code cycle_day}, {@code min_irrigation_interval_days} e
- * {@code days_since_reference}. Balanço legado (V6, {@code cycle_day} nulo) é lido com contexto nulo e o
- * {@code cycle_day_tr} antigo não é exposto. A gravação de balanço sem contexto lança
- * {@link IllegalStateException}.
+ * <p>O contexto do ciclo é gravado em {@code cycle_day} e {@code min_irrigation_interval_days};
+ * {@code days_since_reference} não é mais escrito (o conceito foi removido) e a coluna permanece
+ * apenas como dado legado. O LA do dia é gravado em {@code applied_depth}; linhas anteriores à
+ * V9 têm a coluna nula e são lidas como LA = 0. Balanço legado (V6, {@code cycle_day} nulo) é lido
+ * com contexto nulo e o {@code cycle_day_tr} antigo não é exposto. A gravação de balanço sem
+ * contexto lança {@link IllegalStateException}.
  */
 @Component
 public class DailyWaterBalancePersistenceMapper {
@@ -41,7 +47,11 @@ public class DailyWaterBalancePersistenceMapper {
         NoRecommendationReason reason = entity.getNoRecommendationReason() == null
                 ? null
                 : NoRecommendationReason.valueOf(entity.getNoRecommendationReason());
-        boolean firstDay = reason == NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE;
+        // Metodologia 3.0: marcador persistido. Linhas 2.0 (coluna nula): o motivo
+        // FIRST_DAY_OF_FIRST_CYCLE era o único caso de primeiro dia.
+        boolean firstDay = entity.getFirstDayOfFirstPlan() != null
+                ? entity.getFirstDayOfFirstPlan()
+                : reason == NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE;
 
         WaterBalanceInputs inputs = new WaterBalanceInputs(
                 new EtpDepth(entity.getEtpMm()),
@@ -56,6 +66,7 @@ public class DailyWaterBalancePersistenceMapper {
                 new SprinklerRate(entity.getSprinklerRateMmH()),
                 firstDay,
                 firstDay ? null : entity.getAfdInitialMm(),
+                BigDecimal.ZERO,
                 toCycleContext(entity));
 
         WaterBalanceResult result = new WaterBalanceResult(
@@ -64,6 +75,7 @@ public class DailyWaterBalancePersistenceMapper {
                 entity.getAfdInitialMm(),
                 entity.getAfdFinalMm(),
                 entity.getWaterDeficitMm(),
+                entity.getAppliedDepth() == null ? BigDecimal.ZERO : entity.getAppliedDepth(),
                 entity.isIrrigationRecommended(),
                 reason,
                 entity.getOperatingTimeHours());
@@ -91,8 +103,7 @@ public class DailyWaterBalancePersistenceMapper {
         }
         return new CycleContext(
                 new CycleDay(entity.getCycleDay()),
-                new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()),
-                entity.getDaysSinceReference());
+                new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()));
     }
 
     public DailyWaterBalanceEntity toEntity(DailyWaterBalance balance) {
@@ -113,7 +124,8 @@ public class DailyWaterBalancePersistenceMapper {
         // cycle_day_tr (legado) não é gravado: a constraint de origem única exige só um dos dois formatos
         entity.setCycleDay(context.cycleDay().value());
         entity.setMinIrrigationIntervalDays(context.minIrrigationInterval().value());
-        entity.setDaysSinceReference(context.daysSinceReference());
+        // days_since_reference não é mais escrito: conceito removido (spec, Req 8); coluna é legado
+        entity.setFirstDayOfFirstPlan(in.firstDayOfFirstPlan());
 
         entity.setEtpMm(in.etp().value());
         entity.setPrecipitationMm(in.precipitation().value());
@@ -131,6 +143,7 @@ public class DailyWaterBalancePersistenceMapper {
         entity.setAfdInitialMm(out.afdInitial());
         entity.setAfdFinalMm(out.afdFinal());
         entity.setWaterDeficitMm(out.waterDeficit());
+        entity.setAppliedDepth(out.appliedDepth());
         entity.setIrrigationRecommended(out.recommended());
         entity.setNoRecommendationReason(
                 out.noRecommendationReason() == null ? null : out.noRecommendationReason().name());

@@ -129,12 +129,6 @@ public class DailyWaterBalanceRepositoryAdapter implements DailyWaterBalanceRepo
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<LocalDate> findLastRecommendedDate(UUID managementPlanId, LocalDate before) {
-        return Optional.ofNullable(jpa.findLastRecommendedDate(managementPlanId, before));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<LocalDate> firstMissingDate(UUID areaId, LocalDate fromDate, LocalDate toDate) {
         return jpa.firstMissingDate(areaId, fromDate, toDate);
     }

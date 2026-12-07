@@ -30,17 +30,6 @@ public interface DailyWaterBalanceJpaRepository extends JpaRepository<DailyWater
     /** Indica se existe algum balanço (corrente ou não) do plano. */
     boolean existsByManagementPlanId(UUID managementPlanId);
 
-    /**
-     * Maior data anterior a {@code before} entre as revisões correntes do plano com recomendação, ou nulo.
-     * Só a recomendação conta: não consulta o IM nem o DH gravados.
-     */
-    @Query("""
-            SELECT MAX(b.balanceDate) FROM DailyWaterBalanceEntity b
-             WHERE b.managementPlanId = :planId AND b.current = true
-               AND b.irrigationRecommended = true AND b.balanceDate < :before
-            """)
-    LocalDate findLastRecommendedDate(@Param("planId") UUID planId, @Param("before") LocalDate before);
-
     /** Maior data entre os balanços correntes do plano, ou nulo se não houver. */
     @Query("""
             SELECT MAX(b.balanceDate) FROM DailyWaterBalanceEntity b

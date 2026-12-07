@@ -60,6 +60,10 @@ public class DailyWaterBalanceEntity {
 
     @Column(name = "days_since_reference", nullable = true, updatable = false)
     private Integer daysSinceReference;
+    @Column(name = "applied_depth", nullable = true, updatable = false)
+    private BigDecimal appliedDepth;
+    @Column(name = "first_day_of_first_plan", nullable = true, updatable = false)
+    private Boolean firstDayOfFirstPlan;
 
     // Entradas (snapshot, mesma escala da coluna de origem)
     @Column(name = "etp_mm", nullable = false, updatable = false, precision = 8, scale = 3)
@@ -164,6 +168,10 @@ public class DailyWaterBalanceEntity {
     }
     public Integer getDaysSinceReference() { return daysSinceReference; }
     public void setDaysSinceReference(Integer daysSinceReference) { this.daysSinceReference = daysSinceReference; }
+    public BigDecimal getAppliedDepth() { return appliedDepth; }
+    public void setAppliedDepth(BigDecimal appliedDepth) { this.appliedDepth = appliedDepth; }
+    public Boolean getFirstDayOfFirstPlan() { return firstDayOfFirstPlan; }
+    public void setFirstDayOfFirstPlan(Boolean firstDayOfFirstPlan) { this.firstDayOfFirstPlan = firstDayOfFirstPlan; }
     public BigDecimal getEtpMm() { return etpMm; }
     public void setEtpMm(BigDecimal etpMm) { this.etpMm = etpMm; }
     public BigDecimal getPrecipitationMm() { return precipitationMm; }

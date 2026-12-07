@@ -75,20 +75,15 @@ class ReprocessChainEquivalencePropertyTest {
             h.replacePlanWithFactor(BigDecimal.valueOf(newFactorPercent, 2).toPlainString());
         }
 
-        // cadeia esperada, calculada do zero com os dados atuais
+        // cadeia esperada, calculada do zero com os dados atuais; o LA gravado (metodologia 3.0)
+        // é o fato da irrigação: a revisão nova o copia, e o Op3 do dia seguinte usa o LA copiado
         List<WaterBalanceResult> expected = new ArrayList<>();
         BigDecimal previousAfdFinal = start == 1 ? null : h.current(start - 1).result().afdFinal();
-        // referência do intervalo (oráculo simples sobre a lista de dias recomendados): o último dia
-        // recomendado do plano antes da data inicial, ou o primeiro dia do plano
-        int reference = 1;
-        for (int d = 1; d < start; d++) {
-            if (before.get(d - 1).result().recommended()) {
-                reference = d;
-            }
-        }
+        BigDecimal laPrevious = start == 1 ? BigDecimal.ZERO
+                : before.get(start - 2).result().appliedDepth();
         List<CycleContext> expectedContexts = new ArrayList<>();
         for (int d = start; d <= calculatedDays; d++) {
-            CycleContext context = new CycleContext(new CycleDay(d), h.plan.getMinIrrigationInterval(), d - reference);
+            CycleContext context = new CycleContext(new CycleDay(d), h.plan.getMinIrrigationInterval());
             expectedContexts.add(context);
             WaterBalanceInputs in = new WaterBalanceInputs(
                     new EtpDepth(h.weather.findByAreaAndDate(h.areaId, scenarioDate(d)).orElseThrow()
@@ -100,13 +95,13 @@ class ReprocessChainEquivalencePropertyTest {
                     h.soil.getFieldCapacityGravimetric(), h.soil.getPermanentWiltingPointGravimetric(),
                     h.soil.getBulkDensity(), h.crop.getRootDepth(), h.crop.getKc(),
                     new AvailabilityFactor(h.plan.getAvailabilityFactor().value()), h.plan.getSprinklerRate(),
-                    previousAfdFinal == null, previousAfdFinal, context);
+                    previousAfdFinal == null, previousAfdFinal, laPrevious, context);
             WaterBalanceResult r = CALCULATOR.calculate(in);
-            expected.add(r);
+            // o LA é o fato gravado na revisão anterior, não o recalculado
+            BigDecimal recordedLa = before.get(d - 1).result().appliedDepth();
+            expected.add(r.withAppliedDepth(recordedLa));
             previousAfdFinal = r.afdFinal();
-            if (r.recommended()) {
-                reference = d;
-            }
+            laPrevious = recordedLa;
         }
 
         h.reprocessFrom(start);
@@ -190,6 +185,7 @@ class ReprocessChainEquivalencePropertyTest {
         assertThat(actual.afdInitial()).isEqualByComparingTo(expected.afdInitial());
         assertThat(actual.afdFinal()).isEqualByComparingTo(expected.afdFinal());
         assertThat(actual.waterDeficit()).isEqualByComparingTo(expected.waterDeficit());
+        assertThat(actual.appliedDepth()).isEqualByComparingTo(expected.appliedDepth());
         assertThat(actual.recommended()).isEqualTo(expected.recommended());
         assertThat(actual.noRecommendationReason()).isEqualTo(expected.noRecommendationReason());
         assertThat(actual.operatingTimeHours()).isEqualByComparingTo(expected.operatingTimeHours());

@@ -39,7 +39,7 @@ public record DailyWaterBalanceResponse(
             @Schema(description = "Taxa do aspersor em mm/h") BigDecimal sprinklerRateMmPerHour,
             @Schema(description = "Intervalo mínimo de rega TR do plano, em dias; nulo em balanços anteriores à regra do intervalo", example = "4", nullable = true)
             Integer minIrrigationIntervalDays,
-            @Schema(description = "Dias desde a referência do intervalo (último dia recomendado do plano ou primeiro dia do plano); nulo em balanços anteriores à regra do intervalo", example = "3", nullable = true)
+            @Schema(description = "Dias desde a referência do intervalo; conceito removido na metodologia 3.0 — sempre nulo em balanços novos (dado legado apenas)", example = "3", nullable = true)
             Integer daysSinceReference) {
     }
 
@@ -57,8 +57,10 @@ public record DailyWaterBalanceResponse(
             @Schema(description = "Água facilmente disponível inicial em mm") BigDecimal afdInitialMm,
             @Schema(description = "Água facilmente disponível final em mm") BigDecimal afdFinalMm,
             @Schema(description = "Déficit hídrico DH (resultado) em mm") BigDecimal waterDeficitMm,
+            @Schema(description = "Lâmina Aplicada LA do dia em mm: IM + DH quando há recomendação; zero quando não há. Linhas anteriores à metodologia 3.0 são lidas como 0", example = "3.50", nullable = true)
+            BigDecimal appliedDepthMm,
             @Schema(description = "Indica se há recomendação de irrigar") boolean irrigationRecommended,
-            @Schema(description = "Motivo de não haver recomendação; nulo quando há. Valores: FIRST_DAY_OF_FIRST_CYCLE (primeiro dia do primeiro plano da área) e MIN_IRRIGATION_INTERVAL_NOT_REACHED (intervalo mínimo de rega ainda não cumprido). Pode ser nulo sem recomendação quando o déficit hídrico não é positivo.", nullable = true)
+            @Schema(description = "Motivo de não haver recomendação; nulo quando há. Valores legados: FIRST_DAY_OF_FIRST_CYCLE e MIN_IRRIGATION_INTERVAL_NOT_REACHED (não emitidos pela metodologia 3.0, que não define motivo para ausência por limiar)", nullable = true)
             String noRecommendationReason,
             @Schema(description = "Tempo de funcionamento do sistema") OperatingTimeResponse operatingTime) {
     }

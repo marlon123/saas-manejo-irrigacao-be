@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -61,10 +62,10 @@ class WaterBalanceReprocessTest {
             assertThat(o.control().current()).isTrue();
         });
 
-        String[] afdInitial = {"32", "26", "27", "22", "26", "22"};
-        String[] afdFinal = {"26", "27", "22", "26", "22", "10"};
-        // DH a partir do dia 2 = CAD × F (36) − AFDf
-        String[] deficit = {"10", "9", "14", "10", "14", "26"};
+        String[] afdInitial = {"32", "26", "22", "35", "27", "23"};
+        String[] afdFinal = {"26", "22", "35", "27", "23", "23"};
+        // DH a partir do dia 2 = CAD × F (36) − AFDf; o LA do dia 3 (18) alimenta o Op3 do dia 4
+        String[] deficit = {"10", "14", "1", "9", "13", "13"};
         for (int i = 0; i < 6; i++) {
             DailyWaterBalance stored = h.current(i + 2);
             assertThat(stored.revision()).isEqualTo(2);
@@ -73,22 +74,24 @@ class WaterBalanceReprocessTest {
             assertThat(stored.result().waterDeficit()).isEqualByComparingTo(deficit[i]);
             assertThat(out.get(i).id()).isEqualTo(stored.id());
         }
-        // dia 2: ETc = 6, DH = 10 > 0, mas a referência é o dia 1 (1 dia < TR = 4): bloqueado, tempo zero
+        // dia 2: ETc = 6, DH = 10 < 3 x TR (12): sem recomendação, motivo nulo, tempo zero
         assertThat(h.current(2).result().etc()).isEqualByComparingTo("6");
         assertThat(h.current(2).result().recommended()).isFalse();
-        assertThat(h.current(2).result().noRecommendationReason())
-                .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
+        assertThat(h.current(2).result().noRecommendationReason()).isNull();
         assertThat(h.current(2).result().operatingTimeHours()).isEqualByComparingTo("0");
         assertThat(out.get(0).results().operatingTime().hours()).isEqualByComparingTo("0");
-        // dia 5: 4 dias desde o dia 1, DH = 10: recomendado, 10 ÷ 6 = 1,6667 h (1 h 40 min)
-        assertThat(h.current(5).result().recommended()).isTrue();
-        assertThat(h.current(5).result().operatingTimeHours()).isEqualByComparingTo("1.6666666667");
-        assertThat(out.get(3).results().operatingTime().hours()).isEqualByComparingTo("1.6667");
-        assertThat(out.get(3).results().operatingTime().wholeHours()).isEqualTo(1);
-        assertThat(out.get(3).results().operatingTime().minutes()).isEqualTo(40);
-        // dia 3: bloqueado pelo intervalo
-        assertThat(h.current(3).result().recommended()).isFalse();
-        assertThat(h.current(3).result().operatingTimeHours()).isEqualByComparingTo("0");
+        // dia 3: DH = 14 >= 12, recomendado, 14 / 6 = 2,3333 h (2 h 20 min)
+        assertThat(h.current(3).result().recommended()).isTrue();
+        assertThat(h.current(3).result().operatingTimeHours()).isEqualByComparingTo("2.3333333333");
+        assertThat(out.get(1).results().operatingTime().hours()).isEqualByComparingTo("2.3333");
+        assertThat(out.get(1).results().operatingTime().wholeHours()).isEqualTo(2);
+        assertThat(out.get(1).results().operatingTime().minutes()).isEqualTo(20);
+        // o LA gravado é o fato da irrigação: a revisão nova do dia 3 mantém 18 (IM 5 + DH 13 original),
+        // embora o DH recalculado seja 14
+        assertThat(h.current(3).result().appliedDepth()).isEqualByComparingTo("18");
+        // dia 5: DH = 9 < 12, sem recomendação
+        assertThat(h.current(5).result().recommended()).isFalse();
+        assertThat(h.current(5).result().operatingTimeHours()).isEqualByComparingTo("0");
 
         // dia 1 não foi tocado: continua revisão 1 corrente
         assertThat(h.current(1)).isEqualTo(originals.get(0));
@@ -126,9 +129,8 @@ class WaterBalanceReprocessTest {
         assertThat(h.current(4).managementPlanId()).isNotEqualTo(h.current(3).managementPlanId());
         assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
         assertThat(h.current(5).result().afdInitial()).isEqualByComparingTo(h.current(4).result().afdFinal());
-        // cycleDay = 1 do plano novo com DH = 5 > 0 e a referência na própria data: bloqueado pelo TR
-        assertThat(h.current(4).result().noRecommendationReason())
-                .isEqualTo(NoRecommendationReason.MIN_IRRIGATION_INTERVAL_NOT_REACHED);
+        // cycleDay = 1 do plano novo: LA anterior zero, DH = 5 < 3 x TR (12): sem recomendação nem motivo
+        assertThat(h.current(4).result().noRecommendationReason()).isNull();
         // a correção do dia 2 propaga ao segundo plano (4 não reinicia em CAD × F = 36)
         assertThat(h.current(4).result().afdInitial())
                 .isNotEqualByComparingTo(originals.get(3).result().afdInitial());
@@ -147,7 +149,7 @@ class WaterBalanceReprocessTest {
         assertThat(h.current(4).revision()).isEqualTo(2);
         assertThat(h.current(4).inputs().firstDayOfFirstPlan()).isFalse();
         assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("28");
+        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("23");
         assertThat(h.current(3).revision()).isEqualTo(1);
     }
 
@@ -213,8 +215,9 @@ class WaterBalanceReprocessTest {
         h.reprocessFrom(4);
 
         assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("28");
-        assertThat(h.current(4).result().afdFinal()).isEqualByComparingTo("20");
+        // AFDi 23; Op1 = 23 − 8 = 15; Op3 = 15 + LA do dia 3 (18) = 33 <= 36; DH = 3
+        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("23");
+        assertThat(h.current(4).result().afdFinal()).isEqualByComparingTo("33");
         assertThat(h.current(4).revision()).isEqualTo(2);
         assertThat(h.current(3).revision()).isEqualTo(1);
     }
@@ -376,5 +379,64 @@ class WaterBalanceReprocessTest {
         assertThat(h.balances.findRevisions(h.areaId, scenarioDate(2)).get(1).inputs().kc().value())
                 .isEqualByComparingTo("0.8");
     }
-}
 
+    // ------------------------------------------------------------ LA imutável (spec afd-final)
+
+    @Test
+    @DisplayName("LA: reprocessar copia o LA gravado, mesmo que o DH recalculado mude; o dia seguinte usa o LA copiado")
+    void reprocessKeepsRecordedAppliedDepth() {
+        h.calculateDays(4);
+        // original: dia 3 recomendado com DH 13 e IM 5 → LA 18; dia 4 usa LA 18 no Op3
+        assertThat(h.current(3).result().appliedDepth()).isEqualByComparingTo("18");
+        h.setWeather(2, "7.50", "0"); // o DH do dia 3 recalculado passa a 14
+
+        h.reprocessFrom(2);
+
+        assertThat(h.current(3).result().waterDeficit()).isEqualByComparingTo("14");
+        // fato da irrigação preservado: LA continua 18, não 5 + 14 = 19
+        assertThat(h.current(3).result().appliedDepth()).isEqualByComparingTo("18");
+        // Op3 do dia 4 = Op1 (22 − 5 = 17) + LA do dia 3 (18) = 35
+        assertThat(h.current(4).result().afdFinal()).isEqualByComparingTo("35");
+        // e as revisões antigas mantêm o LA original
+        assertThat(h.balances.findRevisions(h.areaId, scenarioDate(3)).get(1).result().appliedDepth())
+                .isEqualByComparingTo("18");
+    }
+
+    @Test
+    @DisplayName("LA: dia não recomendado na revisão antiga mantém LA 0 mesmo se o DH recalculado recomendar")
+    void reprocessKeepsZeroAppliedDepthOfNonRecommendedDay() {
+        h.calculateDays(2);
+        assertThat(h.current(2).result().recommended()).isFalse();
+        assertThat(h.current(2).result().appliedDepth()).isEqualByComparingTo("0");
+        h.setWeather(2, "20.00", "0"); // ETc 16 → DH recalculado do dia 2 = 20 >= 12
+
+        h.reprocessFrom(2);
+
+        assertThat(h.current(2).result().waterDeficit()).isEqualByComparingTo("20");
+        assertThat(h.current(2).result().recommended()).isTrue();
+        assertThat(h.current(2).result().appliedDepth()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("LA: linha de metodologia anterior (sem LA gravado) recebe o LA calculado na primeira reprocessagem")
+    void reprocessCalculatesAppliedDepthForPre3Rows() {
+        h.calculateDays(3);
+        h.balances.markNotCurrent(h.areaId, scenarioDate(1));
+        List<DailyWaterBalance> legacy = new java.util.ArrayList<>();
+        for (int day = 1; day <= 3; day++) {
+            DailyWaterBalance b = h.balances.findRevisions(h.areaId, scenarioDate(day)).get(0);
+            legacy.add(new DailyWaterBalance(UUID.randomUUID(), b.areaId(), b.date(), b.cropId(),
+                    b.soilProfileId(), b.managementPlanId(), b.inputs(),
+                    b.result().withAppliedDepth(BigDecimal.ZERO), b.calculatedAt(),
+                    "WATER_BALANCE_AFD", "2.0", 2, true));
+        }
+        h.balances.insertAll(legacy);
+
+        h.reprocessFrom(1);
+
+        // dia 3: recomendado (DH 13 >= 12); LA 0 gravado não se aplica à metodologia 2.0 → LA = 5 + 13
+        assertThat(h.current(3).revision()).isEqualTo(3);
+        assertThat(h.current(3).result().recommended()).isTrue();
+        assertThat(h.current(3).result().appliedDepth()).isEqualByComparingTo("18");
+    }
+}

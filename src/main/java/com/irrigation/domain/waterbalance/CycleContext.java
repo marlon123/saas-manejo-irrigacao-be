@@ -6,25 +6,30 @@ import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import java.util.Objects;
 
 /**
- * Contexto do ciclo de um dia do balanço, derivado do plano de manejo e do histórico (nunca informado
- * pelo cliente).
+ * Contexto do ciclo de um dia do balanço, derivado do plano de manejo (nunca informado pelo
+ * cliente).
  *
- * <p>Invariantes: nenhum componente é nulo e {@code 0 <= daysSinceReference <= cycleDay − 1}. A
- * referência do intervalo é o último dia recomendado do mesmo plano ou, se não houver, o primeiro dia do
- * plano, então a distância até ela nunca passa de {@code cycleDay − 1}.
+ * <p>A recomendação usa apenas o TR do plano e o DH do dia: o mecanismo de referência de
+ * intervalo e os "dias desde a referência" foram removidos (spec
+ * afd-final-irrigation-recommendation-correction, Req 8).
  *
- * @param cycleDay             dia do plano de manejo (data − início do plano + 1)
+ * @param cycleDay              dia do plano de manejo (data − início do plano + 1); o
+ *                              {@code cycleDay = 1} de qualquer plano é o primeiro dia do turno
  * @param minIrrigationInterval TR do plano usado no cálculo
- * @param daysSinceReference   dias entre a data e a referência do intervalo
  */
-public record CycleContext(CycleDay cycleDay, MinIrrigationInterval minIrrigationInterval, int daysSinceReference) {
+public record CycleContext(CycleDay cycleDay, MinIrrigationInterval minIrrigationInterval) {
 
     public CycleContext {
         Objects.requireNonNull(cycleDay, "cycleDay não pode ser nulo");
         Objects.requireNonNull(minIrrigationInterval, "minIrrigationInterval não pode ser nulo");
-        if (daysSinceReference < 0 || daysSinceReference > cycleDay.value() - 1) {
-            throw new IllegalArgumentException(
-                    "daysSinceReference deve estar entre 0 e cycleDay − 1 (" + (cycleDay.value() - 1) + ")");
-        }
+    }
+
+    /**
+     * Construtor de compatibilidade com o terceiro componente ({@code daysSinceReference}),
+     * removido; o valor é ignorado. Existe enquanto os pontos de chamada legados são migrados.
+     */
+    public CycleContext(CycleDay cycleDay, MinIrrigationInterval minIrrigationInterval,
+                        int ignoredDaysSinceReference) {
+        this(cycleDay, minIrrigationInterval);
     }
 }

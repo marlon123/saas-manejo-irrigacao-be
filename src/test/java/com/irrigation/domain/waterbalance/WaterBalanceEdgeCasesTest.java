@@ -159,17 +159,15 @@ class WaterBalanceEdgeCasesTest {
     }
 
     @Test
-    @DisplayName("Primeiro dia com I > 0: não recomendado, com motivo, I preservado e tempo zero")
-    void firstDayWithPositiveWaterDeficitIsNotRecommended() {
+    @DisplayName("Primeiro dia com I > 0: recomendado (TR = 1, DH >= 2), sem motivo, LA = DH")
+    void firstDayWithPositiveWaterDeficitIsRecommended() {
         WaterBalanceResult r = calculator.calculate(inputs("5", "0", "0", "6", true, null));
-
         assertThat(r.waterDeficit()).isEqualByComparingTo("4");
-        assertThat(r.recommended()).isFalse();
-        assertThat(r.operatingTimeHours()).isEqualByComparingTo("0");
-        assertThat(r.noRecommendationReason())
-                .isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
+        assertThat(r.recommended()).isTrue();
+        assertThat(r.operatingTimeHours()).isEqualByComparingTo("0.6666666667");
+        assertThat(r.noRecommendationReason()).isNull();
+        assertThat(r.appliedDepth()).isEqualByComparingTo("4");
     }
-
     // ---------- PresentationRounding ----------
 
     @Test

@@ -145,15 +145,25 @@ class PresentationPolicyPropertyTest {
         assertThat(day1.afdFinal()).isEqualTo(persistedSnapshot);
 
         BigDecimal difference = persistedAfd.subtract(presentedAfd);
-        // Sempre vale: a AFDf encadeada difere exatamente do erro de apresentação.
-        assertThat(withPersisted.afdFinal().subtract(withPresented.afdFinal()))
-                .isEqualByComparingTo(difference);
-
-        if (difference.signum() != 0) {
-            assertThat(withPersisted.afdInitial()).isNotEqualByComparingTo(withPresented.afdInitial());
-            assertThat(withPersisted.afdFinal()).isNotEqualByComparingTo(withPresented.afdFinal());
-        }
-    }
+        BigDecimal op2 = day1.cad().multiply(firstDay.availabilityFactor().value());
+        boolean persistedClamped = withPersisted.afdFinal().compareTo(op2) >= 0;
+        boolean presentedClamped = withPresented.afdFinal().compareTo(op2) >= 0;
+        if (persistedClamped && presentedClamped) {
+            // ambos limitados por CAD x F: o teto absorve o erro de apresentação
+            assertThat(withPersisted.afdFinal()).isEqualByComparingTo(withPresented.afdFinal());
+        } else if (!persistedClamped && !presentedClamped) {
+            // sem teto: a AFDf encadeada difere exatamente do erro de apresentação
+            assertThat(withPersisted.afdFinal().subtract(withPresented.afdFinal()))
+                    .isEqualByComparingTo(difference);
+            if (difference.signum() != 0) {
+                assertThat(withPersisted.afdInitial()).isNotEqualByComparingTo(withPresented.afdInitial());
+                assertThat(withPersisted.afdFinal()).isNotEqualByComparingTo(withPresented.afdFinal());
+            }
+        } else {
+            // um limitou e o outro não: a diferença fica confinada ao erro de apresentação
+            assertThat(withPersisted.afdFinal().subtract(withPresented.afdFinal()).abs())
+                    .isLessThanOrEqualTo(difference.abs());
+        }    }
 
     /** Oráculo independente: HALF_UP sobre o módulo, com o sinal reaplicado. */
     private static BigDecimal oracle(BigDecimal value, int scale) {

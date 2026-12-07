@@ -205,15 +205,6 @@ public class InMemoryDailyWaterBalanceRepository implements DailyWaterBalanceRep
     }
 
     @Override
-    public synchronized Optional<LocalDate> findLastRecommendedDate(UUID managementPlanId, LocalDate before) {
-        return store.values().stream()
-                .filter(b -> b.managementPlanId().equals(managementPlanId) && b.current())
-                .filter(b -> b.result().recommended() && b.date().isBefore(before))
-                .map(DailyWaterBalance::date)
-                .max(Comparator.naturalOrder());
-    }
-
-    @Override
     public synchronized Optional<LocalDate> firstMissingDate(UUID areaId, LocalDate fromDate, LocalDate toDate) {
         for (LocalDate d = fromDate; !d.isAfter(toDate); d = d.plusDays(1)) {
             if (findCurrent(areaId, d).isEmpty()) {

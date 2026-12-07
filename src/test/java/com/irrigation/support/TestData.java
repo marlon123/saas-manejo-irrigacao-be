@@ -185,20 +185,24 @@ public final class TestData {
     /** IM dos dias 1 a 7 do Cenário A (mm). */
     public static final List<String> SCENARIO_A_MANUAL_IRRIGATION = List.of("0", "0", "5", "0", "12", "0", "0");
     /** AFDi esperada nos dias 1 a 7 do Cenário A (mm). */
-    public static final List<String> SCENARIO_A_AFD_INITIAL = List.of("36", "32", "27", "28", "23", "27", "23");
+    public static final List<String> SCENARIO_A_AFD_INITIAL = List.of("36", "32", "27", "23", "36", "28", "24");
     /** AFDf esperada nos dias 1 a 7 do Cenário A (mm). */
-    public static final List<String> SCENARIO_A_AFD_FINAL = List.of("32", "27", "28", "23", "27", "23", "11");
+    public static final List<String> SCENARIO_A_AFD_FINAL = List.of("32", "27", "23", "36", "28", "24", "24");
     /**
      * DH esperado nos dias 1 a 7 do Cenário A (mm), com TR = 4: no dia 1, AFDi − AFDf; a partir do dia 2,
      * CAD × F (36) − AFDf.
      */
-    public static final List<String> SCENARIO_A_WATER_DEFICIT = List.of("4", "9", "8", "13", "9", "13", "25");
+    public static final List<String> SCENARIO_A_WATER_DEFICIT = List.of("4", "9", "13", "0", "8", "12", "12");
     /**
-     * Recomendação esperada nos dias 1 a 7 do Cenário A com TR = 4: só o dia 5 (DH > 0 e 4 dias desde o dia 1).
-     * Os dias 2, 3, 4, 6 e 7 têm DH > 0 e ficam bloqueados pelo intervalo.
+     * Recomendação esperada nos dias 1 a 7 do Cenário A com TR = 4: recomenda quando
+     * DH >= 3 × TR = 12, isto é, os dias 3 (13), 6 (12) e 7 (12); LA = IM + DH nesses dias.
      */
     public static final List<Boolean> SCENARIO_A_RECOMMENDED =
-            List.of(false, false, false, false, true, false, false);
+            List.of(false, false, true, false, false, true, true);
+
+    /** LA esperada nos dias 1 a 7 do Cenário A (mm): IM + DH quando recomendado; senão 0. */
+    public static final List<String> SCENARIO_A_APPLIED_DEPTH =
+            List.of("0", "0", "18", "0", "0", "12", "12");
 
     /** Data do dia {@code dayNumber} (1 a n) da série dos cenários. */
     public static LocalDate scenarioDate(int dayNumber) {

@@ -69,21 +69,24 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
             assertThat((Integer) JsonPath.read(json, "$[" + i + "].control.revision")).isEqualTo(2);
             assertThat((Boolean) JsonPath.read(json, "$[" + i + "].control.current")).isTrue();
         }
-        // dia 2: AFDi 32, AFDf 26, DH = 36 - 26 = 10, bloqueado pelo TR = 4 (0,0000 h)
+        // dia 2: AFDi 32, AFDf 26, DH = 36 - 26 = 10 < 3 x TR (12), sem recomendação (0,0000 h)
         assertThat(dec(json, "$[0].results.afdInitialMm")).isEqualByComparingTo("32");
         assertThat(dec(json, "$[0].results.etcMm")).isEqualByComparingTo("6");
         assertThat(dec(json, "$[0].results.afdFinalMm")).isEqualByComparingTo("26");
         assertThat(dec(json, "$[0].results.waterDeficitMm")).isEqualByComparingTo("10");
         assertThat(dec(json, "$[0].results.operatingTime.hours")).isEqualByComparingTo("0.0000");
         assertThat(json).contains("\"hours\":0.0000");
-        // dia 3: AFDi 26, AFDf 27, DH = 9
+        // dia 3: AFDi 26, Op1 = 26 + 2 − 6 = 22, AFDf 22, DH = 14 >= 12: recomendado. O LA gravado
+        // (18 = IM 5 + DH 13 da revisão 1) é o fato da irrigação e se mantém, embora o DH agora seja 14
         assertThat(dec(json, "$[1].results.afdInitialMm")).isEqualByComparingTo("26");
-        assertThat(dec(json, "$[1].results.afdFinalMm")).isEqualByComparingTo("27");
-        assertThat(dec(json, "$[1].results.waterDeficitMm")).isEqualByComparingTo("9");
-        // dia 4: AFDi 27, AFDf 22, DH = 14
-        assertThat(dec(json, "$[2].results.afdInitialMm")).isEqualByComparingTo("27");
-        assertThat(dec(json, "$[2].results.afdFinalMm")).isEqualByComparingTo("22");
-        assertThat(dec(json, "$[2].results.waterDeficitMm")).isEqualByComparingTo("14");
+        assertThat(dec(json, "$[1].results.afdFinalMm")).isEqualByComparingTo("22");
+        assertThat(dec(json, "$[1].results.waterDeficitMm")).isEqualByComparingTo("14");
+        assertThat((Boolean) JsonPath.read(json, "$[1].results.irrigationRecommended")).isTrue();
+        assertThat(dec(json, "$[1].results.appliedDepthMm")).isEqualByComparingTo("18");
+        // dia 4: AFDi 22, Op1 = 22 − 5 = 17, Op3 = 17 + LA do dia 3 (18) = 35 <= 36: AFDf 35, DH = 1
+        assertThat(dec(json, "$[2].results.afdInitialMm")).isEqualByComparingTo("22");
+        assertThat(dec(json, "$[2].results.afdFinalMm")).isEqualByComparingTo("35");
+        assertThat(dec(json, "$[2].results.waterDeficitMm")).isEqualByComparingTo("1");
 
         // banco: valores sem arredondamento da revisão 2 corrente
         Map<String, Object> db2 = persistedRow(areaId, date(2), 2);
@@ -93,10 +96,11 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(db2.get("is_current")).isEqualTo(true);
         Map<String, Object> db3 = persistedRow(areaId, date(3), 2);
         assertThat((BigDecimal) db3.get("afd_initial_mm")).isEqualByComparingTo("26");
-        assertThat((BigDecimal) db3.get("afd_final_mm")).isEqualByComparingTo("27");
+        assertThat((BigDecimal) db3.get("afd_final_mm")).isEqualByComparingTo("22");
+        assertThat((BigDecimal) db3.get("applied_depth")).isEqualByComparingTo("18");
         Map<String, Object> db4 = persistedRow(areaId, date(4), 2);
-        assertThat((BigDecimal) db4.get("afd_initial_mm")).isEqualByComparingTo("27");
-        assertThat((BigDecimal) db4.get("afd_final_mm")).isEqualByComparingTo("22");
+        assertThat((BigDecimal) db4.get("afd_initial_mm")).isEqualByComparingTo("22");
+        assertThat((BigDecimal) db4.get("afd_final_mm")).isEqualByComparingTo("35");
 
         // revisões antigas preservadas, com os valores originais, e não correntes
         Map<String, Object> old2 = persistedRow(areaId, date(2), 1);
@@ -141,7 +145,7 @@ class WaterBalanceReprocessApiIntegrationTest extends PostgresIntegrationTest {
         mvc.perform(get(base(areaId) + "/" + date(3)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.control.revision").value(2))
-                .andExpect(jsonPath("$.results.afdFinalMm").value(27.0));
+                .andExpect(jsonPath("$.results.afdFinalMm").value(22.0));
     }
 
     @Test

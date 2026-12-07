@@ -161,7 +161,7 @@ class WaterBalanceControllerTest {
                 .andExpect(jsonPath("$.date").value("2026-04-10"))
                 .andExpect(jsonPath("$.cycleDay").value(3))
                 .andExpect(jsonPath("$.inputs.minIrrigationIntervalDays").value(4))
-                .andExpect(jsonPath("$.inputs.daysSinceReference").value(2))
+                .andExpect(jsonPath("$.inputs.daysSinceReference").value(nullValue()))
                 .andExpect(jsonPath("$.results").exists())
                 .andExpect(jsonPath("$.control.methodologyId").value("water-balance"))
                 .andExpect(jsonPath("$.control.methodologyVersion").value("2.0"))

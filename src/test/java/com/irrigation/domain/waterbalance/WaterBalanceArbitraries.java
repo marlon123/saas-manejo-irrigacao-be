@@ -58,29 +58,38 @@ final class WaterBalanceArbitraries {
     }
 
     /**
-     * Contexto do ciclo válido: {@code cycleDay} de 1 a 60, TR de 1 a 10 e
-     * {@code 0 <= daysSinceReference <= cycleDay − 1}.
+     * Contexto do ciclo válido: {@code cycleDay} de 1 a 60 e TR de 1 a 10.
      */
     static Arbitrary<CycleContext> cycleContext() {
         return Combinators.combine(Arbitraries.integers().between(1, 60), tr())
-                .as((day, tr) -> Tuple.of(day, tr))
-                .flatMap(t -> Arbitraries.integers().between(0, t.get1() - 1)
-                        .map(d -> new CycleContext(new CycleDay(t.get1()), new MinIrrigationInterval(t.get2()), d)));
+                .as((day, tr) -> new CycleContext(new CycleDay(day), new MinIrrigationInterval(tr)));
     }
 
-    /** Contexto do primeiro dia do primeiro plano: {@code cycleDay = 1} e referência na própria data. */
+    /** Contexto do primeiro dia do primeiro plano: {@code cycleDay = 1}. */
     static Arbitrary<CycleContext> firstDayContext() {
-        return tr().map(tr -> new CycleContext(new CycleDay(1), new MinIrrigationInterval(tr), 0));
+        return tr().map(tr -> new CycleContext(new CycleDay(1), new MinIrrigationInterval(tr)));
+    }
+
+    /** LA do dia anterior (mm), escala 2; zero quando o contexto é o primeiro dia do turno. */
+    static Arbitrary<BigDecimal> previousDayAppliedDepth(CycleContext context) {
+        if (context.cycleDay().value() == 1) {
+            return Arbitraries.just(BigDecimal.ZERO);
+        }
+        return depthMm();
     }
 
     /** Entradas válidas do calculador, para primeiro dia ou dia seguinte (AFDf anterior arbitrária). */
     static Arbitrary<WaterBalanceInputs> inputs(boolean firstDay) {
         Arbitrary<BigDecimal> previousAfdFinal = Arbitraries.bigDecimals()
                 .between(new BigDecimal("-5000"), new BigDecimal("5000")).ofScale(10);
+        Arbitrary<net.jqwik.api.Tuple.Tuple2<CycleContext, BigDecimal>> contextAndLa =
+                (firstDay ? firstDayContext() : cycleContext())
+                        .flatMap(ctx -> previousDayAppliedDepth(ctx)
+                                .map(la -> net.jqwik.api.Tuple.of(ctx, la)));
         return Combinators.combine(
                         depthMm(), depthMm(), depthMm(), kc(), availabilityFactor(), sprinklerRate(),
-                        previousAfdFinal, firstDay ? firstDayContext() : cycleContext())
-                .as((etp, p, im, kc, f, rate, prev, ctx) -> new WaterBalanceInputs(
+                        previousAfdFinal, contextAndLa)
+                .as((etp, p, im, kc, f, rate, prev, t) -> new WaterBalanceInputs(
                         new EtpDepth(etp),
                         new PrecipitationDepth(p),
                         new ManualIrrigationDepth(im),
@@ -93,6 +102,7 @@ final class WaterBalanceArbitraries {
                         new SprinklerRate(rate),
                         firstDay,
                         firstDay ? null : prev,
-                        ctx));
+                        t.get2(),
+                        t.get1()));
     }
 }
