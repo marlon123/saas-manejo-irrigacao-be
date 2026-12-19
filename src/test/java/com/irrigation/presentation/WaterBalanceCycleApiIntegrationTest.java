@@ -248,7 +248,7 @@ class WaterBalanceCycleApiIntegrationTest extends PostgresIntegrationTest {
         UUID areaId = create("/api/v1/areas", "{\"name\":\"" + areaName + "\"}");
         create("/api/v1/areas/" + areaId + "/management-plans", "{\"cropId\":\"" + cropId + "\","
                 + "\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + DAY_1 + "\","
-                + "\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":6,\"minIrrigationIntervalDays\":4}");
+                + "\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":6,\"minIrrigationIntervalDays\":4,\"irrigationSystem\":\"SPRINKLER\"}");
         return areaId;
     }
 

@@ -1,5 +1,7 @@
 package com.irrigation.infrastructure.persistence;
 
+import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
+
 import com.irrigation.domain.exception.BusinessRuleException;
 import com.irrigation.domain.model.Area;
 import com.irrigation.domain.model.ManualIrrigation;
@@ -139,7 +141,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         UUID soilId = newSoil().getId();
         ManagementPlan plan = plans.save(TestData.managementPlan(area.getId(), cropId, soilId, DAY));
 
-        plan.updateParameters(new AvailabilityFactor(bd("0.65")), new SprinklerRate(bd("12.5")), plan.getMinIrrigationInterval());
+        plan.updateParameters(new AvailabilityFactor(bd("0.65")), new SprinklerRate(bd("12.5")), plan.getMinIrrigationInterval(), SPRINKLER);
         plan.close(DAY.plusDays(20));
         plans.save(plan);
 
@@ -231,7 +233,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         weathers.upsert(TestData.dailyWeather(area.getId(), DAY, "1000", "0.01"));
         irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY, "1000"));
         ManagementPlan plan = plans.save(new ManagementPlan(UUID.randomUUID(), area.getId(), cropId, soilId, DAY,
-                new AvailabilityFactor(bd("0.0001")), new SprinklerRate(bd("500")), new MinIrrigationInterval(4)));
+                new AvailabilityFactor(bd("0.0001")), new SprinklerRate(bd("500")), new MinIrrigationInterval(4), SPRINKLER));
 
         BigDecimal etpColumn = jdbc.queryForObject("SELECT etp_mm FROM daily_weather", BigDecimal.class);
         BigDecimal precipitationColumn = jdbc.queryForObject("SELECT precipitation_mm FROM daily_weather",

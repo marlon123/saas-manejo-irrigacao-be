@@ -11,11 +11,13 @@ import java.util.UUID;
  * (Req 4.5). {@code fFactor} é o fator de disponibilidade F (adimensional, entre 0 exclusive e 1, nunca
  * dividido por 100). {@code sprinklerRateMmPerHour} é a taxa do aspersor, em mm/h. {@code minIrrigationIntervalDays} é o
  * intervalo mínimo de rega (TR), inteiro de 1 a 10 dias (obrigatório; um decimal como {@code 4.0} é aceito).
- * {@code endDate} é opcional.
+ * {@code irrigationSystem} é o sistema de irrigação do plano: texto obrigatório e exato, {@code SPRINKLER} ou
+ * {@code CENTER_PIVOT}, sem valor padrão (nulo ou outro valor gera 400). {@code endDate} é opcional.
  *
  * <p>Um mesmo input serve para criar e atualizar. Na atualização, só {@code fFactor},
- * {@code sprinklerRateMmPerHour}, {@code minIrrigationIntervalDays} e {@code endDate} mudam; trocar cultura ou solo com balanço existente é
- * recusado pelo serviço (Req 4.10).
+ * {@code sprinklerRateMmPerHour}, {@code minIrrigationIntervalDays}, {@code irrigationSystem} e {@code endDate} mudam
+ * (o sistema pode ser trocado a qualquer momento, mesmo com balanços gravados); trocar cultura ou solo com balanço
+ * existente é recusado pelo serviço (Req 4.10).
  */
 public record ManagementPlanInput(
         UUID cropId,
@@ -24,5 +26,6 @@ public record ManagementPlanInput(
         LocalDate endDate,
         BigDecimal fFactor,
         BigDecimal sprinklerRateMmPerHour,
-        BigDecimal minIrrigationIntervalDays) {
+        BigDecimal minIrrigationIntervalDays,
+        String irrigationSystem) {
 }

@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
+
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.WaterBalanceOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -449,7 +451,7 @@ class WaterBalanceServiceTest {
         WaterBalanceOutput before = h.calculateDay(1);
         DailyWaterBalance stored = h.current(1);
 
-        h.plan.updateParameters(new AvailabilityFactor(bd("0.90")), new SprinklerRate(bd("3")), h.plan.getMinIrrigationInterval());
+        h.plan.updateParameters(new AvailabilityFactor(bd("0.90")), new SprinklerRate(bd("3")), h.plan.getMinIrrigationInterval(), SPRINKLER);
         h.replaceSoil("40", "10", "1.5");
         h.replaceCrop("1.2", "800");
 

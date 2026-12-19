@@ -355,7 +355,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
 
     private static String planBody(UUID cropId, UUID soilId, String fFactor, String rate) {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\""
-                + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + ",\"minIrrigationIntervalDays\":4}";
+                + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + ",\"minIrrigationIntervalDays\":4,\"irrigationSystem\":\"SPRINKLER\"}";
     }
 
     /** Meteorologia e IM (zero) do dia. */

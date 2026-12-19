@@ -1,6 +1,7 @@
 package com.irrigation.presentation.dto;
 
 import com.irrigation.domain.model.enums.IrrigationSystemType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -25,6 +26,8 @@ public record AreaRequest(
         @DecimalMin("-180") @DecimalMax("180")
         BigDecimal longitude,
         String generalCharacteristics,
+        @Schema(deprecated = true, nullable = true, description = "Obsoleto. Não é usado em nenhum cálculo. "
+                + "Informe o sistema de irrigação no plano de manejo (campo irrigationSystem)")
         IrrigationSystemType irrigationSystemType,
         @DecimalMin(value = "0", inclusive = false) @DecimalMax("1000000.00")
         BigDecimal systemFlowRate,

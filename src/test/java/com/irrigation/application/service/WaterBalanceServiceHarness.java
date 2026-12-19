@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
+
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.ReprocessWaterBalanceInput;
 import com.irrigation.application.dto.WaterBalanceOutput;
@@ -124,7 +126,7 @@ final class WaterBalanceServiceHarness {
 
     /** Altera o fator F do plano (mesmo plano, como na atualização de parâmetros do Req 4.5). */
     void replacePlanWithFactor(String f) {
-        plan.updateParameters(new AvailabilityFactor(bd(f)), plan.getSprinklerRate(), plan.getMinIrrigationInterval());
+        plan.updateParameters(new AvailabilityFactor(bd(f)), plan.getSprinklerRate(), plan.getMinIrrigationInterval(), SPRINKLER);
     }
 
     /**

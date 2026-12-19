@@ -23,7 +23,8 @@ public class ManagementPlanPersistenceMapper {
                 entity.getEndDate(),
                 new AvailabilityFactor(entity.getAvailabilityFactor()),
                 new SprinklerRate(entity.getSprinklerRate()),
-                new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()));
+                new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()),
+                entity.getIrrigationSystem());
     }
 
     public ManagementPlanEntity toEntity(ManagementPlan plan) {
@@ -37,6 +38,7 @@ public class ManagementPlanPersistenceMapper {
         entity.setAvailabilityFactor(plan.getAvailabilityFactor().value());
         entity.setSprinklerRate(plan.getSprinklerRate().value());
         entity.setMinIrrigationIntervalDays(plan.getMinIrrigationInterval().value());
+        entity.setIrrigationSystem(plan.getIrrigationSystem());
         return entity;
     }
 }

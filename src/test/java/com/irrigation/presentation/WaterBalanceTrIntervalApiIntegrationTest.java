@@ -399,7 +399,7 @@ class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
     private static String planBody(UUID cropId, UUID soilId, LocalDate start, LocalDate end, int tr) {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + start + "\","
                 + (end == null ? "" : "\"endDate\":\"" + end + "\",")
-                + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":" + tr + "}";
+                + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":" + tr + ",\"irrigationSystem\":\"SPRINKLER\"}";
     }
 
     /** ETP = 8 mm e P = 0 (dados comuns) e o IM do dia. */

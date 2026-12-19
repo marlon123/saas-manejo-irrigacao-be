@@ -130,7 +130,7 @@ class ManualIrrigationContractBugConditionIntegrationTest extends PostgresIntegr
         UUID areaId = create("/api/v1/areas", "{\"name\":\"" + name + "\"}");
         create("/api/v1/areas/" + areaId + "/management-plans", "{\"cropId\":\"" + cropId
                 + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + DAY_1
-                + "\",\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":4}");
+                + "\",\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":4,\"irrigationSystem\":\"SPRINKLER\"}");
         return areaId;
     }
 

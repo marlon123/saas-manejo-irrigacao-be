@@ -11,7 +11,11 @@ import java.util.UUID;
  *
  * <p>Sem anotações de obrigatoriedade ou faixa: o serviço valida e devolve todas as violações juntas em
  * {@code violations[]}. Na atualização, só {@code fFactor}, {@code sprinklerRateMmPerHour},
- * {@code minIrrigationIntervalDays} e {@code endDate} mudam.
+ * {@code minIrrigationIntervalDays}, {@code irrigationSystem} e {@code endDate} mudam.
+ *
+ * <p>{@code irrigationSystem} é obrigatório e recebido como texto ({@code SPRINKLER} ou {@code CENTER_PIVOT}),
+ * sem Bean Validation: o serviço rejeita ausente ou inválido em {@code violations[]}. No aspersor, o tempo de
+ * irrigação é DH ÷ taxa; no pivô central, vem da tabela do pivô.
  */
 @Schema(description = "Dados para criar ou atualizar um plano de manejo da área")
 public record ManagementPlanRequest(
@@ -31,5 +35,10 @@ public record ManagementPlanRequest(
         BigDecimal sprinklerRateMmPerHour,
         @Schema(description = "Intervalo mínimo de rega (TR) em dias, inteiro de 1 a 10 (obrigatório)",
                 example = "4", minimum = "1", maximum = "10")
-        BigDecimal minIrrigationIntervalDays) {
+        BigDecimal minIrrigationIntervalDays,
+        @Schema(description = "Sistema de irrigação do plano (obrigatório). No aspersor (SPRINKLER) o tempo de "
+                + "irrigação é DH ÷ taxa do aspersor; no pivô central (CENTER_PIVOT) vem da tabela do pivô",
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                allowableValues = {"SPRINKLER", "CENTER_PIVOT"}, example = "SPRINKLER")
+        String irrigationSystem) {
 }

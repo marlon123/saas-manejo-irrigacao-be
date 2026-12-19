@@ -274,7 +274,7 @@ class RangeLimitsPropertyTest {
         Area area = areas.save(TestData.area());
         ManagementPlanService service = planService(plans, areas);
         ManagementPlanInput input = new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(),
-                TestData.TODAY.minusDays(10), null, bd("0.5"), bd("10"), value);
+                TestData.TODAY.minusDays(10), null, bd("0.5"), bd("10"), value, "SPRINKLER");
 
         Outcome outcome = attempt(plans::count, () -> service.create(area.getId(), input));
 
@@ -472,7 +472,7 @@ class RangeLimitsPropertyTest {
             ManagementPlanService service = planService(plans, areas);
             PlanValues pv = values.apply(value);
             ManagementPlanInput input = new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(),
-                    TestData.TODAY.minusDays(10), null, pv.factor(), pv.rate(), bd("4"));
+                    TestData.TODAY.minusDays(10), null, pv.factor(), pv.rate(), bd("4"), "SPRINKLER");
             return attempt(plans::count, () -> service.create(area.getId(), input));
         });
     }
@@ -487,7 +487,7 @@ class RangeLimitsPropertyTest {
                     area.getId(), UUID.randomUUID(), UUID.randomUUID(), TestData.TODAY.minusDays(10)));
             ManagementPlanService service = planService(plans, areas);
             PlanValues pv = values.apply(value);
-            ManagementPlanInput input = new ManagementPlanInput(null, null, null, null, pv.factor(), pv.rate(), bd("4"));
+            ManagementPlanInput input = new ManagementPlanInput(null, null, null, null, pv.factor(), pv.rate(), bd("4"), "SPRINKLER");
             // O plano guardado é identificado pela instância: uma gravação o substitui por outro objeto.
             Supplier<Object> snapshot = () -> List.of(plans.count(),
                     System.identityHashCode(plans.findById(plan.getId()).orElseThrow()));

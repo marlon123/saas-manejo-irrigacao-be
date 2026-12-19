@@ -20,5 +20,9 @@ public record ManagementPlanResponse(
         @Schema(description = "Taxa do aspersor em mm/h", example = "5.00") BigDecimal sprinklerRateMmPerHour,
         @Schema(description = "Intervalo mínimo de rega (TR) em dias, inteiro de 1 a 10", example = "4",
                 minimum = "1", maximum = "10")
-        int minIrrigationIntervalDays) {
+        int minIrrigationIntervalDays,
+        @Schema(description = "Sistema de irrigação do plano. No aspersor o tempo de irrigação é DH ÷ taxa do "
+                + "aspersor; no pivô central vem da tabela do pivô",
+                allowableValues = {"SPRINKLER", "CENTER_PIVOT"}, example = "SPRINKLER")
+        com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem irrigationSystem) {
 }

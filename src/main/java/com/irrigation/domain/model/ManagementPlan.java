@@ -1,5 +1,6 @@
 package com.irrigation.domain.model;
 
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
@@ -10,7 +11,8 @@ import java.util.UUID;
 
 /**
  * Aggregate root representando um plano de manejo: vínculo de uma área com uma cultura e um perfil de solo,
- * a partir de uma data, com o fator de disponibilidade (F), a taxa de aplicação do aspersor e o intervalo mínimo de rega (TR).
+ * a partir de uma data, com o fator de disponibilidade (F), a taxa de aplicação do aspersor, o intervalo mínimo de rega (TR)
+ * e o sistema de irrigação do plano (aspersor ou pivô central, obrigatório).
  * (Req 4.1–4.5) — invariantes aplicados na construção.
  * <p>
  * {@code endDate} é opcional; plano sem data final está ativo. {@code endDate} não pode ser anterior a
@@ -29,18 +31,21 @@ public class ManagementPlan {
     private AvailabilityFactor availabilityFactor;
     private SprinklerRate sprinklerRate;
     private MinIrrigationInterval minIrrigationInterval;
+    private ManagementPlanIrrigationSystem irrigationSystem;
 
     /** Cria um plano ativo (sem data final). */
     public ManagementPlan(UUID id, UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate,
                           AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
-                          MinIrrigationInterval minIrrigationInterval) {
+                          MinIrrigationInterval minIrrigationInterval,
+                          ManagementPlanIrrigationSystem irrigationSystem) {
         this(id, areaId, cropId, soilProfileId, startDate, null, availabilityFactor, sprinklerRate,
-                minIrrigationInterval);
+                minIrrigationInterval, irrigationSystem);
     }
 
     public ManagementPlan(UUID id, UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate,
                           LocalDate endDate, AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
-                          MinIrrigationInterval minIrrigationInterval) {
+                          MinIrrigationInterval minIrrigationInterval,
+                          ManagementPlanIrrigationSystem irrigationSystem) {
         this.id = Objects.requireNonNull(id, "id não pode ser nulo");
         this.areaId = Objects.requireNonNull(areaId, "areaId não pode ser nulo");
         this.cropId = Objects.requireNonNull(cropId, "cropId não pode ser nulo");
@@ -52,23 +57,29 @@ public class ManagementPlan {
         validateAvailabilityFactor(availabilityFactor);
         validateSprinklerRate(sprinklerRate);
         validateMinIrrigationInterval(minIrrigationInterval);
+        validateIrrigationSystem(irrigationSystem);
         this.availabilityFactor = availabilityFactor;
         this.sprinklerRate = sprinklerRate;
         this.minIrrigationInterval = minIrrigationInterval;
+        this.irrigationSystem = irrigationSystem;
     }
 
     /**
-     * Atualiza o fator de disponibilidade, a taxa do aspersor e o intervalo mínimo de rega (Req 4.5).
-     * Nada é alterado se alguma validação falhar.
+     * Atualiza o fator de disponibilidade, a taxa do aspersor, o intervalo mínimo de rega e o sistema
+     * de irrigação (Req 4.5, 10.1). Os quatro valores são validados antes de qualquer alteração;
+     * nada é alterado se alguma validação falhar.
      */
     public void updateParameters(AvailabilityFactor newFactor, SprinklerRate newRate,
-                                 MinIrrigationInterval newInterval) {
+                                 MinIrrigationInterval newInterval,
+                                 ManagementPlanIrrigationSystem newIrrigationSystem) {
         validateAvailabilityFactor(newFactor);
         validateSprinklerRate(newRate);
         validateMinIrrigationInterval(newInterval);
+        validateIrrigationSystem(newIrrigationSystem);
         this.availabilityFactor = newFactor;
         this.sprinklerRate = newRate;
         this.minIrrigationInterval = newInterval;
+        this.irrigationSystem = newIrrigationSystem;
     }
 
     /**
@@ -144,6 +155,17 @@ public class ManagementPlan {
         }
     }
 
+    /**
+     * Valida o sistema de irrigação do plano: obrigatório.
+     *
+     * @throws IllegalArgumentException se o sistema for nulo
+     */
+    public static void validateIrrigationSystem(ManagementPlanIrrigationSystem irrigationSystem) {
+        if (irrigationSystem == null) {
+            throw new IllegalArgumentException("sistema de irrigação do plano é obrigatório");
+        }
+    }
+
     /** Plano sem data final. */
     public boolean isActive() { return endDate == null; }
 
@@ -158,4 +180,6 @@ public class ManagementPlan {
     public SprinklerRate getSprinklerRate() { return sprinklerRate; }
     /** Intervalo mínimo de rega (TR), em dias. */
     public MinIrrigationInterval getMinIrrigationInterval() { return minIrrigationInterval; }
+    /** Sistema de irrigação do plano (aspersor ou pivô central). */
+    public ManagementPlanIrrigationSystem getIrrigationSystem() { return irrigationSystem; }
 }

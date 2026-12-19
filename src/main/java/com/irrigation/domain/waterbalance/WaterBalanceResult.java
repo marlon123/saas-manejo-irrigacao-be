@@ -17,6 +17,8 @@ import java.util.Objects;
  * @param recommended           indica se há recomendação de irrigação
  * @param noRecommendationReason motivo da ausência de recomendação; nulo quando não se aplica
  * @param operatingTimeHours    tempo de funcionamento em horas (escala 10); zero se não recomendado
+ * @param pivotTiming           tempo de volta do pivô central; nulo quando não se aplica. Se presente,
+ *                              exige recomendação e operatingTimeHours igual ao tempo de volta
  *
  * (Req 7.9, 7.10, 15.1)
  */
@@ -29,7 +31,8 @@ public record WaterBalanceResult(
         BigDecimal appliedDepth,
         boolean recommended,
         NoRecommendationReason noRecommendationReason,
-        BigDecimal operatingTimeHours) {
+        BigDecimal operatingTimeHours,
+        PivotTimingResult pivotTiming) {
 
     public WaterBalanceResult {
         Objects.requireNonNull(etc, "ETc não pode ser nula");
@@ -42,6 +45,24 @@ public record WaterBalanceResult(
         if (appliedDepth.signum() < 0) {
             throw new IllegalArgumentException("LA não pode ser negativo");
         }
+        if (pivotTiming != null) {
+            if (!recommended) {
+                throw new IllegalArgumentException("pivotTiming exige recomendação");
+            }
+            if (operatingTimeHours.compareTo(pivotTiming.lapTimeHours()) != 0) {
+                throw new IllegalArgumentException(
+                        "Tempo de funcionamento deve ser igual ao tempo de volta do pivô");
+            }
+        }
+    }
+
+    /** Construtor de compatibilidade de 9 argumentos, com pivotTiming nulo. */
+    public WaterBalanceResult(BigDecimal etc, BigDecimal cad, BigDecimal afdInitial, BigDecimal afdFinal,
+                              BigDecimal waterDeficit, BigDecimal appliedDepth, boolean recommended,
+                              NoRecommendationReason noRecommendationReason,
+                              BigDecimal operatingTimeHours) {
+        this(etc, cad, afdInitial, afdFinal, waterDeficit, appliedDepth,
+                recommended, noRecommendationReason, operatingTimeHours, null);
     }
 
     /**
@@ -62,6 +83,17 @@ public record WaterBalanceResult(
      */
     public WaterBalanceResult withAppliedDepth(BigDecimal appliedDepth) {
         return new WaterBalanceResult(etc, cad, afdInitial, afdFinal, waterDeficit,
-                appliedDepth, recommended, noRecommendationReason, operatingTimeHours);
+                appliedDepth, recommended, noRecommendationReason, operatingTimeHours, pivotTiming);
+    }
+
+    /**
+     * Cópia com o tempo de volta do pivô; o tempo de funcionamento passa a ser o tempo de volta
+     * (escala 10).
+     */
+    public WaterBalanceResult withPivotTiming(PivotTimingResult pivotTiming) {
+        Objects.requireNonNull(pivotTiming, "pivotTiming não pode ser nulo");
+        return new WaterBalanceResult(etc, cad, afdInitial, afdFinal, waterDeficit,
+                appliedDepth, recommended, noRecommendationReason,
+                pivotTiming.lapTimeHours().setScale(10), pivotTiming);
     }
 }

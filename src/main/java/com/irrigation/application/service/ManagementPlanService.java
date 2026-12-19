@@ -6,6 +6,7 @@ import com.irrigation.application.validation.ViolationCollector;
 import com.irrigation.domain.exception.BusinessRuleException;
 import com.irrigation.domain.exception.EntityNotFoundException;
 import com.irrigation.domain.model.ManagementPlan;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
@@ -29,7 +30,8 @@ import java.util.UUID;
  * <p>Ordem das verificações (Req 11.6): validação de formato (400), existência (404) e regras de negócio (422).
  *
  * <p>Atualizar F, a taxa ou o TR não altera balanços já gravados: eles guardam o snapshot dos parâmetros usados
- * (Req 4.9). Só cálculos iniciados depois da confirmação da atualização leem os novos valores.
+ * (Req 4.9). O sistema de irrigação pode ser trocado a qualquer momento, inclusive com balanços gravados:
+ * não há verificação 422 para ele. Só cálculos iniciados depois da confirmação da atualização leem os novos valores.
  *
  * <p>Na atualização, {@code cropId}, {@code soilProfileId} e {@code startDate} nulos significam "manter".
  * Informar um valor diferente do atual é uma troca: recusada com 422 se o plano tiver balanço (Req 4.10).
@@ -70,6 +72,8 @@ public class ManagementPlanService {
         SprinklerRate rate = v.build("sprinklerRateMmPerHour", input.sprinklerRateMmPerHour(), SprinklerRate::new);
         MinIrrigationInterval interval = v.build("minIrrigationIntervalDays", input.minIrrigationIntervalDays(),
                 MinIrrigationInterval::fromDecimal);
+        ManagementPlanIrrigationSystem irrigationSystem = v.build("irrigationSystem", input.irrigationSystem(),
+                ManagementPlanIrrigationSystem::parse);
         if (startDate != null) {
             v.check("endDate", () -> ManagementPlan.validateEndDate(startDate, input.endDate()));
         }
@@ -89,12 +93,14 @@ public class ManagementPlanService {
         checkNoOverlap(existing, null, startDate, input.endDate());
 
         ManagementPlan saved = plans.save(new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilId,
-                startDate, input.endDate(), factor, rate, interval));
-        log.info("Plano de manejo criado: id={}, areaId={}", saved.getId(), areaId);
+                startDate, input.endDate(), factor, rate, interval,
+                irrigationSystem));
+        log.info("Plano de manejo criado: id={}, areaId={}, irrigationSystem={}", saved.getId(), areaId,
+                irrigationSystem);
         return ManagementPlanOutput.from(saved);
     }
 
-    /** Atualiza F, taxa, TR e data final (encerramento) do plano (Req 4.9, 4.10 e A-02). */
+    /** Atualiza F, taxa, TR, sistema de irrigação e data final (encerramento) do plano (Req 4.9, 4.10 e A-02). */
     @Transactional
     public ManagementPlanOutput update(UUID areaId, UUID planId, ManagementPlanInput input) {
         // 400
@@ -105,6 +111,8 @@ public class ManagementPlanService {
         SprinklerRate rate = v.build("sprinklerRateMmPerHour", input.sprinklerRateMmPerHour(), SprinklerRate::new);
         MinIrrigationInterval interval = v.build("minIrrigationIntervalDays", input.minIrrigationIntervalDays(),
                 MinIrrigationInterval::fromDecimal);
+        ManagementPlanIrrigationSystem irrigationSystem = v.build("irrigationSystem", input.irrigationSystem(),
+                ManagementPlanIrrigationSystem::parse);
         v.throwIfAny();
 
         // 404: área, plano da área e, se informados, cultura e solo
@@ -153,9 +161,11 @@ public class ManagementPlanService {
         checkNoOverlap(others, planId, current.getStartDate(), endDate);
 
         ManagementPlan updated = new ManagementPlan(current.getId(), areaId, cropId, soilId,
-                current.getStartDate(), endDate, factor, rate, interval);
+                current.getStartDate(), endDate, factor, rate, interval,
+                irrigationSystem);
         ManagementPlan saved = plans.save(updated);
-        log.info("Plano de manejo atualizado: id={}, areaId={}", saved.getId(), areaId);
+        log.info("Plano de manejo atualizado: id={}, areaId={}, irrigationSystem={}", saved.getId(), areaId,
+                irrigationSystem);
         return ManagementPlanOutput.from(saved);
     }
 

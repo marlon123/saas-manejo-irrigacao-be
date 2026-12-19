@@ -57,12 +57,13 @@ class ManagementPlanControllerTest {
     private static String body() {
         return """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","endDate":"2026-08-31",
-                 "fFactor":0.50,"sprinklerRateMmPerHour":5.00,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
+                 "fFactor":0.50,"sprinklerRateMmPerHour":5.00,"minIrrigationIntervalDays":4,"irrigationSystem":"SPRINKLER"}""".formatted(CROP, SOIL);
     }
 
     private static ManagementPlanOutput output(UUID id, LocalDate start, LocalDate end) {
         return new ManagementPlanOutput(id, AREA, CROP, SOIL, start, end,
-                new BigDecimal("0.50"), new BigDecimal("5.00"), 4);
+                new BigDecimal("0.50"), new BigDecimal("5.00"), 4,
+                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER);
     }
 
     @Test
@@ -81,11 +82,13 @@ class ManagementPlanControllerTest {
                 .andExpect(jsonPath("$.endDate").value("2026-08-31"))
                 .andExpect(jsonPath("$.fFactor").value(0.50))
                 .andExpect(jsonPath("$.sprinklerRateMmPerHour").value(5.00))
-                .andExpect(jsonPath("$.minIrrigationIntervalDays").value(4));
+                .andExpect(jsonPath("$.minIrrigationIntervalDays").value(4))
+                .andExpect(jsonPath("$.irrigationSystem").value("SPRINKLER"));
 
         ArgumentCaptor<ManagementPlanInput> captor = ArgumentCaptor.forClass(ManagementPlanInput.class);
         verify(service).create(eq(AREA), captor.capture());
         ManagementPlanInput in = captor.getValue();
+        assertThat(in.irrigationSystem()).isEqualTo("SPRINKLER");
         assertThat(in.cropId()).isEqualTo(CROP);
         assertThat(in.soilProfileId()).isEqualTo(SOIL);
         assertThat(in.startDate()).isEqualTo(LocalDate.parse("2026-03-01"));
@@ -100,7 +103,7 @@ class ManagementPlanControllerTest {
         when(service.create(eq(AREA), any())).thenReturn(output(UUID.randomUUID(), LocalDate.parse("2026-03-01"), null));
         String active = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","fFactor":0.5,
-                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4,"irrigationSystem":"SPRINKLER"}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(active))
                 .andExpect(status().isCreated())
@@ -131,6 +134,73 @@ class ManagementPlanControllerTest {
     }
 
     @Test
+    void createPassesCenterPivotToTheServiceAndReturnsItInTheBody() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.create(eq(AREA), any())).thenReturn(new ManagementPlanOutput(id, AREA, CROP, SOIL,
+                LocalDate.parse("2026-03-01"), null, new BigDecimal("0.50"), new BigDecimal("5.00"), 4,
+                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT));
+
+        mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON)
+                        .content(body().replace("SPRINKLER", "CENTER_PIVOT")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.irrigationSystem").value("CENTER_PIVOT"));
+
+        ArgumentCaptor<ManagementPlanInput> captor = ArgumentCaptor.forClass(ManagementPlanInput.class);
+        verify(service).create(eq(AREA), captor.capture());
+        assertThat(captor.getValue().irrigationSystem()).isEqualTo("CENTER_PIVOT");
+    }
+
+    @Test
+    void createWithoutIrrigationSystemSendsNullToTheService() throws Exception {
+        when(service.create(eq(AREA), any())).thenThrow(new ValidationFailedException(List.of(
+                new FieldViolation("irrigationSystem", "é obrigatório"))));
+        String withoutSystem = body().replace(",\"irrigationSystem\":\"SPRINKLER\"", "");
+
+        mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(withoutSystem))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM))
+                .andExpect(jsonPath("$.violations[0].field").value("irrigationSystem"));
+
+        ArgumentCaptor<ManagementPlanInput> captor = ArgumentCaptor.forClass(ManagementPlanInput.class);
+        verify(service).create(eq(AREA), captor.capture());
+        assertThat(captor.getValue().irrigationSystem()).isNull();
+    }
+
+    @Test
+    void createReportsInvalidIrrigationSystemTogetherWithOtherViolations() throws Exception {
+        when(service.create(eq(AREA), any())).thenThrow(new ValidationFailedException(List.of(
+                new FieldViolation("minIrrigationIntervalDays", "é obrigatório"),
+                new FieldViolation("irrigationSystem", "valor inválido; use SPRINKLER ou CENTER_PIVOT"))));
+
+        mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON)
+                        .content(body().replace("SPRINKLER", "DRIP")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.violations.length()").value(2))
+                .andExpect(jsonPath("$.violations[*].field", hasItems("minIrrigationIntervalDays", "irrigationSystem")));
+
+        ArgumentCaptor<ManagementPlanInput> captor = ArgumentCaptor.forClass(ManagementPlanInput.class);
+        verify(service).create(eq(AREA), captor.capture());
+        assertThat(captor.getValue().irrigationSystem()).isEqualTo("DRIP");
+    }
+
+    @Test
+    void updatePassesTheIrrigationSystemAndReturnsItInTheBody() throws Exception {
+        UUID planId = UUID.randomUUID();
+        when(service.update(eq(AREA), eq(planId), any())).thenReturn(new ManagementPlanOutput(planId, AREA, CROP, SOIL,
+                LocalDate.parse("2026-03-01"), null, new BigDecimal("0.50"), new BigDecimal("5.00"), 4,
+                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT));
+
+        mvc.perform(put(BASE + "/{planId}", AREA, planId).contentType(MediaType.APPLICATION_JSON)
+                        .content(body().replace("SPRINKLER", "CENTER_PIVOT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.irrigationSystem").value("CENTER_PIVOT"));
+
+        ArgumentCaptor<ManagementPlanInput> captor = ArgumentCaptor.forClass(ManagementPlanInput.class);
+        verify(service).update(eq(AREA), eq(planId), captor.capture());
+        assertThat(captor.getValue().irrigationSystem()).isEqualTo("CENTER_PIVOT");
+    }
+
+    @Test
     void createRejectsMissingOrMalformedBody() throws Exception {
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
@@ -144,7 +214,7 @@ class ManagementPlanControllerTest {
     void createRejectsInvalidDateFormatInBody() throws Exception {
         String invalid = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"01/03/2026","fFactor":0.5,
-                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4,"irrigationSystem":"SPRINKLER"}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())
@@ -156,7 +226,7 @@ class ManagementPlanControllerTest {
     void createRejectsNonNumericFFactor() throws Exception {
         String invalid = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","fFactor":"abc",
-                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":4,"irrigationSystem":"SPRINKLER"}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())
@@ -167,7 +237,7 @@ class ManagementPlanControllerTest {
     void createRejectsNonNumericMinIrrigationInterval() throws Exception {
         String invalid = """
                 {"cropId":"%s","soilProfileId":"%s","startDate":"2026-03-01","fFactor":0.5,
-                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":"abc"}""".formatted(CROP, SOIL);
+                 "sprinklerRateMmPerHour":5,"minIrrigationIntervalDays":"abc","irrigationSystem":"SPRINKLER"}""".formatted(CROP, SOIL);
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())

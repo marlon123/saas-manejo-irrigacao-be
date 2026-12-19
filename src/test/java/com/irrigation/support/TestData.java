@@ -1,5 +1,7 @@
 package com.irrigation.support;
 
+import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
+
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.CalculationParameters;
 import com.irrigation.application.dto.CropInput;
@@ -142,18 +144,18 @@ public final class TestData {
     /** Plano ativo (sem data final) com F = 0,5 e taxa = 10 mm/h. */
     public static ManagementPlan managementPlan(UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4), SPRINKLER);
     }
 
     /** Plano encerrado em {@code endDate}. */
     public static ManagementPlan managementPlan(UUID areaId, UUID cropId, UUID soilProfileId,
                                                 LocalDate startDate, LocalDate endDate) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate, endDate,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4), SPRINKLER);
     }
 
     public static ManagementPlanInput managementPlanInput(UUID cropId, UUID soilProfileId, LocalDate startDate) {
-        return new ManagementPlanInput(cropId, soilProfileId, startDate, null, bd("0.5"), bd("10"), bd("4"));
+        return new ManagementPlanInput(cropId, soilProfileId, startDate, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
     }
 
     public static DailyWeather dailyWeather(UUID areaId, LocalDate date, String etpMm, String precipitationMm) {
@@ -225,7 +227,7 @@ public final class TestData {
     /** Plano do Cenário A: F = 0,50 e taxa do aspersor = 6 mm/h, ativo desde {@link #SCENARIO_START}. */
     public static ManagementPlan scenarioPlan(UUID areaId, UUID cropId, UUID soilProfileId) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, SCENARIO_START,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), new MinIrrigationInterval(4));
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), new MinIrrigationInterval(4), SPRINKLER);
     }
 
     /** Meteorologia dos {@code days} primeiros dias do Cenário A (1 a 7). */

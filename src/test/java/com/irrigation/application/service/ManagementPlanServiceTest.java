@@ -7,6 +7,7 @@ import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.exception.BusinessRuleException;
 import com.irrigation.domain.exception.EntityNotFoundException;
 import com.irrigation.domain.model.ManagementPlan;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
 import com.irrigation.support.InMemoryAreaRepository;
@@ -57,7 +58,7 @@ class ManagementPlanServiceTest {
     }
 
     private ManagementPlanInput input(LocalDate start, LocalDate end) {
-        return new ManagementPlanInput(cropId, soilId, start, end, bd("0.5"), bd("10"), bd("4"));
+        return new ManagementPlanInput(cropId, soilId, start, end, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
     }
 
     private static List<String> fields(ValidationFailedException e) {
@@ -80,7 +81,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createReportsEveryInvalidFieldAtOnce() {
-        ManagementPlanInput in = new ManagementPlanInput(null, null, null, null, null, null, null);
+        ManagementPlanInput in = new ManagementPlanInput(null, null, null, null, null, null, null, "SPRINKLER");
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
@@ -92,7 +93,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createRejectsOutOfRangeFactorZeroRateAndTrAboveTen() {
-        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("1.5"), bd("0"), bd("11"));
+        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("1.5"), bd("0"), bd("11"), "SPRINKLER");
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
@@ -103,7 +104,7 @@ class ManagementPlanServiceTest {
     @Test
     void createRejectsMissingZeroFractionalAndHugeTr() {
         for (java.math.BigDecimal invalid : new java.math.BigDecimal[]{null, bd("0"), bd("2.5"), bd("1E+400")}) {
-            ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), invalid);
+            ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), invalid, "SPRINKLER");
 
             assertThatThrownBy(() -> service.create(areaId, in))
                     .isInstanceOfSatisfying(ValidationFailedException.class, e ->
@@ -117,7 +118,7 @@ class ManagementPlanServiceTest {
         for (String valid : new String[]{"1", "10", "4.0"}) {
             UUID otherArea = areas.save(TestData.area()).getId();
             ManagementPlanOutput out = service.create(otherArea,
-                    new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), bd(valid)));
+                    new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), bd(valid), "SPRINKLER"));
 
             assertThat(out.minIrrigationIntervalDays()).isEqualTo(new java.math.BigDecimal(valid).intValue());
         }
@@ -147,7 +148,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createWithUnknownCropIs404() {
-        ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START, null, bd("0.5"), bd("10"), bd("4"));
+        ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -157,7 +158,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createWithUnknownSoilIs404() {
-        ManagementPlanInput in = new ManagementPlanInput(cropId, UUID.randomUUID(), START, null, bd("0.5"), bd("10"), bd("4"));
+        ManagementPlanInput in = new ManagementPlanInput(cropId, UUID.randomUUID(), START, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -167,7 +168,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void validationErrorWinsOverMissingArea() {
-        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, null, bd("10"), bd("4"));
+        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, null, bd("10"), bd("4"), "SPRINKLER");
 
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), in))
                 .isInstanceOf(ValidationFailedException.class);
@@ -177,7 +178,7 @@ class ManagementPlanServiceTest {
     void missingResourceWinsOverBusinessRule() {
         service.create(areaId, input(START, null));
         ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START.plusDays(10), null,
-                bd("0.5"), bd("10"), bd("4"));
+                bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
 
         assertThatThrownBy(() -> service.create(areaId, in)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -240,7 +241,7 @@ class ManagementPlanServiceTest {
         plans.registerBalance(plan.id(), START.plusDays(6));
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, null, null, null, bd("0.7"), bd("15"), bd("7")));
+                new ManagementPlanInput(null, null, null, null, bd("0.7"), bd("15"), bd("7"), "SPRINKLER"));
 
         assertThat(out.minIrrigationIntervalDays()).isEqualTo(7);
         assertThat(out.fFactor()).isEqualByComparingTo("0.7");
@@ -256,7 +257,7 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, null, null, null, null, bd("501"), bd("2.5"))))
+                new ManagementPlanInput(null, null, null, null, null, bd("501"), bd("2.5"), "SPRINKLER")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactlyInAnyOrder("fFactor", "sprinklerRateMmPerHour",
                                 "minIrrigationIntervalDays"));
@@ -268,7 +269,7 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, null, null, null, bd("0.5"), bd("10"), null)))
+                new ManagementPlanInput(null, null, null, null, bd("0.5"), bd("10"), null, "SPRINKLER")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("minIrrigationIntervalDays"));
         assertThat(plans.findById(plan.id()).orElseThrow().getMinIrrigationInterval().value()).isEqualTo(4);
@@ -298,10 +299,10 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(UUID.randomUUID(), null, null, null, bd("0.5"), bd("10"), bd("4"))))
+                new ManagementPlanInput(UUID.randomUUID(), null, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
                 .isInstanceOf(EntityNotFoundException.class).hasMessageContaining("Cultura");
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, UUID.randomUUID(), null, null, bd("0.5"), bd("10"), bd("4"))))
+                new ManagementPlanInput(null, UUID.randomUUID(), null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
                 .isInstanceOf(EntityNotFoundException.class).hasMessageContaining("Solo");
     }
 
@@ -315,10 +316,10 @@ class ManagementPlanServiceTest {
         when(soils.existsById(newSoil)).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(newCrop, null, null, null, bd("0.5"), bd("10"), bd("4"))))
+                new ManagementPlanInput(newCrop, null, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("balanços");
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, newSoil, null, null, bd("0.5"), bd("10"), bd("4"))))
+                new ManagementPlanInput(null, newSoil, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
                 .isInstanceOf(BusinessRuleException.class);
         ManagementPlan stored = plans.findById(plan.id()).orElseThrow();
         assertThat(stored.getCropId()).isEqualTo(cropId);
@@ -334,7 +335,7 @@ class ManagementPlanServiceTest {
         when(soils.existsById(newSoil)).thenReturn(true);
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
-                new ManagementPlanInput(newCrop, newSoil, null, null, bd("0.5"), bd("10"), bd("4")));
+                new ManagementPlanInput(newCrop, newSoil, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER"));
 
         assertThat(out.cropId()).isEqualTo(newCrop);
         assertThat(out.soilProfileId()).isEqualTo(newSoil);
@@ -346,7 +347,7 @@ class ManagementPlanServiceTest {
         plans.registerBalance(plan.id(), START);
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
-                new ManagementPlanInput(cropId, soilId, START, null, bd("0.6"), bd("10"), bd("4")));
+                new ManagementPlanInput(cropId, soilId, START, null, bd("0.6"), bd("10"), bd("4"), "SPRINKLER"));
 
         assertThat(out.fFactor()).isEqualByComparingTo("0.6");
     }
@@ -426,6 +427,108 @@ class ManagementPlanServiceTest {
 
         assertThatThrownBy(() -> service.update(areaId, first.id(), input(null, LocalDate.of(2026, 4, 10))))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("sobrepõe");
+    }
+
+    // ------------------------------------------------- sistema de irrigação
+
+    private ManagementPlanInput inputWithSystem(java.math.BigDecimal tr, String system) {
+        return new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), tr, system);
+    }
+
+    @Test
+    void createStoresAndReturnsTheIrrigationSystem() {
+        UUID otherArea = areas.save(TestData.area()).getId();
+
+        ManagementPlanOutput pivot = service.create(areaId, inputWithSystem(bd("4"), "CENTER_PIVOT"));
+        ManagementPlanOutput sprinkler = service.create(otherArea, inputWithSystem(bd("4"), "SPRINKLER"));
+
+        assertThat(pivot.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        assertThat(plans.findById(pivot.id()).orElseThrow().getIrrigationSystem())
+                .isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        assertThat(sprinkler.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
+    }
+
+    @Test
+    void createRejectsMissingOrInvalidIrrigationSystem() {
+        for (String invalid : new String[]{null, "DRIP", "sprinkler", ""}) {
+            assertThatThrownBy(() -> service.create(areaId, inputWithSystem(bd("4"), invalid)))
+                    .isInstanceOfSatisfying(ValidationFailedException.class, e ->
+                            assertThat(fields(e)).containsExactly("irrigationSystem"));
+        }
+        assertThat(plans.count()).isZero();
+    }
+
+    @Test
+    void createAccumulatesIrrigationSystemViolationWithMissingTr() {
+        assertThatThrownBy(() -> service.create(areaId, inputWithSystem(null, "DRIP")))
+                .isInstanceOfSatisfying(ValidationFailedException.class, e ->
+                        assertThat(fields(e)).containsExactlyInAnyOrder("minIrrigationIntervalDays", "irrigationSystem"));
+        assertThat(plans.count()).isZero();
+    }
+
+    @Test
+    void updateChangesTheIrrigationSystemBothWays() {
+        ManagementPlanOutput plan = createActive();
+
+        ManagementPlanOutput pivot = service.update(areaId, plan.id(), inputWithSystem(bd("4"), "CENTER_PIVOT"));
+        assertThat(pivot.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+
+        ManagementPlanOutput back = service.update(areaId, plan.id(), inputWithSystem(bd("4"), "SPRINKLER"));
+        assertThat(back.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
+    }
+
+    @Test
+    void updateRejectsMissingOrInvalidIrrigationSystemAndKeepsThePlan() {
+        ManagementPlanOutput plan = createActive();
+
+        for (String invalid : new String[]{null, "DRIP"}) {
+            assertThatThrownBy(() -> service.update(areaId, plan.id(), inputWithSystem(bd("4"), invalid)))
+                    .isInstanceOfSatisfying(ValidationFailedException.class, e ->
+                            assertThat(fields(e)).containsExactly("irrigationSystem"));
+        }
+        assertThat(plans.findById(plan.id()).orElseThrow().getIrrigationSystem())
+                .isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
+    }
+
+    @Test
+    void updateAccumulatesIrrigationSystemViolationWithMissingTr() {
+        ManagementPlanOutput plan = createActive();
+
+        assertThatThrownBy(() -> service.update(areaId, plan.id(), inputWithSystem(null, "DRIP")))
+                .isInstanceOfSatisfying(ValidationFailedException.class, e ->
+                        assertThat(fields(e)).containsExactlyInAnyOrder("minIrrigationIntervalDays", "irrigationSystem"));
+    }
+
+    @Test
+    void changingTheIrrigationSystemWithBalancesIsNotRefused() {
+        ManagementPlanOutput plan = createActive();
+        plans.registerBalance(plan.id(), START.plusDays(3));
+
+        ManagementPlanOutput out = service.update(areaId, plan.id(), inputWithSystem(bd("4"), "CENTER_PIVOT"));
+
+        assertThat(out.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        assertThat(plans.hasBalances(plan.id())).isTrue();
+    }
+
+    @Test
+    void changingCropAndSoilWithBalancesIsStillRefusedWhenTheSystemChangesToo() {
+        ManagementPlanOutput plan = createActive();
+        plans.registerBalance(plan.id(), START);
+        UUID newCrop = UUID.randomUUID();
+        UUID newSoil = UUID.randomUUID();
+        when(crops.existsById(newCrop)).thenReturn(true);
+        when(soils.existsById(newSoil)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(areaId, plan.id(),
+                new ManagementPlanInput(newCrop, null, null, null, bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT")))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.update(areaId, plan.id(),
+                new ManagementPlanInput(null, newSoil, null, null, bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT")))
+                .isInstanceOf(BusinessRuleException.class);
+        ManagementPlan stored = plans.findById(plan.id()).orElseThrow();
+        assertThat(stored.getCropId()).isEqualTo(cropId);
+        assertThat(stored.getSoilProfileId()).isEqualTo(soilId);
+        assertThat(stored.getIrrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
     }
 
     // -------------------------------------------------------------- consulta

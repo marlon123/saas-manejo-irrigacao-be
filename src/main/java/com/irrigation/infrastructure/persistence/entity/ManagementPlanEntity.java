@@ -1,7 +1,10 @@
 package com.irrigation.infrastructure.persistence.entity;
 
 import jakarta.persistence.Column;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -45,6 +48,10 @@ public class ManagementPlanEntity {
     @Column(name = "min_irrigation_interval_days", nullable = false)
     private int minIrrigationIntervalDays;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "irrigation_system", nullable = false, length = 20)
+    private ManagementPlanIrrigationSystem irrigationSystem;
+
     protected ManagementPlanEntity() {
         // exigido pelo JPA
     }
@@ -68,6 +75,11 @@ public class ManagementPlanEntity {
     public int getMinIrrigationIntervalDays() { return minIrrigationIntervalDays; }
     public void setMinIrrigationIntervalDays(int minIrrigationIntervalDays) {
         this.minIrrigationIntervalDays = minIrrigationIntervalDays;
+    }
+
+    public ManagementPlanIrrigationSystem getIrrigationSystem() { return irrigationSystem; }
+    public void setIrrigationSystem(ManagementPlanIrrigationSystem irrigationSystem) {
+        this.irrigationSystem = irrigationSystem;
     }
 
     public static ManagementPlanEntity newInstance() {
