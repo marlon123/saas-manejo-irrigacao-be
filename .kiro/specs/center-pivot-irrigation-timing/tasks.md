@@ -206,36 +206,36 @@ Regras que valem para todas as fases:
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências (inclusive a divergência entre o LA copiado e a lâmina escolhida no reprocessamento). Aguardar a aprovação do usuário antes da Fase 4.
     - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 4. Fase 4: Persistência do pivô no balanço (migração V11)
-  - [ ] 4.1 Criar a migração `V11__pivot_timing.sql`
+- [x] 4. Fase 4: Persistência do pivô no balanço (migração V11)
+  - [x] 4.1 Criar a migração `V11__pivot_timing.sql`
     - Aditiva: `ADD COLUMN` de `pivot_timing_status VARCHAR(30)`, `pivot_speed_percent INTEGER`, `pivot_depth_mm NUMERIC(5,1)` e `pivot_lap_time_hours NUMERIC(6,2)`, mais `irrigation_system VARCHAR(20)` (sistema do plano no momento do cálculo, DD-14), todas anuláveis, sem `UPDATE`, sem backfill, sem renomear nem remover colunas.
     - Constraints do design: `chk_daily_water_balance_pivot_all_or_none`, `chk_daily_water_balance_pivot_status`, `chk_daily_water_balance_pivot_values`, `chk_daily_water_balance_pivot_reirrigation`, `chk_daily_water_balance_pivot_operating_time`, `chk_daily_water_balance_irrigation_system` (somente `SPRINKLER`, `CENTER_PIVOT` ou nulo) e `chk_daily_water_balance_pivot_system` (resultado do pivô presente exige `irrigation_system = 'CENTER_PIVOT'`). Nenhum nome contém `manual_irrigation`.
     - Não alterar o trigger de imutabilidade da V6 (a comparação por `to_jsonb` já cobre as colunas novas, inclusive `irrigation_system`).
     - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.7, 8.2, 12.3, 12.4, 12.5, 12.8_
 
-  - [ ] 4.2 Mapear as colunas na entidade e no mapeador de persistência do balanço
+  - [x] 4.2 Mapear as colunas na entidade e no mapeador de persistência do balanço
     - `DailyWaterBalanceEntity`: campo `irrigationSystem` (`@Enumerated(EnumType.STRING)`, `@Column(name = "irrigation_system", length = 20)`, `updatable = false`, anulável) e quatro campos do pivô `updatable = false`, anuláveis (`pivotTimingStatus` com `length = 30`, `pivotSpeedPercent`, `pivotDepthMm` com `precision = 5, scale = 1`, `pivotLapTimeHours` com `precision = 6, scale = 2`), com getters e setters no estilo da classe.
     - `DailyWaterBalancePersistenceMapper`: `toEntity` grava `irrigationSystem` do resultado (nulo se nulo) e as quatro colunas do pivô quando `pivotTiming != null`, senão deixa as do pivô nulas; `toDomain` devolve `irrigationSystem` como lido, sem inferir valor quando nulo (balanços "1.0", "2.0" e "3.0"), devolve `pivotTiming` nulo quando o status é nulo e, senão, reconstrói o `PivotTimingResult` com os valores lidos, sem consultar a tabela. Atualizar o Javadoc da classe.
     - O repositório JPA e o adaptador não mudam. Gravação na mesma operação atômica do balanço.
     - _Requirements: 6.1, 6.6, 6.7, 8.1, 12.1, 12.10_
 
-  - [ ] 4.3 Escrever testes do mapeamento de persistência do balanço (Propriedade 11)
+  - [x] 4.3 Escrever testes do mapeamento de persistência do balanço (Propriedade 11)
     - `PivotTimingPersistenceMapperPropertyTest` (jqwik): as 19 linhas com `CONFIGURATION_FOUND`, a configuração máxima com `REIRRIGATION_REQUIRED` e balanços sem `pivotTiming`, com `irrigationSystem` `SPRINKLER`, `CENTER_PIVOT` ou nulo (pivô presente só com `CENTER_PIVOT`); ida e volta com valores e escalas iguais e o mesmo `irrigationSystem`, inclusive nulo.
     - **Property 11: Ida e volta do mapeamento de persistência do pivô**
     - **Validates: Requirements 6.6, 7.2, 12.12**
     - Atualizar `DailyWaterBalancePersistenceMapperTest`: colunas gravadas e lidas, e entidade sem as colunas devolvendo `pivotTiming` e `irrigationSystem` nulos.
     - _Requirements: 6.1, 6.6, 8.1, 12.10, 12.12_
 
-  - [ ] 4.4 Escrever `PivotTimingMigrationIntegrationTest`
+  - [x] 4.4 Escrever `PivotTimingMigrationIntegrationTest`
     - Testcontainers (PostgreSQL 16, `@Tag("integration")`, base `PostgresIntegrationTest`): V11 aplicada sobre balanços "1.0", "2.0" e "3.0" (cinco colunas nulas, nenhuma revisão nova, leitura com `pivotTiming` e `irrigationSystem` nulos e `operatingTime` como gravado).
     - Inserts válidos; status inválido; colunas parcialmente preenchidas; `REIRRIGATION_REQUIRED` com valores diferentes da configuração máxima; pivô em dia não recomendado; `operating_time_hours` diferente do tempo de volta; `irrigation_system` fora de `SPRINKLER` e `CENTER_PIVOT` recusado; resultado do pivô com `irrigation_system` nulo ou `SPRINKLER` recusado; `UPDATE` de cada coluna do pivô e de `irrigation_system` recusado pelo trigger de imutabilidade.
     - _Requirements: 6.2, 6.3, 6.4, 6.5, 8.1, 8.2, 9.4, 9.16, 12.3, 12.4, 12.5, 12.8, 12.10_
 
-  - [ ] 4.5 Escrever ida e volta de `pivotTiming` pelo banco
+  - [x] 4.5 Escrever ida e volta de `pivotTiming` pelo banco
     - Em `DailyWaterBalancePersistenceIntegrationTest` (ou teste de integração equivalente já existente para o repositório de balanço): gravar e ler `pivotTiming` com escalas preservadas e `irrigationSystem` (`SPRINKLER`, `CENTER_PIVOT` e nulo), com e sem resultado do pivô.
     - _Requirements: 6.1, 6.6, 6.7, 12.12_
 
-  - [ ] 4.6 Verificação da Fase 4
+  - [x] 4.6 Verificação da Fase 4
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências. Aguardar a aprovação do usuário antes da Fase 5.
     - Ensure all tests pass, ask the user if questions arise.
 

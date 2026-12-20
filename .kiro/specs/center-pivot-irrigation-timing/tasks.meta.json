@@ -7,6 +7,10 @@
     "3.7 Escrever teste de propriedade do reprocessamento por plano (Propriedade 17)": {
       "status": "passed",
       "lastRunTimestamp": 1797719125882
+    },
+    "4.3 Escrever testes do mapeamento de persistência do balanço (Propriedade 11)": {
+      "status": "passed",
+      "lastRunTimestamp": 1797775118490
     }
   },
   "executionHistory": {
@@ -377,6 +381,85 @@
         "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
         "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
         "timestamp": 1797720465247
+      }
+    ],
+    "4.1 Criar a migração `V11__pivot_timing.sql`": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797774084919
+      },
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797774436083
+      }
+    ],
+    "4.2 Mapear as colunas na entidade e no mapeador de persistência do balanço": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797774446334
+      },
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797774905669
+      }
+    ],
+    "4.3 Escrever testes do mapeamento de persistência do balanço (Propriedade 11)": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797774912816
+      },
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797775128215
+      }
+    ],
+    "4.4 Escrever `PivotTimingMigrationIntegrationTest`": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797775133971
+      },
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797778686954
+      }
+    ],
+    "4.5 Escrever ida e volta de `pivotTiming` pelo banco": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797778695634
+      },
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797779021490
+      }
+    ],
+    "4.6 Verificação da Fase 4": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797779028329
+      },
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797779540725
+      }
+    ],
+    "4. Fase 4: Persistência do pivô no balanço (migração V11)": [
+      {
+        "executionId": "e2ff93c1-da85-4e76-9f80-1377187b264a",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797779540865
       }
     ]
   }

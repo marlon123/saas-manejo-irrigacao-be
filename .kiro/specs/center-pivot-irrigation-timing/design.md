@@ -365,10 +365,13 @@ ALTER TABLE daily_water_balance
     ADD CONSTRAINT chk_daily_water_balance_irrigation_system CHECK (
         irrigation_system IS NULL OR irrigation_system IN ('SPRINKLER', 'CENTER_PIVOT'));
 
--- Resultado do pivô presente exige sistema CENTER_PIVOT (Req 12.5)
+-- Resultado do pivô presente exige sistema CENTER_PIVOT na própria linha (Req 12.5).
+-- O PostgreSQL aceita um CHECK cujo resultado é NULL. Com irrigation_system nulo, a
+-- comparação direta "= 'CENTER_PIVOT'" resultaria em NULL e deixaria passar um resultado do
+-- pivô sem sistema gravado; IS NOT DISTINCT FROM devolve falso nesse caso e recusa a linha.
 ALTER TABLE daily_water_balance
     ADD CONSTRAINT chk_daily_water_balance_pivot_system CHECK (
-        pivot_timing_status IS NULL OR irrigation_system = 'CENTER_PIVOT');
+        pivot_timing_status IS NULL OR irrigation_system IS NOT DISTINCT FROM 'CENTER_PIVOT');
 
 -- Tudo ou nada (Req 6.3)
 ALTER TABLE daily_water_balance
@@ -409,7 +412,8 @@ Pontos de atenção:
 - **Imutabilidade (Req 6.5):** o trigger `trg_daily_water_balance_no_update` compara a linha inteira (menos `is_current`) por `to_jsonb`, então as cinco colunas novas (as quatro do pivô e `irrigation_system`) já ficam protegidas sem mudar a função (Req 6.5 e 12.8). O teste de integração confirma com `UPDATE` de cada coluna.
 - **Comparação numérica:** `operating_time_hours` é `NUMERIC(24,10)` e `pivot_lap_time_hours` é `NUMERIC(6,2)`. O PostgreSQL compara `NUMERIC` pelo valor, então `74.4000000000 = 74.40` é verdadeiro.
 - **Sem backfill e sem recriação:** balanços "1.0", "2.0" e "3.0" ficam com as quatro colunas nulas e continuam legíveis (Req 8.1 e 8.2).
-- **Vínculo com o tipo do plano:** um `CHECK` não pode consultar `management_plans`. Por isso o balanço grava o próprio `irrigation_system` (DD-14), e as constraints `chk_daily_water_balance_irrigation_system` (valores `SPRINKLER`, `CENTER_PIVOT` ou nulo) e `chk_daily_water_balance_pivot_system` (resultado do pivô presente exige `irrigation_system = 'CENTER_PIVOT'`) verificam a coerência dentro da própria linha. Que o valor gravado seja o do plano do dia é garantido pelo serviço (propriedades 7, 17 e 18).
+- **Vínculo com o tipo do plano:** um `CHECK` não pode consultar `management_plans`. Por isso o balanço grava o próprio `irrigation_system` (DD-14), e as constraints `chk_daily_water_balance_irrigation_system` (valores `SPRINKLER`, `CENTER_PIVOT` ou nulo) e `chk_daily_water_balance_pivot_system` (resultado do pivô presente exige `irrigation_system IS NOT DISTINCT FROM 'CENTER_PIVOT'`, de modo que o sistema nulo é recusado) verificam a coerência dentro da própria linha. Que o valor gravado seja o do plano do dia é garantido pelo serviço (propriedades 7, 17 e 18).
+- **NULL nas demais constraints do pivô:** `chk_daily_water_balance_pivot_values`, `chk_daily_water_balance_pivot_reirrigation` e `chk_daily_water_balance_pivot_operating_time` não aceitam NULL indevidamente. A `chk_daily_water_balance_pivot_all_or_none` exige as quatro colunas do pivô preenchidas quando o status está presente, e `irrigation_recommended` e `operating_time_hours` são `NOT NULL` desde a V6. Assim, nenhuma comparação dessas constraints resulta em NULL para uma linha com resultado do pivô.
 - **Balanços anteriores:** `irrigation_system` fica nulo em balanços "1.0", "2.0" e "3.0", sem backfill. Não se infere o valor pelo `operating_time_hours` nem pelo plano atual (Req 12.10). A coluna é anulável de propósito: não existe valor correto para esses dias.
 - **A constraint de coerência com `operating_time_hours` é uma salvaguarda adicional**, além do exigido nos requisitos. Se o usuário preferir, ela sai sem afetar os demais requisitos. A V6 já tem `chk_daily_water_balance_operating_time` (`>= 0`), por isso o nome novo leva `pivot_`.
 - **Ordem:** a V11 é aplicada depois da V10. Como o Flyway é linear, não há dependência funcional entre as duas, mas o código novo precisa das duas no mesmo release (`ddl-auto: validate`).
@@ -550,7 +554,7 @@ A seleção do pivô e a conversão do tipo de sistema são funções puras com 
 
 ### Property 3: Invariância sob o arredondamento a 1 casa
 
-*For any* DH positivo, `select(DH)` é igual a `select(DH arredondado a 1 casa, HALF_UP, em uma etapa)`. Em particular, DH de 2,25 devolve a mesma configuração que 2,3 e DH de 2,2499 devolve a mesma que 2,2.
+*For any* DH positivo, `select(DH)` é igual a `select(DH arredondado a 1 casa, HALF_UP, em uma etapa)`. Em particular, DH de 2,25 devolve a mesma configuração que 2,3 e DH de 2,2499 devolve a mesma que 2,2. Ressalva: a igualdade vale apenas quando o DH arredondado é positivo. Para 0 < DH < 0,05 o DH arredondado é 0,0 e `select(0,0)` seria rejeitado (Propriedade 6); nesse intervalo o resultado é a primeira linha da tabela (100%, 2,2 mm, 7,44 h). O teste `PivotTimingSelectionPropertyTest` trata o intervalo separadamente.
 
 **Validates: Requirements 2.2, 2.3**
 
@@ -688,6 +692,8 @@ A abordagem por propriedades se aplica às Propriedades 1 a 18 porque são funç
 | `LegacyAreaTypeIndependencePropertyTest` | 16 | `WaterBalanceService` com repositórios em memória; área com qualquer `IrrigationSystemType` ou nulo; mesmo plano e mesmos dados diários. |
 | `RecordedIrrigationSystemPropertyTest` | 18 | Cadeia de dois ou três planos sequenciais com sistemas gerados, dias recomendados e não recomendados, `calculate` seguido de `reprocess` com repositórios em memória; verifica o `irrigationSystem` de cada revisão e o da revisão substituída. |
 | `PivotReprocessPerPlanPropertyTest` | 17 | Dois ou três planos sequenciais com sistemas gerados, cadeia de dias já calculados, `reprocess` com repositórios em memória (o `InMemoryDailyWaterBalanceRepository` existente e dublês de plano, solo, cultura e meteorologia). |
+
+**Cobertura dos geradores:** as Propriedades 17 e 18 verificam a distribuição dos casos com o jqwik (`Statistics`), exigindo no mínimo 10% para cada caso: dia recomendado em `CENTER_PIVOT`, dia recomendado em `SPRINKLER` e dia não recomendado. Assim as propriedades não passam de forma vazia. A Propriedade 10 gera sempre um resultado de pivô (DH recomendado entre 0,1 e 120 mm), em vez de descartar entradas sem recomendação.
 
 **Extração para testabilidade:** `applyOperatingTime` e `laAlreadyRecorded` ficam como métodos estáticos de pacote em `WaterBalanceService`. As propriedades 7 a 9 e 13 rodam sem Spring nem repositórios; as 16, 17 e 18 usam o serviço completo com repositórios em memória (sem Spring e sem banco).
 

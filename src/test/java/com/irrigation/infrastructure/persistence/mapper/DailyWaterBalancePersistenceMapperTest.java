@@ -1,6 +1,10 @@
 package com.irrigation.infrastructure.persistence.mapper;
 
 import com.irrigation.domain.model.DailyWaterBalance;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
+import com.irrigation.domain.waterbalance.PivotConfiguration;
+import com.irrigation.domain.waterbalance.PivotTimingResult;
+import com.irrigation.domain.waterbalance.PivotTimingStatus;
 import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
@@ -343,6 +347,68 @@ class DailyWaterBalancePersistenceMapperTest {
 
         assertThatThrownBy(() -> mapper.toEntity(balance(legacy, result, 1, true)))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("toEntity grava as colunas do pivô e o sistema, e toDomain as lê de volta")
+    void pivotColumnsAreWrittenAndRead() {
+        PivotConfiguration configuration = new PivotConfiguration(85, bd("2.6"), bd("8.75"));
+        PivotTimingResult pivot = new PivotTimingResult(PivotTimingStatus.CONFIGURATION_FOUND, configuration);
+        BigDecimal afdInitial = bd("20.0000000000000");
+        WaterBalanceResult result = new WaterBalanceResult(
+                bd("5.0000000000000"), bd("82.3500000000000"), afdInitial, bd("14.0000000000000"),
+                bd("6.0000000000000"), bd("6.0"), true, null, bd("8.7500000000"),
+                pivot, ManagementPlanIrrigationSystem.CENTER_PIVOT);
+
+        DailyWaterBalanceEntity entity = mapper.toEntity(balance(inputs(false, afdInitial), result, 1, true));
+
+        assertThat(entity.getIrrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        assertThat(entity.getPivotTimingStatus()).isEqualTo("CONFIGURATION_FOUND");
+        assertThat(entity.getPivotSpeedPercent()).isEqualTo(85);
+        assertThat(entity.getPivotDepthMm()).isEqualTo(bd("2.6"));
+        assertThat(entity.getPivotLapTimeHours()).isEqualTo(bd("8.75"));
+
+        DailyWaterBalance restored = mapper.toDomain(entity);
+        assertThat(restored.result().pivotTiming()).isEqualTo(pivot);
+        assertThat(restored.result().irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+    }
+
+    @Test
+    @DisplayName("toEntity de balanço com SPRINKLER e sem pivô deixa as quatro colunas do pivô nulas")
+    void sprinklerBalanceLeavesPivotColumnsNull() {
+        BigDecimal afdInitial = bd("20.0000000000000");
+        WaterBalanceResult result = new WaterBalanceResult(
+                bd("5.0000000000000"), bd("82.3500000000000"), afdInitial, bd("14.0000000000000"),
+                bd("6.0000000000000"), bd("6.0"), true, null, bd("0.4800000000"),
+                null, ManagementPlanIrrigationSystem.SPRINKLER);
+
+        DailyWaterBalanceEntity entity = mapper.toEntity(balance(inputs(false, afdInitial), result, 1, true));
+
+        assertThat(entity.getIrrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
+        assertThat(entity.getPivotTimingStatus()).isNull();
+        assertThat(entity.getPivotSpeedPercent()).isNull();
+        assertThat(entity.getPivotDepthMm()).isNull();
+        assertThat(entity.getPivotLapTimeHours()).isNull();
+        assertThat(mapper.toDomain(entity).result().irrigationSystem())
+                .isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
+    }
+
+    @Test
+    @DisplayName("toDomain de entidade sem as colunas novas devolve pivotTiming e irrigationSystem nulos")
+    void toDomainOfEntityWithoutPivotColumnsHasNullPivotAndSystem() {
+        BigDecimal afdInitial = bd("20.0000000000000");
+        WaterBalanceResult result = new WaterBalanceResult(
+                bd("5.0000000000000"), bd("82.3500000000000"), afdInitial, bd("14.0000000000000"),
+                bd("6.0000000000000"), true, null, bd("0.4800000000"));
+        DailyWaterBalanceEntity entity = mapper.toEntity(balance(inputs(false, afdInitial), result, 1, true));
+
+        DailyWaterBalance restored = mapper.toDomain(entity);
+
+        assertThat(entity.getIrrigationSystem()).isNull();
+        assertThat(entity.getPivotTimingStatus()).isNull();
+        assertThat(restored.result().pivotTiming()).isNull();
+        assertThat(restored.result().irrigationSystem()).isNull();
+        assertSameValue(restored.result().operatingTimeHours(), bd("0.4800000000"));
     }
 
     @Test

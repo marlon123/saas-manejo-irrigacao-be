@@ -14,6 +14,9 @@ import com.irrigation.domain.model.valueobjects.RootDepth;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import com.irrigation.domain.waterbalance.CycleContext;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
+import com.irrigation.domain.waterbalance.PivotConfiguration;
+import com.irrigation.domain.waterbalance.PivotTimingResult;
+import com.irrigation.domain.waterbalance.PivotTimingStatus;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 import com.irrigation.infrastructure.persistence.entity.DailyWaterBalanceEntity;
@@ -39,6 +42,14 @@ import java.time.ZoneOffset;
  * V9 têm a coluna nula e são lidas como LA = 0. Balanço legado (V6, {@code cycle_day} nulo) é lido
  * com contexto nulo e o {@code cycle_day_tr} antigo não é exposto. A gravação de balanço sem
  * contexto lança {@link IllegalStateException}.
+ *
+ * <p>O sistema de irrigação do plano no momento do cálculo é gravado em {@code irrigation_system} e
+ * o tempo de volta do pivô em {@code pivot_timing_status}, {@code pivot_speed_percent},
+ * {@code pivot_depth_mm} e {@code pivot_lap_time_hours} (V11), na mesma gravação do balanço. As
+ * quatro colunas do pivô ficam nulas quando o resultado não tem {@code pivotTiming}. Na leitura,
+ * {@code irrigationSystem} é devolvido como gravado, sem inferência quando nulo (balanços das
+ * versões 1.0, 2.0 e 3.0), e {@code pivotTiming} é reconstruído só com os valores das colunas, sem
+ * consultar a tabela do pivô; status nulo devolve {@code pivotTiming} nulo.
  */
 @Component
 public class DailyWaterBalancePersistenceMapper {
@@ -78,7 +89,9 @@ public class DailyWaterBalancePersistenceMapper {
                 entity.getAppliedDepth() == null ? BigDecimal.ZERO : entity.getAppliedDepth(),
                 entity.isIrrigationRecommended(),
                 reason,
-                entity.getOperatingTimeHours());
+                entity.getOperatingTimeHours(),
+                toPivotTiming(entity),
+                entity.getIrrigationSystem());
 
         return new DailyWaterBalance(
                 entity.getId(),
@@ -94,6 +107,19 @@ public class DailyWaterBalancePersistenceMapper {
                 entity.getMethodologyVersion(),
                 entity.getRevision(),
                 entity.isCurrent());
+    }
+
+    /** Sem status gravado não há resultado do pivô; senão reconstrói só com os valores lidos. */
+    private static PivotTimingResult toPivotTiming(DailyWaterBalanceEntity entity) {
+        if (entity.getPivotTimingStatus() == null) {
+            return null;
+        }
+        return new PivotTimingResult(
+                PivotTimingStatus.valueOf(entity.getPivotTimingStatus()),
+                new PivotConfiguration(
+                        entity.getPivotSpeedPercent(),
+                        entity.getPivotDepthMm(),
+                        entity.getPivotLapTimeHours()));
     }
 
     /** Balanço legado (sem {@code cycle_day}) devolve contexto nulo e ignora {@code cycle_day_tr}. */
@@ -148,6 +174,14 @@ public class DailyWaterBalancePersistenceMapper {
         entity.setNoRecommendationReason(
                 out.noRecommendationReason() == null ? null : out.noRecommendationReason().name());
         entity.setOperatingTimeHours(out.operatingTimeHours());
+        entity.setIrrigationSystem(out.irrigationSystem());
+        PivotTimingResult pivot = out.pivotTiming();
+        if (pivot != null) {
+            entity.setPivotTimingStatus(pivot.status().name());
+            entity.setPivotSpeedPercent(pivot.speedPercent());
+            entity.setPivotDepthMm(pivot.depthMm());
+            entity.setPivotLapTimeHours(pivot.lapTimeHours());
+        }
 
         entity.setCalculatedAt(java.time.LocalDateTime.ofInstant(balance.calculatedAt(), ZoneOffset.UTC));
         entity.setMethodologyId(balance.methodologyId());

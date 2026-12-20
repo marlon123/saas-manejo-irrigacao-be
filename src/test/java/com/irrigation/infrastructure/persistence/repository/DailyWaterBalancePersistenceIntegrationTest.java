@@ -25,6 +25,10 @@ import com.irrigation.domain.repository.DailyWaterBalanceRepository;
 import com.irrigation.domain.repository.ManagementPlanRepository;
 import com.irrigation.domain.repository.PageRequest;
 import com.irrigation.domain.repository.SoilProfileRepository;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
+import com.irrigation.domain.waterbalance.PivotConfiguration;
+import com.irrigation.domain.waterbalance.PivotTimingResult;
+import com.irrigation.domain.waterbalance.PivotTimingStatus;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 import com.irrigation.support.PostgresIntegrationTest;
@@ -400,6 +404,89 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         assertThat(translated).isNotNull();
         assertThat(translated.getMessage()).contains(f.planId().toString()).contains("balanços hídricos");
         assertThat(count("management_plans")).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Tempo de volta do pivô e sistema de irrigação (Req 6.1, 6.6, 6.7, 12.12)
+    // ------------------------------------------------------------------------------------
+
+    private DailyWaterBalance withResult(Fixture f, LocalDate date, WaterBalanceResult result) {
+        DailyWaterBalance base = balance(f, date, 1, true);
+        return new DailyWaterBalance(UUID.randomUUID(), f.areaId(), date, f.cropId(), f.soilId(), f.planId(),
+                base.inputs(), result, base.calculatedAt(), base.methodologyId(), base.methodologyVersion(), 1,
+                true);
+    }
+
+    private WaterBalanceResult recommendedResult(ManagementPlanIrrigationSystem system) {
+        return new WaterBalanceResult(bd("5"), bd("72"), bd("40"), bd("30"), bd("10"), bd("10"), true, null,
+                bd("1.5"), null, system);
+    }
+
+    private void assertPivotRoundTrip(PivotTimingStatus status, int speed, String depth, String lap) {
+        Fixture f = fixture();
+        PivotTimingResult pivot = new PivotTimingResult(status,
+                new PivotConfiguration(speed, new BigDecimal(depth), new BigDecimal(lap)));
+        WaterBalanceResult result = recommendedResult(ManagementPlanIrrigationSystem.CENTER_PIVOT)
+                .withPivotTiming(pivot);
+        DailyWaterBalance original = withResult(f, DAY, result);
+
+        DailyWaterBalance returned = balances.insert(original);
+        DailyWaterBalance found = balances.findCurrent(f.areaId(), DAY).orElseThrow();
+
+        for (DailyWaterBalance actual : List.of(returned, found)) {
+            WaterBalanceResult r = actual.result();
+            assertThat(r.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+            assertThat(r.pivotTiming().status()).isEqualTo(status);
+            assertThat(r.pivotTiming().speedPercent()).isEqualTo(speed);
+            assertThat(r.pivotTiming().depthMm()).isEqualTo(new BigDecimal(depth));
+            assertThat(r.pivotTiming().depthMm().scale()).isEqualTo(1);
+            assertThat(r.pivotTiming().lapTimeHours()).isEqualTo(new BigDecimal(lap));
+            assertThat(r.pivotTiming().lapTimeHours().scale()).isEqualTo(2);
+            assertThat(r.operatingTimeHours()).isEqualByComparingTo(new BigDecimal(lap));
+            assertThat(r.operatingTimeHours())
+                    .isEqualByComparingTo(r.pivotTiming().lapTimeHours());
+        }
+        assertThat(found.result().recommended()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT pivot_depth_mm FROM daily_water_balance WHERE id = ?",
+                BigDecimal.class, original.id())).isEqualTo(new BigDecimal(depth));
+        assertThat(jdbc.queryForObject("SELECT pivot_lap_time_hours FROM daily_water_balance WHERE id = ?",
+                BigDecimal.class, original.id())).isEqualTo(new BigDecimal(lap));
+        assertThat(jdbc.queryForObject("SELECT irrigation_system FROM daily_water_balance WHERE id = ?",
+                String.class, original.id())).isEqualTo("CENTER_PIVOT");
+    }
+
+    @Test
+    void pivotTimingConfigurationFoundRoundTripsKeepingScalesAndOperatingTimeEqualToLapTime() {
+        assertPivotRoundTrip(PivotTimingStatus.CONFIGURATION_FOUND, 50, "12.5", "37.20");
+    }
+
+    @Test
+    void pivotTimingWholeValuesKeepTheColumnScales() {
+        assertPivotRoundTrip(PivotTimingStatus.CONFIGURATION_FOUND, 100, "5.0", "7.00");
+    }
+
+    @Test
+    void pivotTimingReirrigationRequiredRoundTripsWithMaximumConfiguration() {
+        assertPivotRoundTrip(PivotTimingStatus.REIRRIGATION_REQUIRED, 10, "22.0", "74.40");
+    }
+
+    @Test
+    void irrigationSystemRoundTripsWithoutPivotResultForSprinklerCenterPivotAndNull() {
+        Fixture f = fixture();
+        ManagementPlanIrrigationSystem[] systems = {
+                ManagementPlanIrrigationSystem.SPRINKLER, ManagementPlanIrrigationSystem.CENTER_PIVOT, null};
+        for (int i = 0; i < systems.length; i++) {
+            LocalDate date = DAY.plusDays(i);
+            balances.insert(withResult(f, date, recommendedResult(systems[i])));
+            WaterBalanceResult found = balances.findCurrent(f.areaId(), date).orElseThrow().result();
+            assertThat(found.irrigationSystem()).isEqualTo(systems[i]);
+            assertThat(found.pivotTiming()).isNull();
+            assertThat(found.operatingTimeHours()).isEqualByComparingTo("1.5");
+        }
+        assertThat(jdbc.queryForList("SELECT irrigation_system FROM daily_water_balance "
+                + "WHERE area_id = ? AND pivot_timing_status IS NULL AND pivot_speed_percent IS NULL "
+                + "AND pivot_depth_mm IS NULL AND pivot_lap_time_hours IS NULL "
+                + "ORDER BY balance_date", String.class, f.areaId())).containsExactly("SPRINKLER", "CENTER_PIVOT", null);
     }
 
     @Test

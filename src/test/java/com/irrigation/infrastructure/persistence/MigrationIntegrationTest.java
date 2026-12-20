@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 /**
  * Migrações Flyway no PostgreSQL real (Req 8.1, 8.3, 8.5).
  *
- * <p>Subir o contexto da classe base já prova que V1 a V10 aplicam e que o mapeamento JPA
+ * <p>Subir o contexto da classe base já prova que V1 a V11 aplicam e que o mapeamento JPA
  * bate com o schema ({@code ddl-auto: validate}); aqui conferimos o resultado em detalhe.
  */
 class MigrationIntegrationTest extends PostgresIntegrationTest {
@@ -29,7 +29,7 @@ class MigrationIntegrationTest extends PostgresIntegrationTest {
                 "SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
         assertThat(history).extracting(row -> row.get("version"))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         assertThat(history).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
     }
 
@@ -97,7 +97,7 @@ class MigrationIntegrationTest extends PostgresIntegrationTest {
                 .queryForList("SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL "
                         + "ORDER BY installed_rank");
         assertThat(history).filteredOn(row -> Boolean.TRUE.equals(row.get("success")))
-                .extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+                .extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
     }
 
     /** Junta as mensagens de toda a cadeia de causas. */

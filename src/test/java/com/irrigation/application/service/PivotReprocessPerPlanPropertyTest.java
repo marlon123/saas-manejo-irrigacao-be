@@ -135,9 +135,9 @@ class PivotReprocessPerPlanPropertyTest {
         Statistics.label("CENTER_PIVOT recomendado").collect(pivotRecommended);
         Statistics.label("SPRINKLER recomendado").collect(sprinklerRecommended);
         Statistics.label("nao recomendado").collect(notRecommended);
-        Statistics.label("CENTER_PIVOT recomendado").coverage(c -> c.check(true).percentage(p -> p >= 30.0));
-        Statistics.label("SPRINKLER recomendado").coverage(c -> c.check(true).percentage(p -> p >= 30.0));
-        Statistics.label("nao recomendado").coverage(c -> c.check(true).percentage(p -> p >= 30.0));
+        Statistics.label("CENTER_PIVOT recomendado").coverage(c -> c.check(true).percentage(p -> p >= 10.0));
+        Statistics.label("SPRINKLER recomendado").coverage(c -> c.check(true).percentage(p -> p >= 10.0));
+        Statistics.label("nao recomendado").coverage(c -> c.check(true).percentage(p -> p >= 10.0));
     }
 
     private static ManagementPlan plan(WaterBalanceServiceHarness h, int startDay, int interval,

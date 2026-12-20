@@ -129,16 +129,22 @@ class PivotOperatingTimePolicyPropertyTest {
     // **Validates: Requirements 5.5**
     @Property(tries = 200)
     void property10_wholeHoursAndMinutesDistribution(
-            @ForAll("anyInputs") WaterBalanceInputs in,
-            @ForAll("tableLap") BigDecimal tableLap) {
+            @ForAll("tableLap") BigDecimal tableLap,
+            @ForAll("recommendedDeficit") BigDecimal deficit) {
         assertDistribution(tableLap.setScale(10));
 
+        WaterBalanceResult base = new WaterBalanceResult(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.TEN,
+                BigDecimal.ZERO, deficit, deficit, true, null, BigDecimal.ZERO);
         WaterBalanceResult out = WaterBalanceService.applyOperatingTime(
-                ManagementPlanIrrigationSystem.CENTER_PIVOT, CALCULATOR.calculate(in), PIVOT);
-        Assume.that(out.pivotTiming() != null);
+                ManagementPlanIrrigationSystem.CENTER_PIVOT, base, PIVOT);
+        assertThat(out.pivotTiming()).isNotNull();
         assertDistribution(out.operatingTimeHours());
     }
 
+    @Provide
+    Arbitrary<BigDecimal> recommendedDeficit() {
+        return Arbitraries.bigDecimals().between(new BigDecimal("0.1"), new BigDecimal("120")).ofScale(3);
+    }
     @Provide
     Arbitrary<BigDecimal> tableLap() {
         return Arbitraries.of(PivotDepthTable.standard().rows().toArray(new PivotConfiguration[0]))

@@ -1,7 +1,10 @@
 package com.irrigation.infrastructure.persistence.entity;
 
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -121,6 +124,24 @@ public class DailyWaterBalanceEntity {
     @Column(name = "operating_time_hours", nullable = false, updatable = false, precision = 24, scale = 10)
     private BigDecimal operatingTimeHours;
 
+    /** Sistema de irrigação do plano no momento do cálculo (V11); nulo em balanços anteriores. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "irrigation_system", nullable = true, updatable = false, length = 20)
+    private ManagementPlanIrrigationSystem irrigationSystem;
+
+    // Tempo de volta do pivô central (V11); todas nulas quando não há resultado do pivô
+    @Column(name = "pivot_timing_status", nullable = true, updatable = false, length = 30)
+    private String pivotTimingStatus;
+
+    @Column(name = "pivot_speed_percent", nullable = true, updatable = false)
+    private Integer pivotSpeedPercent;
+
+    @Column(name = "pivot_depth_mm", nullable = true, updatable = false, precision = 5, scale = 1)
+    private BigDecimal pivotDepthMm;
+
+    @Column(name = "pivot_lap_time_hours", nullable = true, updatable = false, precision = 6, scale = 2)
+    private BigDecimal pivotLapTimeHours;
+
     // Controle
     @Column(name = "calculated_at", nullable = false, updatable = false)
     private LocalDateTime calculatedAt;
@@ -208,6 +229,16 @@ public class DailyWaterBalanceEntity {
     public void setNoRecommendationReason(String noRecommendationReason) { this.noRecommendationReason = noRecommendationReason; }
     public BigDecimal getOperatingTimeHours() { return operatingTimeHours; }
     public void setOperatingTimeHours(BigDecimal operatingTimeHours) { this.operatingTimeHours = operatingTimeHours; }
+    public ManagementPlanIrrigationSystem getIrrigationSystem() { return irrigationSystem; }
+    public void setIrrigationSystem(ManagementPlanIrrigationSystem irrigationSystem) { this.irrigationSystem = irrigationSystem; }
+    public String getPivotTimingStatus() { return pivotTimingStatus; }
+    public void setPivotTimingStatus(String pivotTimingStatus) { this.pivotTimingStatus = pivotTimingStatus; }
+    public Integer getPivotSpeedPercent() { return pivotSpeedPercent; }
+    public void setPivotSpeedPercent(Integer pivotSpeedPercent) { this.pivotSpeedPercent = pivotSpeedPercent; }
+    public BigDecimal getPivotDepthMm() { return pivotDepthMm; }
+    public void setPivotDepthMm(BigDecimal pivotDepthMm) { this.pivotDepthMm = pivotDepthMm; }
+    public BigDecimal getPivotLapTimeHours() { return pivotLapTimeHours; }
+    public void setPivotLapTimeHours(BigDecimal pivotLapTimeHours) { this.pivotLapTimeHours = pivotLapTimeHours; }
     public LocalDateTime getCalculatedAt() { return calculatedAt; }
     public void setCalculatedAt(LocalDateTime calculatedAt) { this.calculatedAt = calculatedAt; }
     public String getMethodologyId() { return methodologyId; }

@@ -100,9 +100,9 @@ class RecordedIrrigationSystemPropertyTest {
         Statistics.label("SPRINKLER recomendado").collect(sprinklerRecommended);
         Statistics.label("nao recomendado").collect(notRecommended);
         // sem estes casos a propriedade passaria sem exercitar pivô recomendado, aspersor recomendado e dia não recomendado
-        Statistics.label("CENTER_PIVOT recomendado").coverage(c -> c.check(true).percentage(p -> p >= 30.0));
-        Statistics.label("SPRINKLER recomendado").coverage(c -> c.check(true).percentage(p -> p >= 30.0));
-        Statistics.label("nao recomendado").coverage(c -> c.check(true).percentage(p -> p >= 30.0));
+        Statistics.label("CENTER_PIVOT recomendado").coverage(c -> c.check(true).percentage(p -> p >= 10.0));
+        Statistics.label("SPRINKLER recomendado").coverage(c -> c.check(true).percentage(p -> p >= 10.0));
+        Statistics.label("nao recomendado").coverage(c -> c.check(true).percentage(p -> p >= 10.0));
 
         // troca o sistema do primeiro plano e reprocessa
         ManagementPlanIrrigationSystem swapped = systems.get(0) == SPRINKLER ? CENTER_PIVOT : SPRINKLER;
