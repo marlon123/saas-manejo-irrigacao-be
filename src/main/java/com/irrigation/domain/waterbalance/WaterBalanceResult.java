@@ -1,5 +1,6 @@
 package com.irrigation.domain.waterbalance;
 
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import java.math.BigDecimal;
 import java.util.Objects;
 
@@ -18,7 +19,10 @@ import java.util.Objects;
  * @param noRecommendationReason motivo da ausência de recomendação; nulo quando não se aplica
  * @param operatingTimeHours    tempo de funcionamento em horas (escala 10); zero se não recomendado
  * @param pivotTiming           tempo de volta do pivô central; nulo quando não se aplica. Se presente,
- *                              exige recomendação e operatingTimeHours igual ao tempo de volta
+ *                              exige recomendação, irrigationSystem CENTER_PIVOT e operatingTimeHours
+ *                              igual ao tempo de volta
+ * @param irrigationSystem      sistema de irrigação do plano do dia, gravado no balanço; nulo em
+ *                              balanços anteriores
  *
  * (Req 7.9, 7.10, 15.1)
  */
@@ -32,7 +36,8 @@ public record WaterBalanceResult(
         boolean recommended,
         NoRecommendationReason noRecommendationReason,
         BigDecimal operatingTimeHours,
-        PivotTimingResult pivotTiming) {
+        PivotTimingResult pivotTiming,
+        ManagementPlanIrrigationSystem irrigationSystem) {
 
     public WaterBalanceResult {
         Objects.requireNonNull(etc, "ETc não pode ser nula");
@@ -49,6 +54,9 @@ public record WaterBalanceResult(
             if (!recommended) {
                 throw new IllegalArgumentException("pivotTiming exige recomendação");
             }
+            if (irrigationSystem != ManagementPlanIrrigationSystem.CENTER_PIVOT) {
+                throw new IllegalArgumentException("pivotTiming exige irrigationSystem CENTER_PIVOT");
+            }
             if (operatingTimeHours.compareTo(pivotTiming.lapTimeHours()) != 0) {
                 throw new IllegalArgumentException(
                         "Tempo de funcionamento deve ser igual ao tempo de volta do pivô");
@@ -56,13 +64,13 @@ public record WaterBalanceResult(
         }
     }
 
-    /** Construtor de compatibilidade de 9 argumentos, com pivotTiming nulo. */
+    /** Construtor de compatibilidade de 9 argumentos, com pivotTiming e irrigationSystem nulos. */
     public WaterBalanceResult(BigDecimal etc, BigDecimal cad, BigDecimal afdInitial, BigDecimal afdFinal,
                               BigDecimal waterDeficit, BigDecimal appliedDepth, boolean recommended,
                               NoRecommendationReason noRecommendationReason,
                               BigDecimal operatingTimeHours) {
         this(etc, cad, afdInitial, afdFinal, waterDeficit, appliedDepth,
-                recommended, noRecommendationReason, operatingTimeHours, null);
+                recommended, noRecommendationReason, operatingTimeHours, null, null);
     }
 
     /**
@@ -83,17 +91,27 @@ public record WaterBalanceResult(
      */
     public WaterBalanceResult withAppliedDepth(BigDecimal appliedDepth) {
         return new WaterBalanceResult(etc, cad, afdInitial, afdFinal, waterDeficit,
-                appliedDepth, recommended, noRecommendationReason, operatingTimeHours, pivotTiming);
+                appliedDepth, recommended, noRecommendationReason, operatingTimeHours, pivotTiming, irrigationSystem);
+    }
+
+    /** Cópia com o sistema de irrigação do plano do dia gravado, sem tocar nos demais valores. */
+    public WaterBalanceResult withIrrigationSystem(ManagementPlanIrrigationSystem irrigationSystem) {
+        return new WaterBalanceResult(etc, cad, afdInitial, afdFinal, waterDeficit,
+                appliedDepth, recommended, noRecommendationReason, operatingTimeHours, pivotTiming,
+                irrigationSystem);
     }
 
     /**
      * Cópia com o tempo de volta do pivô; o tempo de funcionamento passa a ser o tempo de volta
-     * (escala 10).
+     * (escala 10). Exige irrigationSystem CENTER_PIVOT (IllegalStateException caso contrário).
      */
     public WaterBalanceResult withPivotTiming(PivotTimingResult pivotTiming) {
         Objects.requireNonNull(pivotTiming, "pivotTiming não pode ser nulo");
+        if (irrigationSystem != ManagementPlanIrrigationSystem.CENTER_PIVOT) {
+            throw new IllegalStateException("withPivotTiming exige irrigationSystem CENTER_PIVOT");
+        }
         return new WaterBalanceResult(etc, cad, afdInitial, afdFinal, waterDeficit,
                 appliedDepth, recommended, noRecommendationReason,
-                pivotTiming.lapTimeHours().setScale(10), pivotTiming);
+                pivotTiming.lapTimeHours().setScale(10), pivotTiming, irrigationSystem);
     }
 }

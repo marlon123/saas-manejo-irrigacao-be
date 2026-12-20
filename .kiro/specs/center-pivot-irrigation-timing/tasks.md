@@ -145,8 +145,8 @@ Regras que valem para todas as fases:
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências (inclusive a mudança de contrato de `POST` e `PUT` de planos e o PV-12). Aguardar a aprovação do usuário antes da Fase 3.
     - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 3. Fase 3: Aplicação, versão "4.0" e orquestração pelo plano do dia
-  - [ ] 3.1 Ajustar `WaterBalanceService` para acionar o pivô pelo plano do dia
+- [x] 3. Fase 3: Aplicação, versão "4.0" e orquestração pelo plano do dia
+  - [x] 3.1 Ajustar `WaterBalanceService` para acionar o pivô pelo plano do dia
     - Campo `PivotTimingCalculator` criado no construtor com `PivotDepthTable.standard()` (a tabela inconsistente derruba a criação do bean). A assinatura do construtor do serviço não muda.
     - **Manter `areas.existsById` (404) em `calculate` e `reprocess`; não ler a `Area` nem o `IrrigationSystemType`** (nenhum `findById` de `Area`). A ordem das verificações não muda.
     - Método estático de pacote `applyOperatingTime(ManagementPlanIrrigationSystem, WaterBalanceResult, PivotTimingCalculator)`: só em `CENTER_PIVOT` com dia recomendado chama `withPivotTiming(select(DH))`; demais casos devolvem o resultado inalterado. Em `calculate`, chamar depois de `calculator.calculate(inputs)` com `plan.getIrrigationSystem()` do plano resolvido por `resolvePlan`. Em `reprocess`, chamar dentro do laço, antes do `if (laAlreadyRecorded(old))`, com o plano resolvido para a data de cada dia.
@@ -157,17 +157,17 @@ Regras que valem para todas as fases:
     - `applyOperatingTime` começa com `result.withIrrigationSystem(system)` e só então aplica o pivô quando `CENTER_PIVOT` e dia recomendado. Assim todo balanço calculado ou reprocessado carrega o sistema do plano do dia, inclusive dia não recomendado. O `WaterBalanceCalculator` e o `WaterBalanceInputs` não mudam, e o sistema gravado não é entrada de nenhuma fórmula.
     - _Requirements: 4.1, 4.2, 4.3, 4.7, 4.9, 5.4, 8.3, 8.4, 8.5, 8.7, 8.8, 8.10, 12.1, 12.2, 12.6, 12.13_
 
-  - [ ] 3.2 Subir a versão da metodologia para "4.0" e atualizar os testes que afirmam "3.0"
+  - [x] 3.2 Subir a versão da metodologia para "4.0" e atualizar os testes que afirmam "3.0"
     - Em `WaterBalanceCalculator`, `METHODOLOGY_VERSION = "4.0"` e Javadoc dizendo que, em plano de pivô central, o serviço substitui o `Operating_Time`. Nenhuma fórmula, limiar ou escala muda. `WATER_BALANCE_AFD` continua o identificador.
     - Atualizar o rótulo "3.0" para "4.0" em `WaterBalanceTrIntervalApiIntegrationTest` (`$.control.methodologyVersion` e `methodology_version` do banco) e em qualquer outro teste que afirme a versão vigente, localizado por busca de `"3.0"` e `methodologyVersion` em `src/test`. Não alterar as ocorrências de "1.0" e "2.0" que representam balanços legados nem os valores esperados.
     - _Requirements: 8.6, 8.7, 9.6_
 
-  - [ ] 3.3 Ajustar os dublês dos testes do serviço de balanço
+  - [x] 3.3 Ajustar os dublês dos testes do serviço de balanço
     - Os dublês de plano (`ManagementPlanRepository` em memória ou mocks) nos testes de `WaterBalanceService` passam a construir o `ManagementPlan` com `irrigationSystem` explícito (`SPRINKLER` por padrão). Os dublês de `AreaRepository` continuam com `existsById`, sem mudança.
     - É mudança de dublê, não de valor esperado.
     - _Requirements: 4.9, 9.6, 9.15_
 
-  - [ ] 3.4 Escrever testes de propriedade da política de tempo (Propriedades 7 a 10)
+  - [x] 3.4 Escrever testes de propriedade da política de tempo (Propriedades 7 a 10)
     - `PivotOperatingTimePolicyPropertyTest` (jqwik), reaproveitando `WaterBalanceArbitraries`, com `ManagementPlanIrrigationSystem` gerado e taxas de aspersor distintas. Chama o método estático `applyOperatingTime`, sem Spring nem repositórios.
     - **Property 7: Escopo pelo sistema do plano e tempo de funcionamento**
     - **Validates: Requirements 4.1, 4.2, 4.3, 5.1, 5.2, 5.3**
@@ -178,31 +178,31 @@ Regras que valem para todas as fases:
     - **Property 10: Distribuição do tempo em horas inteiras e minutos**
     - **Validates: Requirements 5.5**
 
-  - [ ] 3.5 Escrever teste de propriedade da regra do LA gravado (Propriedade 13)
+  - [x] 3.5 Escrever teste de propriedade da regra do LA gravado (Propriedade 13)
     - `LaAlreadyRecordedPropertyTest` (jqwik): versões `major.minor` com `major` de 1 a 99; verdadeiro se e somente se `major >= 3`, inclusive "4.0".
     - **Property 13: Regra do LA já gravado por versão**
     - **Validates: Requirements 8.5, 8.7**
 
-  - [ ] 3.6 Escrever teste de propriedade da independência do tipo legado da área (Propriedade 16)
+  - [x] 3.6 Escrever teste de propriedade da independência do tipo legado da área (Propriedade 16)
     - `LegacyAreaTypeIndependencePropertyTest` (jqwik): `WaterBalanceService` com repositórios em memória; área com qualquer `IrrigationSystemType` ou nulo; mesmo plano e mesmos dados diários; o balanço (ETc, CAD, AFDi, AFDf, DH, recomendação, LA, `operatingTime` e `pivotTiming`) é o mesmo e depende só do `irrigationSystem` do plano do dia.
     - **Property 16: Independência do tipo de sistema da área**
     - **Validates: Requirements 4.9, 11.4, 11.5**
 
-  - [ ] 3.7 Escrever teste de propriedade do reprocessamento por plano (Propriedade 17)
+  - [x] 3.7 Escrever teste de propriedade do reprocessamento por plano (Propriedade 17)
     - `PivotReprocessPerPlanPropertyTest` (jqwik): dois ou três planos sequenciais com sistemas gerados, cadeia de dias já calculados, `reprocess` com repositórios em memória (o `InMemoryDailyWaterBalanceRepository` existente e dublês de plano, solo, cultura e meteorologia); `pivotTiming` presente se e somente se o plano do dia é `CENTER_PIVOT` e o dia é recomendado, `operatingTime` conforme a tabela de verdade, LA gravado preservado.
     - **Property 17: Sistema aplicado por dia no reprocessamento**
     - **Validates: Requirements 8.3, 8.4, 8.10**
 
-  - [ ] 3.8 Escrever teste de propriedade do sistema gravado no balanço (Propriedade 18)
+  - [x] 3.8 Escrever teste de propriedade do sistema gravado no balanço (Propriedade 18)
     - `RecordedIrrigationSystemPropertyTest` (jqwik): dois ou três planos sequenciais com sistemas gerados, dias recomendados e não recomendados, `calculate` seguido de `reprocess` com repositórios em memória (o `InMemoryDailyWaterBalanceRepository` existente e dublês de plano, solo, cultura e meteorologia). Cada balanço gravado tem `irrigationSystem` igual ao do plano do dia (inclusive em dia não recomendado), `pivotTiming` presente implica `CENTER_PIVOT`, e a revisão substituída mantém o `irrigationSystem` que já tinha.
     - **Property 18: Sistema gravado no balanço igual ao do plano do dia**
     - **Validates: Requirements 12.1, 12.2, 12.6**
 
-  - [ ] 3.9 Escrever testes de exemplo do serviço
+  - [x] 3.9 Escrever testes de exemplo do serviço
     - Em `WaterBalanceServiceTest` e `WaterBalanceReprocessTest`: o balanço de cada caso abaixo grava `irrigationSystem` igual ao do plano (inclusive dia não recomendado e plano `SPRINKLER`); `withIrrigationSystem` e a invariante ampliada de `WaterBalanceResult` (`withPivotTiming` sem `CENTER_PIVOT` lança `IllegalStateException`); plano `CENTER_PIVOT` com `CONFIGURATION_FOUND`; com `REIRRIGATION_REQUIRED` (DH, AFDf e LA inalterados, `operatingTime` de 74,40 h); com dia não recomendado (tempo 0, `pivotTiming` nulo); plano `SPRINKLER` (`DH ÷ Sprinkler_Rate`); área com `irrigationSystemType` ausente, `CENTER_PIVOT`, `SPRINKLER` ou `DRIP` produzindo o mesmo balanço para o mesmo plano; `verify(areas, never()).findById(any())`; área inexistente (404 na mesma ordem das verificações); versão "4.0" nas novas revisões; reprocessamento atravessando planos de tipos diferentes; LA copiado das revisões "3.0" ou posteriores.
     - _Requirements: 3.2, 4.1, 4.2, 4.3, 4.9, 5.1, 5.2, 5.3, 8.3, 8.4, 8.5, 8.6, 8.10, 9.13, 12.1, 12.2, 12.6_
 
-  - [ ] 3.10 Verificação da Fase 3
+  - [x] 3.10 Verificação da Fase 3
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências (inclusive a divergência entre o LA copiado e a lâmina escolhida no reprocessamento). Aguardar a aprovação do usuário antes da Fase 4.
     - Ensure all tests pass, ask the user if questions arise.
 

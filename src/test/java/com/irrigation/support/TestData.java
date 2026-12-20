@@ -226,8 +226,14 @@ public final class TestData {
 
     /** Plano do Cenário A: F = 0,50 e taxa do aspersor = 6 mm/h, ativo desde {@link #SCENARIO_START}. */
     public static ManagementPlan scenarioPlan(UUID areaId, UUID cropId, UUID soilProfileId) {
+        return scenarioPlan(areaId, cropId, soilProfileId, SPRINKLER);
+    }
+
+    /** Plano do Cenario A com o sistema de irrigacao explicito. */
+    public static ManagementPlan scenarioPlan(UUID areaId, UUID cropId, UUID soilProfileId,
+                                              com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem system) {
         return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, SCENARIO_START,
-                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), new MinIrrigationInterval(4), SPRINKLER);
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), new MinIrrigationInterval(4), system);
     }
 
     /** Meteorologia dos {@code days} primeiros dias do Cenário A (1 a 7). */

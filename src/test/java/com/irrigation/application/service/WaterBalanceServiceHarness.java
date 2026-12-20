@@ -82,14 +82,25 @@ final class WaterBalanceServiceHarness {
 
     /** Cenário A: área, solo, cultura e plano (F = 0,50, 6 mm/h), com meteorologia e IM dos {@code days} dias. */
     static WaterBalanceServiceHarness scenarioA(int days) {
+        return scenarioA(days, SPRINKLER);
+    }
+
+    /** Cenario A com o sistema de irrigacao do plano explicito (SPRINKLER ou CENTER_PIVOT). */
+    static WaterBalanceServiceHarness scenarioA(int days,
+            com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem system) {
         WaterBalanceServiceHarness h = new WaterBalanceServiceHarness();
-        h.registerBase();
+        h.registerBase(system);
         h.seedScenarioDays(days);
         return h;
     }
 
     /** Cadastra área, solo, cultura e plano do Cenário A, sem meteorologia nem IM. */
     void registerBase() {
+        registerBase(SPRINKLER);
+    }
+
+    /** Idem, com o sistema de irrigacao do plano explicito. */
+    void registerBase(com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem system) {
         Area area = TestData.area();
         areas.save(area);
         areaId = area.getId();
@@ -97,7 +108,7 @@ final class WaterBalanceServiceHarness {
         soils.save(soil);
         crop = TestData.scenarioCrop();
         crops.save(crop);
-        plan = TestData.scenarioPlan(areaId, crop.getId(), soil.getId());
+        plan = TestData.scenarioPlan(areaId, crop.getId(), soil.getId(), system);
         plans.save(plan);
     }
 
@@ -122,6 +133,11 @@ final class WaterBalanceServiceHarness {
                 TestData.scenarioDate(startDay));
         plans.save(second);
         return second;
+    }
+
+    /** Altera o sistema de irrigação do plano (mesmo plano). */
+    void replacePlanSystem(com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem system) {
+        plan.updateParameters(plan.getAvailabilityFactor(), plan.getSprinklerRate(), plan.getMinIrrigationInterval(), system);
     }
 
     /** Altera o fator F do plano (mesmo plano, como na atualização de parâmetros do Req 4.5). */

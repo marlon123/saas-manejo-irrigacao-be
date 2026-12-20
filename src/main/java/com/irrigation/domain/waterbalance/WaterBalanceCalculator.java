@@ -35,8 +35,12 @@ public final class WaterBalanceCalculator {
     /** Identificador da metodologia do balanço hídrico. */
     public static final String METHODOLOGY_ID = "WATER_BALANCE_AFD";
 
-    /** Versão da metodologia do balanço hídrico. */
-    public static final String METHODOLOGY_VERSION = "3.0";
+    /**
+     * Versão da metodologia do balanço hídrico. Na versão "4.0", em plano de pivô central, o
+     * serviço substitui o {@code Operating_Time} pelo tempo calculado a partir da lâmina e da
+     * velocidade do pivô. Nenhuma fórmula, limiar ou escala deste calculador muda.
+     */
+    public static final String METHODOLOGY_VERSION = "4.0";
 
     /** Escala do tempo de funcionamento em horas. */
     static final int OPERATING_TIME_SCALE = 10;

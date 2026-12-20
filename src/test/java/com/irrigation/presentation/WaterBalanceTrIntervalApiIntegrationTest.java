@@ -288,14 +288,14 @@ class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(dec(json, "$.results.operatingTime.hours"))
                 .isEqualByComparingTo(e.recommended() ? new BigDecimal(e.hours()).setScale(4,
                         java.math.RoundingMode.HALF_UP).toPlainString() : "0");
-        assertThat((String) JsonPath.read(json, "$.control.methodologyVersion")).isEqualTo("3.0");
+        assertThat((String) JsonPath.read(json, "$.control.methodologyVersion")).isEqualTo("4.0");
 
         Map<String, Object> db = persisted(s.areaId(), date);
         assertThat(db.get("cycle_day")).isEqualTo(e.cycleDay());
         assertThat(db.get("min_irrigation_interval_days")).isEqualTo(tr);
         assertThat(db.get("days_since_reference")).isNull();
         assertThat(db.get("cycle_day_tr")).isNull();
-        assertThat(db.get("methodology_version")).isEqualTo("3.0");
+        assertThat(db.get("methodology_version")).isEqualTo("4.0");
         assertThat((BigDecimal) db.get(DH_COLUMN)).isEqualByComparingTo(e.deficit());
         assertThat((BigDecimal) db.get("applied_depth")).isEqualByComparingTo(e.la());
         assertThat(db.get("irrigation_recommended")).isEqualTo(e.recommended());

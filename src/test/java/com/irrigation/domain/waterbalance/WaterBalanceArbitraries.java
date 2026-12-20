@@ -22,7 +22,7 @@ import java.math.BigDecimal;
  * Geradores jqwik compartilhados dos testes de propriedade do balanço hídrico.
  * Produzem apenas entradas válidas, com as escalas permitidas e valores nas bordas das faixas.
  */
-final class WaterBalanceArbitraries {
+public final class WaterBalanceArbitraries {
 
     private WaterBalanceArbitraries() {
     }
@@ -48,7 +48,7 @@ final class WaterBalanceArbitraries {
     }
 
     /** Taxa de aplicação em (0, 500], escala 4. */
-    static Arbitrary<BigDecimal> sprinklerRate() {
+    public static Arbitrary<BigDecimal> sprinklerRate() {
         return Arbitraries.integers().between(1, 5_000_000).map(i -> BigDecimal.valueOf(i, 4));
     }
 
@@ -79,7 +79,7 @@ final class WaterBalanceArbitraries {
     }
 
     /** Entradas válidas do calculador, para primeiro dia ou dia seguinte (AFDf anterior arbitrária). */
-    static Arbitrary<WaterBalanceInputs> inputs(boolean firstDay) {
+    public static Arbitrary<WaterBalanceInputs> inputs(boolean firstDay) {
         Arbitrary<BigDecimal> previousAfdFinal = Arbitraries.bigDecimals()
                 .between(new BigDecimal("-5000"), new BigDecimal("5000")).ofScale(10);
         Arbitrary<net.jqwik.api.Tuple.Tuple2<CycleContext, BigDecimal>> contextAndLa =

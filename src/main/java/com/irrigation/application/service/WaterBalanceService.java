@@ -15,6 +15,7 @@ import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.DailyWaterBalance;
 import com.irrigation.domain.model.DailyWeather;
 import com.irrigation.domain.model.ManagementPlan;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import com.irrigation.domain.model.SoilProfile;
 import com.irrigation.domain.model.valueobjects.CycleDay;
 import com.irrigation.domain.repository.ManualIrrigationRepository;
@@ -26,6 +27,8 @@ import com.irrigation.domain.repository.DailyWeatherRepository;
 import com.irrigation.domain.repository.ManagementPlanRepository;
 import com.irrigation.domain.repository.SoilProfileRepository;
 import com.irrigation.domain.waterbalance.CycleContext;
+import com.irrigation.domain.waterbalance.PivotDepthTable;
+import com.irrigation.domain.waterbalance.PivotTimingCalculator;
 import com.irrigation.domain.waterbalance.WaterBalanceCalculator;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
@@ -85,6 +88,7 @@ public class WaterBalanceService {
     private final DailyWaterBalanceRepository balances;
     private final AreaOperationLock areaLock;
     private final WaterBalanceCalculator calculator;
+    private final PivotTimingCalculator pivotCalculator;
     private final Clock clock;
 
     public WaterBalanceService(AreaRepository areas, ManagementPlanRepository plans,
@@ -102,6 +106,7 @@ public class WaterBalanceService {
         this.balances = balances;
         this.areaLock = areaLock;
         this.calculator = new WaterBalanceCalculator();
+        this.pivotCalculator = new PivotTimingCalculator(PivotDepthTable.standard());
         this.clock = clock;
     }
 
@@ -177,7 +182,8 @@ public class WaterBalanceService {
         // 8. Cálculo e gravação
         WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfFirstPlan, previousAfdFinal,
                 previousDayAppliedDepth, buildCycleContext(plan, date));
-        WaterBalanceResult result = calculator.calculate(inputs);
+        WaterBalanceResult result = applyOperatingTime(plan.getIrrigationSystem(),
+                calculator.calculate(inputs), pivotCalculator);
 
         Instant calculatedAt = clock.instant();
         DailyWaterBalance saved = balances.insert(new DailyWaterBalance(
@@ -185,8 +191,9 @@ public class WaterBalanceService {
                 inputs, result, calculatedAt,
                 WaterBalanceCalculator.METHODOLOGY_ID, WaterBalanceCalculator.METHODOLOGY_VERSION,
                 FIRST_REVISION, true));
-        log.info("Balanço hídrico calculado: areaId={}, date={}, recommended={}",
-                areaId, date, result.recommended());
+        log.info("Balanço hídrico calculado: areaId={}, date={}, recommended={}, irrigationSystem={}, pivotStatus={}",
+                areaId, date, result.recommended(), result.irrigationSystem(),
+                result.pivotTiming() == null ? null : result.pivotTiming().status());
         return WaterBalanceOutput.from(saved);
     }
 
@@ -270,7 +277,8 @@ public class WaterBalanceService {
 
             WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfFirstPlan, previousAfdFinal,
                     previousDayAppliedDepth, buildCycleContext(plan, date));
-            WaterBalanceResult result = calculator.calculate(inputs);
+            WaterBalanceResult result = applyOperatingTime(plan.getIrrigationSystem(),
+                    calculator.calculate(inputs), pivotCalculator);
             // O LA gravado pela metodologia 3.0 ou posterior é o fato da irrigação: a revisão nova
             // o copia, mesmo recalculando o DH. Linhas anteriores (LA nulo, lido como 0) recebem o
             // LA calculado agora, primeira vez em que o fato é registrado.
@@ -378,10 +386,25 @@ public class WaterBalanceService {
     }
 
     /**
+     * Grava o sistema de irrigação do plano do dia no resultado e, em plano de pivô central com dia
+     * recomendado, substitui o tempo de funcionamento pelo tempo de volta da tabela do pivô. Nos demais
+     * casos o resultado só ganha o sistema gravado. Não usa a taxa do aspersor nem a eficiência da área.
+     */
+    static WaterBalanceResult applyOperatingTime(ManagementPlanIrrigationSystem system,
+                                                 WaterBalanceResult result,
+                                                 PivotTimingCalculator pivotCalculator) {
+        WaterBalanceResult recorded = result.withIrrigationSystem(system);
+        if (system == ManagementPlanIrrigationSystem.CENTER_PIVOT && recorded.recommended()) {
+            return recorded.withPivotTiming(pivotCalculator.select(recorded.waterDeficit()));
+        }
+        return recorded;
+    }
+
+    /**
      * Indica se o balanço substituído já tinha LA gravado (metodologia 3.0 ou posterior): nessas
      * revisões o fato da irrigação foi registrado e não pode ser recalculado.
      */
-    private static boolean laAlreadyRecorded(DailyWaterBalance old) {
+    static boolean laAlreadyRecorded(DailyWaterBalance old) {
         try {
             return new BigDecimal(old.methodologyVersion()).compareTo(new BigDecimal("3")) >= 0;
         } catch (NumberFormatException e) {

@@ -1,5 +1,14 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "3.5 Escrever teste de propriedade da regra do LA gravado (Propriedade 13)": {
+      "status": "passed",
+      "lastRunTimestamp": 1797718538521
+    },
+    "3.7 Escrever teste de propriedade do reprocessamento por plano (Propriedade 17)": {
+      "status": "passed",
+      "lastRunTimestamp": 1797719125882
+    }
+  },
   "executionHistory": {
     "1.1 Criar `PivotTimingStatus`, `PivotConfiguration` e `PivotTimingResult`": [
       {
@@ -241,6 +250,133 @@
         "executionId": "d6e10b21-b85d-4a98-8878-c6824a7c62c0",
         "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
         "timestamp": 1797652343983
+      }
+    ],
+    "3.1 Ajustar `WaterBalanceService` para acionar o pivô pelo plano do dia": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797716698397
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797717617672
+      }
+    ],
+    "3.2 Subir a versão da metodologia para \"4.0\" e atualizar os testes que afirmam \"3.0\"": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797717622016
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797717930283
+      }
+    ],
+    "3.3 Ajustar os dublês dos testes do serviço de balanço": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797717934173
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718070510
+      }
+    ],
+    "3.4 Escrever testes de propriedade da política de tempo (Propriedades 7 a 10)": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718075532
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718416929
+      }
+    ],
+    "3.5 Escrever teste de propriedade da regra do LA gravado (Propriedade 13)": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718420249
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718546996
+      }
+    ],
+    "3.6 Escrever teste de propriedade da independência do tipo legado da área (Propriedade 16)": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718550801
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718913554
+      }
+    ],
+    "3.7 Escrever teste de propriedade do reprocessamento por plano (Propriedade 17)": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797718917630
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797719138595
+      }
+    ],
+    "3.8 Escrever teste de propriedade do sistema gravado no balanço (Propriedade 18)": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797719144726
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797719731622
+      }
+    ],
+    "3.9 Escrever testes de exemplo do serviço": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797719737394
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797720099566
+      }
+    ],
+    "3.10 Verificação da Fase 3": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797720102718
+      },
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797720465092
+      }
+    ],
+    "3. Fase 3: Aplicação, versão \"4.0\" e orquestração pelo plano do dia": [
+      {
+        "executionId": "6ffc569a-fb4b-4fdb-9b31-ab7dbc220503",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797720465247
       }
     ]
   }

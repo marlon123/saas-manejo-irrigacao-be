@@ -9,6 +9,14 @@ import com.irrigation.domain.exception.EntityNotFoundException;
 import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Code;
 import com.irrigation.domain.model.DailyWaterBalance;
+import com.irrigation.domain.model.ManagementPlan;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
+import com.irrigation.domain.waterbalance.PivotDepthTable;
+import com.irrigation.domain.waterbalance.PivotTimingCalculator;
+import com.irrigation.domain.waterbalance.PivotTimingStatus;
+import com.irrigation.domain.waterbalance.WaterBalanceResult;
+import java.math.RoundingMode;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
 import com.irrigation.support.InMemoryDailyWaterBalanceRepository.InjectedFailureException;
 import org.junit.jupiter.api.BeforeEach;
@@ -438,5 +446,168 @@ class WaterBalanceReprocessTest {
         assertThat(h.current(3).revision()).isEqualTo(3);
         assertThat(h.current(3).result().recommended()).isTrue();
         assertThat(h.current(3).result().appliedDepth()).isEqualByComparingTo("18");
+    }
+
+    // ------------------------------------------------------------ Sistema de irrigação do plano (pivô central)
+
+    private static final PivotTimingCalculator PIVOT = new PivotTimingCalculator(PivotDepthTable.standard());
+
+    /**
+     * Plano 1 (dias 1 a 3) e plano 2 (dias 4 a 7, taxa 10 mm/h) com os sistemas dados; o DH do dia 5 sobe a 34 mm.
+     * Reprocessa a partir do dia 1 e confere cada dia contra o sistema do plano daquele dia.
+     */
+    private void reprocessAcrossPlans(ManagementPlanIrrigationSystem first, ManagementPlanIrrigationSystem second) {
+        WaterBalanceServiceHarness x = new WaterBalanceServiceHarness();
+        x.registerBase(first);
+        x.seedScenarioDays(7);
+        x.setWeather(5, "20.00", "0");
+        x.calculateDays(3);
+        ManagementPlan plan2 = x.startSecondPlanAt(4);
+        plan2.updateParameters(plan2.getAvailabilityFactor(), plan2.getSprinklerRate(),
+                plan2.getMinIrrigationInterval(), second);
+        for (int d = 4; d <= 7; d++) {
+            x.calculateDay(d);
+        }
+        List<DailyWaterBalance> before = x.balances.snapshot();
+
+        x.reprocessFrom(1);
+
+        for (int d = 1; d <= 7; d++) {
+            ManagementPlan plan = d <= 3 ? x.plan : plan2;
+            ManagementPlanIrrigationSystem system = d <= 3 ? first : second;
+            DailyWaterBalance now = x.current(d);
+            WaterBalanceResult r = now.result();
+            assertThat(now.revision()).isEqualTo(2);
+            assertThat(now.methodologyVersion()).isEqualTo("4.0");
+            assertThat(now.managementPlanId()).isEqualTo(plan.getId());
+            assertThat(r.irrigationSystem()).isEqualTo(system);
+            assertThat(r.pivotTiming() != null)
+                    .isEqualTo(system == ManagementPlanIrrigationSystem.CENTER_PIVOT && r.recommended());
+            if (!r.recommended()) {
+                assertThat(r.operatingTimeHours()).isEqualByComparingTo("0");
+            } else if (system == ManagementPlanIrrigationSystem.CENTER_PIVOT) {
+                assertThat(r.pivotTiming()).isEqualTo(PIVOT.select(r.waterDeficit()));
+                assertThat(r.operatingTimeHours()).isEqualByComparingTo(r.pivotTiming().lapTimeHours());
+            } else {
+                assertThat(r.operatingTimeHours()).isEqualByComparingTo(
+                        r.waterDeficit().divide(plan.getSprinklerRate().value(), 10, RoundingMode.HALF_EVEN));
+            }
+            // LA gravado preservado e revisão antiga intacta
+            assertThat(r.appliedDepth()).isEqualByComparingTo(before.get(d - 1).result().appliedDepth());
+            assertThat(x.balances.findRevisions(x.areaId, scenarioDate(d)).get(1).result())
+                    .isEqualTo(before.get(d - 1).result());
+        }
+        // os dois planos têm dia recomendado: dia 3 (DH 13) e dia 5 (DH 34, acima da lâmina máxima)
+        assertThat(x.current(3).result().recommended()).isTrue();
+        assertThat(x.current(5).result().recommended()).isTrue();
+        assertThat(x.current(5).result().waterDeficit()).isEqualByComparingTo("34");
+    }
+
+    @Test
+    @DisplayName("Req 8.3 e 8.10: reprocessar de pivô central para aspersor aplica o sistema de cada plano por dia")
+    void reprocessAcrossCenterPivotThenSprinklerPlans() {
+        reprocessAcrossPlans(ManagementPlanIrrigationSystem.CENTER_PIVOT, ManagementPlanIrrigationSystem.SPRINKLER);
+    }
+
+    @Test
+    @DisplayName("Req 8.3 e 8.10: reprocessar de aspersor para pivô central aplica o sistema de cada plano por dia")
+    void reprocessAcrossSprinklerThenCenterPivotPlans() {
+        reprocessAcrossPlans(ManagementPlanIrrigationSystem.SPRINKLER, ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        // no plano de pivô, o dia 5 supera 22,0 mm: reirrigação, 74,40 h
+    }
+
+    @Test
+    @DisplayName("Req 8.3 e 12.2: trocar o sistema do plano e reprocessar cria revisões novas; as antigas mantêm o sistema e o tempo")
+    void changingThePlanSystemAffectsOnlyNewRevisions() {
+        h.calculateDays(7);
+        h.replacePlanSystem(com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT);
+
+        h.reprocessFrom(1);
+
+        for (int d = 1; d <= 7; d++) {
+            DailyWaterBalance now = h.current(d);
+            DailyWaterBalance old = h.balances.findRevisions(h.areaId, scenarioDate(d)).get(1);
+            assertThat(now.result().irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+            assertThat(old.result().irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.SPRINKLER);
+            assertThat(old.result().pivotTiming()).isNull();
+            assertThat(now.result().waterDeficit()).isEqualByComparingTo(old.result().waterDeficit());
+            assertThat(now.result().appliedDepth()).isEqualByComparingTo(old.result().appliedDepth());
+            if (old.result().recommended()) {
+                assertThat(old.result().operatingTimeHours()).isEqualByComparingTo(
+                        old.result().waterDeficit().divide(bd("6"), 10, RoundingMode.HALF_EVEN));
+                assertThat(now.result().pivotTiming()).isNotNull();
+            } else {
+                assertThat(now.result().pivotTiming()).isNull();
+                assertThat(now.result().operatingTimeHours()).isEqualByComparingTo("0");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Req 5.2, 5.3 e 8.4: reprocessar plano de pivô com REIRRIGATION_REQUIRED mantém DH, AFDf e LA e grava 74,40 h")
+    void reprocessWithReirrigationRequiredKeepsBalanceAndRecords74Point40Hours() {
+        WaterBalanceServiceHarness x = new WaterBalanceServiceHarness();
+        x.registerBase(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        x.plan.updateParameters(x.plan.getAvailabilityFactor(), x.plan.getSprinklerRate(),
+                new MinIrrigationInterval(8), ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        x.seedScenarioDays(2);
+        x.setWeather(2, "32.50", "0");
+        x.calculateDays(2);
+        DailyWaterBalance original = x.current(2);
+
+        x.reprocessFrom(2);
+
+        WaterBalanceResult r = x.current(2).result();
+        assertThat(x.current(2).revision()).isEqualTo(2);
+        assertThat(r.pivotTiming().status()).isEqualTo(PivotTimingStatus.REIRRIGATION_REQUIRED);
+        assertThat(r.operatingTimeHours()).isEqualByComparingTo("74.40");
+        assertThat(r.waterDeficit()).isEqualByComparingTo("30");
+        assertThat(r.afdFinal()).isEqualByComparingTo(original.result().afdFinal());
+        assertThat(r.afdFinal()).isEqualByComparingTo("6");
+        assertThat(r.appliedDepth()).isEqualByComparingTo("30");
+        assertThat(r.irrigationSystem()).isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+    }
+
+    @Test
+    @DisplayName("Req 8.5 e 8.6: linhas das versões 3.0 e 4.0 têm o LA copiado; a revisão nova sai na versão 4.0 com o sistema do plano")
+    void appliedDepthIsCopiedFromVersion3AndLaterRows() {
+        for (String version : new String[] {"3.0", "4.0"}) {
+            WaterBalanceServiceHarness x = WaterBalanceServiceHarness.scenarioA(4, ManagementPlanIrrigationSystem.CENTER_PIVOT);
+            x.calculateDays(4);
+            x.balances.markNotCurrent(x.areaId, scenarioDate(1));
+            List<DailyWaterBalance> rows = new java.util.ArrayList<>();
+            for (int day = 1; day <= 4; day++) {
+                DailyWaterBalance b = x.balances.findRevisions(x.areaId, scenarioDate(day)).get(0);
+                WaterBalanceResult result = b.result();
+                if (day == 3) {
+                    result = result.withAppliedDepth(bd("7")); // LA gravado, diferente do IM + DH recalculado (18)
+                }
+                if ("3.0".equals(version)) {
+                    // a versão 3.0 não gravava o sistema nem o pivô
+                    result = new WaterBalanceResult(result.etc(), result.cad(), result.afdInitial(),
+                            result.afdFinal(), result.waterDeficit(), result.appliedDepth(), result.recommended(),
+                            result.noRecommendationReason(), result.operatingTimeHours());
+                }
+                rows.add(new DailyWaterBalance(UUID.randomUUID(), b.areaId(), b.date(), b.cropId(),
+                        b.soilProfileId(), b.managementPlanId(), b.inputs(), result, b.calculatedAt(),
+                        "WATER_BALANCE_AFD", version, 2, true));
+            }
+            x.balances.insertAll(rows);
+
+            x.reprocessFrom(1);
+
+            DailyWaterBalance day3 = x.current(3);
+            assertThat(day3.revision()).isEqualTo(3);
+            assertThat(day3.methodologyVersion()).as(version).isEqualTo("4.0");
+            assertThat(day3.result().recommended()).as(version).isTrue();
+            assertThat(day3.result().appliedDepth()).as(version).isEqualByComparingTo("7");
+            assertThat(day3.result().waterDeficit()).as(version).isEqualByComparingTo("13");
+            assertThat(day3.result().irrigationSystem()).as(version)
+                    .isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+            assertThat(day3.result().pivotTiming()).as(version).isEqualTo(PIVOT.select(bd("13")));
+            assertThat(x.current(1).result().irrigationSystem()).as(version)
+                    .isEqualTo(ManagementPlanIrrigationSystem.CENTER_PIVOT);
+            assertThat(x.current(1).result().pivotTiming()).as(version).isNull();
+        }
     }
 }

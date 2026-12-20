@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT;
 import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
 
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
@@ -12,7 +13,21 @@ import com.irrigation.domain.exception.EntityNotFoundException;
 import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Code;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Precondition;
+import com.irrigation.domain.model.Area;
 import com.irrigation.domain.model.DailyWaterBalance;
+import com.irrigation.domain.model.enums.IrrigationSystemType;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
+import com.irrigation.domain.model.valueobjects.MinIrrigationInterval;
+import com.irrigation.domain.waterbalance.PivotDepthTable;
+import com.irrigation.domain.waterbalance.PivotTimingCalculator;
+import com.irrigation.domain.waterbalance.PivotTimingResult;
+import com.irrigation.domain.waterbalance.PivotTimingStatus;
+import com.irrigation.domain.waterbalance.WaterBalanceResult;
+import com.irrigation.support.InMemoryAreaRepository;
+import com.irrigation.support.InMemoryRecommendationRepository;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Optional;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
@@ -585,5 +600,198 @@ class WaterBalanceServiceTest {
         assertThat(day2.results().operatingTime().hours()).isEqualByComparingTo("0");
         assertThat(day2.results().operatingTime().wholeHours()).isZero();
         assertThat(day2.results().operatingTime().minutes()).isZero();
+    }
+
+    // ------------------------------------------------------------ Sistema de irrigação do plano (pivô central)
+
+    private static final PivotTimingCalculator PIVOT = new PivotTimingCalculator(PivotDepthTable.standard());
+
+    /** Cenário A com o sistema e o TR do plano definidos antes do cálculo. */
+    private static WaterBalanceServiceHarness scenario(int days, ManagementPlanIrrigationSystem system, int tr) {
+        WaterBalanceServiceHarness harness = new WaterBalanceServiceHarness();
+        harness.registerBase(system);
+        harness.plan.updateParameters(harness.plan.getAvailabilityFactor(), harness.plan.getSprinklerRate(),
+                new MinIrrigationInterval(tr), system);
+        harness.seedScenarioDays(days);
+        return harness;
+    }
+
+    /** Sobe o DH do dia 2 para 30 mm (ETc 26): com TR 8 recomenda e supera a lâmina máxima da tabela (22,0). */
+    private static WaterBalanceServiceHarness reirrigationScenario(ManagementPlanIrrigationSystem system) {
+        WaterBalanceServiceHarness harness = scenario(2, system, 8);
+        harness.setWeather(2, "32.50", "0");
+        return harness;
+    }
+
+    @Test
+    @DisplayName("Req 4.1, 5.1 e 12.1: pivô central com configuração encontrada grava o tempo de volta e o sistema do plano")
+    void centerPivotPlanRecordsTheLapTimeAndTheSystem() {
+        WaterBalanceServiceHarness pivot = WaterBalanceServiceHarness.scenarioA(7, CENTER_PIVOT);
+        WaterBalanceServiceHarness sprinkler = WaterBalanceServiceHarness.scenarioA(7, SPRINKLER);
+        pivot.calculateDays(7);
+        sprinkler.calculateDays(7);
+
+        for (int day = 1; day <= 7; day++) {
+            WaterBalanceResult p = pivot.current(day).result();
+            WaterBalanceResult s = sprinkler.current(day).result();
+            assertThat(p.irrigationSystem()).isEqualTo(CENTER_PIVOT);
+            assertThat(pivot.current(day).methodologyVersion()).isEqualTo("4.0");
+            // fórmulas do balanço inalteradas pelo sistema
+            assertThat(p.etc()).isEqualByComparingTo(s.etc());
+            assertThat(p.afdInitial()).isEqualByComparingTo(s.afdInitial());
+            assertThat(p.afdFinal()).isEqualByComparingTo(s.afdFinal());
+            assertThat(p.waterDeficit()).isEqualByComparingTo(s.waterDeficit());
+            assertThat(p.appliedDepth()).isEqualByComparingTo(s.appliedDepth());
+            assertThat(p.recommended()).isEqualTo(s.recommended());
+            if (p.recommended()) {
+                PivotTimingResult expected = PIVOT.select(p.waterDeficit());
+                assertThat(expected.status()).isEqualTo(PivotTimingStatus.CONFIGURATION_FOUND);
+                assertThat(p.pivotTiming()).isEqualTo(expected);
+                assertThat(p.operatingTimeHours()).isEqualByComparingTo(expected.lapTimeHours());
+            } else {
+                assertThat(p.pivotTiming()).isNull();
+                assertThat(p.operatingTimeHours()).isEqualByComparingTo("0");
+            }
+        }
+        // o dia 3 (DH 13, LA 18) é recomendado; o dia 1 não é, e mesmo assim grava o sistema
+        assertThat(pivot.current(3).result().recommended()).isTrue();
+        assertThat(pivot.current(3).result().pivotTiming().status()).isEqualTo(PivotTimingStatus.CONFIGURATION_FOUND);
+        assertThat(pivot.current(3).result().appliedDepth()).isEqualByComparingTo("18");
+        assertThat(pivot.current(1).result().recommended()).isFalse();
+        assertThat(pivot.current(1).result().pivotTiming()).isNull();
+        assertThat(pivot.current(1).result().operatingTimeHours()).isEqualByComparingTo("0");
+        assertThat(pivot.current(1).result().irrigationSystem()).isEqualTo(CENTER_PIVOT);
+    }
+
+    @Test
+    @DisplayName("Req 5.2 e 5.3: REIRRIGATION_REQUIRED mantém DH, AFDf e LA e grava 74,40 h")
+    void centerPivotReirrigationRequiredKeepsBalanceAndRecords74Point40Hours() {
+        WaterBalanceServiceHarness pivot = reirrigationScenario(CENTER_PIVOT);
+        WaterBalanceServiceHarness sprinkler = reirrigationScenario(SPRINKLER);
+        pivot.calculateDays(2);
+        sprinkler.calculateDays(2);
+
+        WaterBalanceResult p = pivot.current(2).result();
+        WaterBalanceResult s = sprinkler.current(2).result();
+        assertThat(p.recommended()).isTrue();
+        assertThat(p.waterDeficit()).isEqualByComparingTo("30");
+        assertThat(p.afdFinal()).isEqualByComparingTo("6");
+        assertThat(p.appliedDepth()).isEqualByComparingTo("30");
+        assertThat(p.pivotTiming().status()).isEqualTo(PivotTimingStatus.REIRRIGATION_REQUIRED);
+        assertThat(p.pivotTiming().speedPercent()).isEqualTo(10);
+        assertThat(p.pivotTiming().depthMm()).isEqualByComparingTo("22.0");
+        assertThat(p.operatingTimeHours()).isEqualByComparingTo("74.40");
+        assertThat(p.irrigationSystem()).isEqualTo(CENTER_PIVOT);
+        // mesmos DH, AFDf e LA do plano de aspersor, que divide o DH pela taxa
+        assertThat(s.waterDeficit()).isEqualByComparingTo(p.waterDeficit());
+        assertThat(s.afdFinal()).isEqualByComparingTo(p.afdFinal());
+        assertThat(s.appliedDepth()).isEqualByComparingTo(p.appliedDepth());
+        assertThat(s.operatingTimeHours()).isEqualByComparingTo("5");
+        assertThat(s.pivotTiming()).isNull();
+        assertThat(pivot.current(2).methodologyVersion()).isEqualTo("4.0");
+    }
+
+    @Test
+    @DisplayName("Req 4.2, 4.3 e 12.2: plano SPRINKLER divide o DH pela taxa e grava SPRINKLER, inclusive em dia não recomendado")
+    void sprinklerPlanDividesByTheRateAndRecordsTheSystem() {
+        h.calculateDays(7);
+
+        for (int day = 1; day <= 7; day++) {
+            WaterBalanceResult r = h.current(day).result();
+            assertThat(r.irrigationSystem()).isEqualTo(SPRINKLER);
+            assertThat(r.pivotTiming()).isNull();
+            assertThat(h.current(day).methodologyVersion()).isEqualTo("4.0");
+            BigDecimal expected = r.recommended()
+                    ? r.waterDeficit().divide(bd("6"), 10, RoundingMode.HALF_EVEN)
+                    : BigDecimal.ZERO;
+            assertThat(r.operatingTimeHours()).isEqualByComparingTo(expected);
+        }
+        assertThat(h.current(3).result().operatingTimeHours()).isEqualByComparingTo("2.1666666667");
+        assertThat(h.current(1).result().recommended()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Req 4.9: o tipo de sistema da área (ausente ou qualquer valor) não muda o balanço do mesmo plano")
+    void areaSystemTypeDoesNotChangeTheBalance() {
+        for (ManagementPlanIrrigationSystem system : ManagementPlanIrrigationSystem.values()) {
+            WaterBalanceServiceHarness baseline = WaterBalanceServiceHarness.scenarioA(7, system);
+            baseline.calculateDays(7);
+            List<IrrigationSystemType> types = new ArrayList<>(Arrays.asList(IrrigationSystemType.values()));
+            types.add(null);
+            for (IrrigationSystemType type : types) {
+                WaterBalanceServiceHarness other = WaterBalanceServiceHarness.scenarioA(7, system);
+                Area area = other.areas.findById(other.areaId).orElseThrow();
+                area.update(area.getName(), area.getAreaHectares(), area.getGeographicLocation(),
+                        area.getGeneralCharacteristics(), type, area.getSystemFlowRate(),
+                        area.getIrrigationEfficiency());
+                other.areas.save(area);
+                other.calculateDays(7);
+                for (int day = 1; day <= 7; day++) {
+                    assertThat(other.current(day).result())
+                            .as("plano %s, área %s, dia %d", system, type, day)
+                            .isEqualTo(baseline.current(day).result());
+                }
+            }
+        }
+    }
+
+    /** Repositório de áreas que conta as chamadas a {@code findById}. */
+    private static final class CountingAreaRepository extends InMemoryAreaRepository {
+        int findByIdCalls;
+
+        CountingAreaRepository(InMemoryRecommendationRepository recommendations) {
+            super(recommendations);
+        }
+
+        @Override
+        public Optional<Area> findById(UUID id) {
+            findByIdCalls++;
+            return super.findById(id);
+        }
+    }
+
+    private WaterBalanceService serviceWith(CountingAreaRepository areas) {
+        return new WaterBalanceService(areas, h.plans, h.soils, h.crops, h.weather, h.irrigation, h.balances,
+                h.lock, TestData.fixedClock());
+    }
+
+    @Test
+    @DisplayName("Req 4.9: calcular e reprocessar não leem a Area (só existsById)")
+    void calculateAndReprocessNeverReadTheArea() {
+        h = WaterBalanceServiceHarness.scenarioA(3, CENTER_PIVOT);
+        CountingAreaRepository counting = new CountingAreaRepository(h.recommendations);
+        counting.save(h.areas.findById(h.areaId).orElseThrow());
+        WaterBalanceService service = serviceWith(counting);
+
+        for (int d = 1; d <= 3; d++) {
+            service.calculate(h.areaId, request(d));
+        }
+        h.balances.atomically(() -> service.reprocess(h.areaId,
+                new com.irrigation.application.dto.ReprocessWaterBalanceInput(scenarioDate(1))));
+
+        assertThat(counting.findByIdCalls).isZero();
+        assertThat(h.current(1).revision()).isEqualTo(2);
+        assertThat(h.current(3).result().irrigationSystem()).isEqualTo(CENTER_PIVOT);
+    }
+
+    @Test
+    @DisplayName("Req 4.9: área inexistente em plano de pivô é 404 na mesma ordem (400, 404, 409, 422), sem ler a Area")
+    void unknownAreaWithPivotPlanKeepsTheCheckOrder() {
+        h = WaterBalanceServiceHarness.scenarioA(1, CENTER_PIVOT);
+        CountingAreaRepository empty = new CountingAreaRepository(h.recommendations);
+        WaterBalanceService service = serviceWith(empty);
+        h.lock.setAvailable(false);
+
+        assertThatThrownBy(() -> service.calculate(h.areaId, new CalculateWaterBalanceInput(null, null)))
+                .isInstanceOf(ValidationFailedException.class);
+        assertThatThrownBy(() -> service.calculate(h.areaId, request(1)))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> service.reprocess(h.areaId,
+                new com.irrigation.application.dto.ReprocessWaterBalanceInput(scenarioDate(1))))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        assertThat(empty.findByIdCalls).isZero();
+        assertThat(h.lock.callCount()).isZero();
+        assertThat(h.balances.count()).isZero();
     }
 }
