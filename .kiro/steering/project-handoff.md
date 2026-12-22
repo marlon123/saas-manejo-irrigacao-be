@@ -4,13 +4,13 @@ inclusion: always
 
 # Contexto do projeto (handoff entre sessões)
 
-Este arquivo resume o estado do projeto ao fim da sessão de 01/12/2026 (a anterior foi 11/11/2026). Leia antes de agir. Ele complementa a spec em `.kiro/specs/irrigation-management-backend/` (requirements.md, design.md e tasks.md, todos em pt-br) e também as specs `.kiro/specs/irrigation-water-balance-module/` e `.kiro/specs/water-balance-tr-interval-rule/`. Em caso de divergência sobre o estado das fases, o `tasks.md` é a referência.
+Este arquivo resume o estado do projeto ao fim da sessão de 22/12/2026 (a anterior foi 01/12/2026). Leia antes de agir. Ele complementa a spec em `.kiro/specs/irrigation-management-backend/` (requirements.md, design.md e tasks.md, todos em pt-br) e também as specs `.kiro/specs/irrigation-water-balance-module/`, `.kiro/specs/water-balance-tr-interval-rule/` e `.kiro/specs/center-pivot-irrigation-timing/`. Em caso de divergência sobre o estado das fases, o `tasks.md` é a referência.
 
 ## Regras de trabalho combinadas com o usuário
 
 - **Idioma:** toda documentação nova em pt-br. Identificadores de código ficam em inglês.
 - **Ritmo:** trabalhar por fases do `tasks.md`. Ao fim de cada fase, compilar, rodar os testes, informar o que foi feito, as decisões e as pendências, e aguardar aprovação antes da fase seguinte.
-- **Fórmulas:** não inventar fórmulas agronômicas (Item em Aberto 1). O motor de cálculo não tem nenhuma metodologia registrada em produção. A `FakeCalculationMethod` dos testes devolve um resultado fixo e não é uma metodologia. O balanço hídrico (`WaterBalanceCalculator`, fora do motor) usa só as fórmulas fornecidas pelo usuário, metodologia `WATER_BALANCE_AFD` versão "2.0".
+- **Fórmulas:** não inventar fórmulas agronômicas (Item em Aberto 1). O motor de cálculo não tem nenhuma metodologia registrada em produção. A `FakeCalculationMethod` dos testes devolve um resultado fixo e não é uma metodologia. O balanço hídrico (`WaterBalanceCalculator`, fora do motor) usa só as fórmulas fornecidas pelo usuário, metodologia `WATER_BALANCE_AFD`, versão vigente "4.0" (a "2.0" foi a da regra do TR e a "3.0" a do `applied_depth`, V9).
 - **Decisões relevantes:** apresentar alternativas e justificar antes de decidir.
 - **Status das fases:** não dar uma fase como concluída sem ter verificado build e testes de fato. Conferir os números nos relatórios (`build/test-results`, JaCoCo), não só o `BUILD SUCCESSFUL`.
 - **Encerramento de spec:** a spec só é encerrada com a aprovação do usuário.
@@ -20,13 +20,13 @@ Este arquivo resume o estado do projeto ao fim da sessão de 01/12/2026 (a anter
 
 - **Local do projeto:** `C:\dev\saas-manejo-irrigacao`. É a cópia válida.
 - **Cópia antiga:** `C:\Users\UserTQI\OneDrive - T Q I Tecnologia e Qualidade Em Informatica Ltda\Documentos\Projetos\saas-manejo-irrigacao` está DESATUALIZADA. Não editar lá. O OneDrive travava a pasta `build\` e fazia leituras de arquivo voltarem com conteúdo antigo.
-- **JDK 21:** `C:\Program Files\Java\jdk-21.0.13.0.3`. O `java` não está no PATH do terminal do agente; definir `JAVA_HOME` antes de chamar o Gradle.
+- **JDK 21:** `C:\Program Files\Java\jdk-21.0.13.1` (o caminho antigo `jdk-21.0.13.0.3` não existe mais). O `java` não está no PATH do terminal do agente; definir `JAVA_HOME` antes de chamar o Gradle.
 - **Gradle:** não há Gradle instalado. Usar o wrapper `gradlew.bat` (Gradle 8.10.2).
 - **Docker:** Docker Desktop instalado (Engine 29.9.3). O Docker Desktop precisa estar aberto para a tarefa `integrationTest`; confirmar com `docker version` (a linha do servidor deve aparecer).
 - **Terminal:** funcionando desde 11/11/2026. A causa dos travamentos anteriores era a política de execução `Restricted` do PowerShell 5.1, que impedia a integração do terminal do Kiro: a ferramenta devolvia o controle antes do fim (`Exit Code: -1`) e os comandos seguintes entravam em fila. Foi aplicado `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (reverter com `Undefined`). Agora os comandos esperam o fim e devolvem o código real.
 - **Como rodar o build:**
   ```powershell
-  $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.13.0.3"; $env:GRADLE_EXIT_CONSOLE = "1"; .\gradlew.bat <tarefas> --no-daemon --console=plain
+  $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.13.1"; $env:GRADLE_EXIT_CONSOLE = "1"; .\gradlew.bat <tarefas> --no-daemon --console=plain
   ```
   O `GRADLE_EXIT_CONSOLE` evita que um build com falha pare no `Press any key to exit`. Verificação completa: `clean test integrationTest jacocoTestCoverageVerification` (cerca de 4 minutos).
 - **Processos Java órfãos:** processos de execuções anteriores podem travar `build\test-results`. Encerrar só o processo órfão e rodar de novo.
@@ -45,8 +45,9 @@ Este arquivo resume o estado do projeto ao fim da sessão de 01/12/2026 (a anter
 - **Fases 1 a 8 (irrigation-management-backend):** concluídas e marcadas no `tasks.md`. Todas as 8 fases do plano estão entregues.
 - **irrigation-water-balance-module:** spec concluída.
 - **water-balance-tr-interval-rule:** spec concluída (Fases 0 a 10 e checkpoint) e aprovada pelo usuário em 01/12/2026.
-- **Migrações:** V1 a V8.
-- **Última verificação (completa, executada pelo usuário em 01/12/2026):** 845 testes unitários (80 arquivos) e 244 de integração (29 arquivos), sem falhas, erros nem testes pulados. Cobertura de linha de 88,68% (2.648 de 2.986 linhas), medida só com os unitários.
+- **center-pivot-irrigation-timing:** Fases 1 a 8 concluídas, aguardando a aprovação do usuário para encerrar a spec. PV-05, PV-06, PV-10, PV-11, PV-12 e PV-13 foram aprovados em 22/12/2026.
+- **Migrações:** V1 a V11 (V9: `applied_depth`; V10: `irrigation_system` no plano; V11: colunas do pivô e `irrigation_system` no balanço).
+- **Última verificação completa (22/12/2026, `clean test integrationTest jacocoTestCoverageVerification`, BUILD SUCCESSFUL):** 965 testes unitários (89 arquivos) e 285 de integração (35 arquivos), sem falhas, erros nem testes pulados. Cobertura de linha de 88,91% (2.862 de 3.219 linhas), medida só com os unitários.
 - **Testes de integração** (`@Tag("integration")`, base `support/PostgresIntegrationTest` com container singleton e `@ServiceConnection`):
   - `MigrationIntegrationTest`: V1 a V3 em ordem, schema, constraint deferrable, JSONB e falha de migração (uma `V99__broken_migration.sql` em `src/test/resources/db/failing-migration`).
   - `RepositoryRoundTripIntegrationTest`: round-trip dos quatro agregados, inclusive JSONB e troca de estágios de cultura.
@@ -90,6 +91,13 @@ Todas já estão refletidas no `design.md` e no `tasks.md`.
 23. **`ForeignKeyViolationTranslator`** testa `manual_irrigation` ("irrigações manuais"). Nenhuma constraint de `daily_water_balance` pode conter esse trecho.
 24. **Comentário "AFDf e I" na V6** fica como está (checksum do Flyway).
 
+### Tempo de irrigação do pivô central (ADR-008)
+
+25. **Tipo de sistema vem do plano do dia, não da área.** O plano tem `irrigationSystem` (`SPRINKLER` ou `CENTER_PIVOT`), enum `ManagementPlanIrrigationSystem`, coluna `management_plans.irrigation_system` (V10). `irrigationSystemType` da área é legado e obsoleto: nenhum código de cálculo o lê (revisado na Fase 6).
+26. **Mudança de contrato do plano.** `POST /api/v1/areas/{areaId}/management-plans` e `PUT .../{planId}` exigem `irrigationSystem`; sem ele, 400 com `violations[]` e sem valor padrão (PV-12). Planos existentes viraram `SPRINKLER` pela V10.
+27. **Novo comportamento do pivô.** Em dia recomendado de plano de pivô, a tabela fixa de 19 configurações (`PivotDepthTable`) define velocidade, lâmina e tempo de volta. Seleção por busca da primeira lâmina maior ou igual ao DH, com DH e lâminas arredondados a 1 casa (HALF_UP). Sem linha que cubra: `REIRRIGATION_REQUIRED` com a configuração máxima (10 %, 22,0 mm, 74,40 h). `operatingTime` é o tempo de volta. LA continua `IM + DH`. Com TR de 8 a 10, todo dia recomendado de pivô é `REIRRIGATION_REQUIRED`.
+28. **API e histórico.** `results.pivotTiming` (nulo fora do pivô recomendado) e `inputs.irrigationSystem` (nulo nos balanços anteriores). Trocar o tipo do plano não recalcula balanços gravados (PV-09). Versão da metodologia "4.0" (V11 aditiva, sem backfill). Rollback manual de V10 e V11 no README.
+29. **Rótulo da versão:** o pedido original e este handoff citavam "2.0", mas o código estava em "3.0" antes do pivô. Vale o código.
 ## Pendências
 
 - **Validação explícita das credenciais na inicialização:** é opcional (ver design.md, Containerização). Hoje a falha acontece, mas com uma mensagem indireta.
@@ -97,3 +105,4 @@ Todas já estão refletidas no `design.md` e no `tasks.md`.
 - **Itens em aberto da spec:** os 11 itens em aberto do requirements.md continuam sem confirmação do usuário (unidades, fontes de ETo e precipitação etc.). Foram adotados os padrões propostos.
 - **Cobertura de integração:** o JaCoCo não soma os testes de integração. Se for desejado, criar um relatório combinado informativo, fora da regra do `check`, para o build continuar funcionando sem Docker.
 - **Commit das Fases 3 a 10 da spec water-balance-tr-interval-rule:** o usuário faz manualmente.
+- **Padrões do pivô (aprovados pelo usuário em 22/12/2026, mantidos aqui como registro):** PV-05 (nomes e tipos dos campos novos), PV-06 (versão "4.0"), PV-10 (sem endpoint da tabela), PV-11 (significado dos valores: lâmina bruta, velocidade como percentímetro, tempo de uma volta completa), PV-12 (400 sem valor padrão no plano) e PV-13 (nomes do enum, campo, coluna e migração).

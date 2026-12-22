@@ -291,40 +291,40 @@ Regras que valem para todas as fases:
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências. Aguardar a aprovação do usuário antes da Fase 6.
     - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 6. Fase 6: Arquitetura e preservação
-  - [ ] 6.1 Adicionar a regra ArchUnit das classes novas do domínio
+- [x] 6. Fase 6: Arquitetura e preservação
+  - [x] 6.1 Adicionar a regra ArchUnit das classes novas do domínio
     - Em `ArchitectureTest`: as classes `Pivot*` do domínio e o enum `ManagementPlanIrrigationSystem` não dependem de Spring, JPA nem de infraestrutura.
     - _Requirements: 1.6, 9.7, 10.12_
 
-  - [ ] 6.2 Revisar a preservação dos testes existentes
+  - [x] 6.2 Revisar a preservação dos testes existentes
     - Conferir (por diff e busca) que nenhum valor esperado de ETc, CAD, AFDi, AFDf, DH, recomendação ou LA mudou nesta spec, que as mudanças em testes existentes são só de rótulo, dado de entrada (`irrigationSystem`) e dublê, que `Recommendation` e o motor registrado não foram alterados (ADR-006), que o `irrigationSystemType` da área não é lido por código de cálculo e que `/api/v1/health` e as rotas de balanço seguem iguais. Corrigir só rótulos e dublês, se algo escapou.
     - _Requirements: 4.4, 4.5, 4.6, 4.9, 7.8, 8.9, 9.6, 9.15, 11.4_
 
-  - [ ] 6.3 Verificação da Fase 6
+  - [x] 6.3 Verificação da Fase 6
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito e as pendências. Aguardar a aprovação do usuário antes da Fase 7.
     - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 7. Fase 7: Documentação
-  - [ ] 7.1 Criar o ADR-008 e atualizar o índice dos ADRs
+- [x] 7. Fase 7: Documentação
+  - [x] 7.1 Criar o ADR-008 e atualizar o índice dos ADRs
     - `docs/adr/ADR-008-tempo-de-irrigacao-do-pivo-por-tabela.md`, em pt-br: tipo de sistema no plano (e não na área), enum próprio e `String` na requisição, 400 sem valor padrão (PV-12); campo da área legado; tabela fixa e global; seleção por busca; `REIRRIGATION_REQUIRED`; `operatingTime` com o tempo de volta; LA mantido em `IM + DH`; versão "4.0"; migrações V10 (plano) e V11 (balanço), aditivas; troca de tipo sem recálculo (PV-09); divergência do arredondamento a 1 casa (PV-04); divergência entre o LA copiado e a lâmina escolhida no reprocessamento; efeito de TR de 8 a 10; PV-05, PV-06 e PV-11 como padrões adotados pendentes.
     - Acrescentar o ADR-008 ao `docs/adr/README.md`.
     - _Requirements: 8.5, 8.6, 10.11, 11.6_
 
-  - [ ] 7.2 Atualizar o `README.md`
+  - [x] 7.2 Atualizar o `README.md`
     - Seção curta sobre o tempo de irrigação do pivô (tabela, `pivotTiming`, `REIRRIGATION_REQUIRED`, `operatingTime`) e subseção "Mudança de contrato": `POST /api/v1/areas/{areaId}/management-plans` e `PUT /api/v1/areas/{areaId}/management-plans/{planId}` passam a exigir `irrigationSystem`; cliente antigo recebe 400 com `violations[]`; planos existentes viram `SPRINKLER` pela V10; `irrigationSystemType` da área é obsoleto; `inputs.irrigationSystem` no balanço (instantâneo, nulo nos anteriores). Confirmar as rotas no `ManagementPlanController`.
     - Rollback manual: a V10 é `NOT NULL` sem `DEFAULT`, então reverter só o código exige `DROP COLUMN` ou um `DEFAULT` temporário; as colunas anuláveis da V11 não bloqueiam o código antigo (padrão ADR-007).
     - _Requirements: 6.2, 7.6, 7.7, 10.4, 10.11_
 
-  - [ ] 7.3 Atualizar o `project-handoff.md`
+  - [x] 7.3 Atualizar o `project-handoff.md`
     - Em `.kiro/steering/project-handoff.md`: versão vigente da metodologia ("4.0"; corrigir a menção à "2.0"), migrações V1 a V11, o critério do plano do dia (não a área), a mudança de contrato do plano, o campo legado da área, o novo comportamento do pivô, o ADR-008 e as pendências PV-05, PV-06, PV-10, PV-11, PV-12 e PV-13.
     - _Requirements: 8.6, 10.11_
 
-  - [ ] 7.4 Verificação da Fase 7
+  - [x] 7.4 Verificação da Fase 7
     - Compilar e rodar `test` para garantir que a documentação não quebrou nada; informar o que foi feito e as pendências. Aguardar a aprovação do usuário antes da Fase 8.
     - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 8. Fase 8: Verificação final
-  - [ ] 8.1 Rodar a verificação completa e conferir os relatórios
+- [x] 8. Fase 8: Verificação final
+  - [x] 8.1 Rodar a verificação completa e conferir os relatórios
     - Rodar `clean test integrationTest jacocoTestCoverageVerification` (cerca de 4 minutos, Docker Desktop aberto).
     - Conferir em `build/test-results` e no relatório do JaCoCo os totais de testes unitários e de integração, ausência de falhas, erros e testes pulados, e a cobertura de linha da tarefa `test` maior ou igual a 80%. Informar os números ao usuário e aguardar a aprovação para encerrar a spec. A spec só é encerrada com a aprovação do usuário.
     - _Requirements: 9.8_

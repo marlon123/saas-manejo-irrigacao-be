@@ -96,6 +96,22 @@ class ArchitectureTest {
                     "..domain.repository..", "..domain.calculation..")
             .as("o domínio do balanço hídrico não depende de frameworks, camadas externas, persistência nem do motor de cálculo");
 
+    // ---- Tempo de irrigação do pivô (Req 1.6, 9.7, 10.12) ----
+    private static final DescribedPredicate<JavaClass> PIVOT_DOMAIN_CLASSES =
+            DescribedPredicate.describe(
+                    "classes Pivot* de domain.waterbalance ou o enum ManagementPlanIrrigationSystem",
+                    javaClass -> (javaClass.getPackageName().equals("com.irrigation.domain.waterbalance")
+                            && javaClass.getSimpleName().startsWith("Pivot"))
+                            || javaClass.getName().equals("com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem"));
+
+    @ArchTest
+    static final ArchRule pivotDomainClassesAreIndependent = noClasses()
+            .that(PIVOT_DOMAIN_CLASSES)
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "org.springframework..", "jakarta..", "org.hibernate..", "com.fasterxml..",
+                    "..application..", "..infrastructure..", "..presentation..", "..domain.repository..")
+            .as("as classes Pivot* do domínio e o enum ManagementPlanIrrigationSystem não dependem de Spring, JPA nem de infraestrutura");
+
     @ArchTest
     static final ArchRule waterBalanceUsesNoFloatingPoint = classes()
             .that(WATER_BALANCE_NUMERIC_CLASSES)
