@@ -3,6 +3,8 @@ package com.irrigation.application.dto;
 import com.irrigation.application.waterbalance.PresentationRounding;
 import com.irrigation.application.waterbalance.PresentationRounding.OperatingTimeView;
 import com.irrigation.domain.model.DailyWaterBalance;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
+import com.irrigation.domain.waterbalance.PivotTimingResult;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 
@@ -54,9 +56,10 @@ public record WaterBalanceOutput(
             BigDecimal fFactor,
             BigDecimal sprinklerRateMmPerHour,
             Integer minIrrigationIntervalDays,
-            Integer daysSinceReference) {
+            Integer daysSinceReference,
+            String irrigationSystem) {
 
-        static WaterBalanceInputsOutput from(WaterBalanceInputs in) {
+        static WaterBalanceInputsOutput from(WaterBalanceInputs in, ManagementPlanIrrigationSystem system) {
             // TR vem do contexto do ciclo; nulo em balanço legado.
             var context = in.cycleContext();
             return new WaterBalanceInputsOutput(
@@ -73,7 +76,9 @@ public record WaterBalanceOutput(
                     context == null ? null : context.minIrrigationInterval().value(),
                     // Conceito removido (spec afd-final, Req 8): sempre nulo em balanços novos;
                     // mantido no contrato para leitura de dados legados persistidos.
-                    null);
+                    null,
+                    // Instantâneo do plano no cálculo; nulo em balanços anteriores (Req 12.9).
+                    system == null ? null : system.name());
         }
     }
 
@@ -96,7 +101,8 @@ public record WaterBalanceOutput(
             BigDecimal appliedDepthMm,
             boolean irrigationRecommended,
             String noRecommendationReason,
-            OperatingTimeOutput operatingTime) {
+            OperatingTimeOutput operatingTime,
+            PivotTimingOutput pivotTiming) {
 
         static WaterBalanceResultsOutput from(WaterBalanceResult r) {
             return new WaterBalanceResultsOutput(
@@ -108,7 +114,23 @@ public record WaterBalanceOutput(
                     PresentationRounding.roundMm(r.appliedDepth()),
                     r.recommended(),
                     r.noRecommendationReason() == null ? null : r.noRecommendationReason().name(),
-                    OperatingTimeOutput.from(r.operatingTimeHours()));
+                    OperatingTimeOutput.from(r.operatingTimeHours()),
+                    PivotTimingOutput.from(r.pivotTiming()));
+        }
+    }
+
+    /**
+     * Tempo de volta do pivô central. {@code depthMm} e {@code lapTimeHours} saem como na tabela, sem
+     * arredondamento de apresentação (Req 7.4).
+     */
+    public record PivotTimingOutput(String status, int speedPercent, BigDecimal depthMm, BigDecimal lapTimeHours) {
+
+        static PivotTimingOutput from(PivotTimingResult timing) {
+            if (timing == null) {
+                return null;
+            }
+            return new PivotTimingOutput(timing.status().name(), timing.speedPercent(), timing.depthMm(),
+                    timing.lapTimeHours());
         }
     }
 
@@ -131,7 +153,7 @@ public record WaterBalanceOutput(
                 balance.managementPlanId(),
                 balance.cropId(),
                 balance.soilProfileId(),
-                WaterBalanceInputsOutput.from(balance.inputs()),
+                WaterBalanceInputsOutput.from(balance.inputs(), balance.result().irrigationSystem()),
                 WaterBalanceResultsOutput.from(balance.result()),
                 new WaterBalanceControlOutput(
                         balance.calculatedAt(),

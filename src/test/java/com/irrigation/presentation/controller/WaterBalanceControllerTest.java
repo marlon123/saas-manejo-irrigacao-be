@@ -11,6 +11,7 @@ import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Code;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Precondition;
 import com.irrigation.domain.model.DailyWaterBalance;
+import com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem;
 import com.irrigation.domain.model.valueobjects.ManualIrrigationDepth;
 import com.irrigation.domain.model.valueobjects.AvailabilityFactor;
 import com.irrigation.domain.model.valueobjects.BulkDensity;
@@ -27,6 +28,9 @@ import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.DailyWaterBalanceRepository;
 import com.irrigation.domain.repository.PageRequest;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
+import com.irrigation.domain.waterbalance.PivotConfiguration;
+import com.irrigation.domain.waterbalance.PivotTimingResult;
+import com.irrigation.domain.waterbalance.PivotTimingStatus;
 import com.irrigation.domain.waterbalance.WaterBalanceInputs;
 import com.irrigation.domain.waterbalance.WaterBalanceResult;
 import com.irrigation.presentation.mapper.WaterBalanceDtoMapperImpl;
@@ -671,5 +675,131 @@ class WaterBalanceControllerTest {
                 .andExpect(jsonPath("$[1].results.operatingTime.hours").value(0.0084))
                 .andExpect(jsonPath("$[1].results.operatingTime.wholeHours").value(0))
                 .andExpect(jsonPath("$[1].results.operatingTime.minutes").value(1));
+    }
+
+    // ------------------------------------------------------------------ pivotTiming e inputs.irrigationSystem
+
+    private static final String PIVOT_JSON =
+            "\"pivotTiming\":{\"status\":\"REIRRIGATION_REQUIRED\",\"speedPercent\":10,"
+                    + "\"depthMm\":22.0,\"lapTimeHours\":74.40}";
+
+    /** Balanço de pivô com REIRRIGATION_REQUIRED: 10 %, 22,0 mm, 74,40 h por volta. */
+    private static DailyWaterBalance pivotBalance(int revision) {
+        DailyWaterBalance base = balance(DAY, revision, true, "74.4000000000", true, null);
+        WaterBalanceResult r = base.result();
+        WaterBalanceResult pivot = new WaterBalanceResult(r.etc(), r.cad(), r.afdInitial(), r.afdFinal(),
+                r.waterDeficit(), r.appliedDepth(), true, null, bd("74.4000000000"),
+                new PivotTimingResult(PivotTimingStatus.REIRRIGATION_REQUIRED,
+                        new PivotConfiguration(10, bd("22.0"), bd("74.40"))),
+                ManagementPlanIrrigationSystem.CENTER_PIVOT);
+        return withResult(base, pivot);
+    }
+
+    /** Balanço recomendado de aspersor, com irrigationSystem gravado e sem pivotTiming. */
+    private static DailyWaterBalance sprinklerBalance() {
+        DailyWaterBalance base = balance(DAY, 1, true);
+        return withResult(base, base.result().withIrrigationSystem(ManagementPlanIrrigationSystem.SPRINKLER));
+    }
+
+    /** Dia de pivô não recomendado: sem pivotTiming, com irrigationSystem gravado. */
+    private static DailyWaterBalance pivotNotRecommendedBalance() {
+        DailyWaterBalance base = balance(DAY, 1, true, "0", false, NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
+        return withResult(base, base.result().withIrrigationSystem(ManagementPlanIrrigationSystem.CENTER_PIVOT));
+    }
+
+    private static DailyWaterBalance withResult(DailyWaterBalance b, WaterBalanceResult result) {
+        return new DailyWaterBalance(b.id(), b.areaId(), b.date(), b.managementPlanId(), b.cropId(),
+                b.soilProfileId(), b.inputs(), result, b.calculatedAt(),
+                b.methodologyId(), "4.0", b.revision(), b.current());
+    }
+
+    private static void assertPivot(ResultActions r, String prefix) throws Exception {
+        r.andExpect(jsonPath(prefix + ".results.pivotTiming.status").value("REIRRIGATION_REQUIRED"))
+                .andExpect(jsonPath(prefix + ".results.pivotTiming.speedPercent").value(10))
+                .andExpect(jsonPath(prefix + ".results.pivotTiming.depthMm").value(22.0))
+                .andExpect(jsonPath(prefix + ".results.pivotTiming.lapTimeHours").value(74.40))
+                .andExpect(jsonPath(prefix + ".results.operatingTime.hours").value(74.4))
+                .andExpect(jsonPath(prefix + ".results.operatingTime.wholeHours").value(74))
+                .andExpect(jsonPath(prefix + ".results.operatingTime.minutes").value(24))
+                .andExpect(jsonPath(prefix + ".inputs.irrigationSystem").value("CENTER_PIVOT"));
+    }
+
+    private static void assertNoPivot(ResultActions r, String prefix, String system) throws Exception {
+        r.andExpect(jsonPath(prefix + ".results.pivotTiming").value(nullValue()))
+                .andExpect(jsonPath(prefix + ".inputs.irrigationSystem").value(system));
+    }
+
+    @Test
+    void calculateReturnsPivotTimingWithTheExactJson() throws Exception {
+        when(service.calculate(eq(AREA_ID), any())).thenReturn(WaterBalanceOutput.from(pivotBalance(1)));
+
+        ResultActions r = mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON)
+                        .content(calculateBody()))
+                .andExpect(status().isCreated())
+                .andExpect(content().string(containsString(PIVOT_JSON)));
+        assertPivot(r, "$");
+    }
+
+    @Test
+    void calculateReturnsNullPivotTimingForSprinklerAndForANonRecommendedPivotDay() throws Exception {
+        when(service.calculate(eq(AREA_ID), any())).thenReturn(WaterBalanceOutput.from(sprinklerBalance()));
+        assertNoPivot(mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON)
+                .content(calculateBody())).andExpect(status().isCreated()), "$", "SPRINKLER");
+
+        when(service.calculate(eq(AREA_ID), any())).thenReturn(WaterBalanceOutput.from(pivotNotRecommendedBalance()));
+        assertNoPivot(mvc.perform(post(BASE + "/calculate").contentType(MediaType.APPLICATION_JSON)
+                .content(calculateBody())).andExpect(status().isCreated()), "$", "CENTER_PIVOT");
+    }
+
+    @Test
+    void getReturnsPivotTimingAndIrrigationSystem() throws Exception {
+        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(pivotBalance(1)));
+
+        ResultActions r = mvc.perform(get(BASE + "/2026-04-10"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(PIVOT_JSON)));
+        assertPivot(r, "$");
+    }
+
+    @Test
+    void getReturnsNullPivotTimingForSprinklerAndNullSystemForALegacyBalance() throws Exception {
+        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(sprinklerBalance()));
+        assertNoPivot(mvc.perform(get(BASE + "/2026-04-10")).andExpect(status().isOk()), "$", "SPRINKLER");
+
+        when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(balance(DAY, 1, true)));
+        assertNoPivot(mvc.perform(get(BASE + "/2026-04-10")).andExpect(status().isOk()), "$", null);
+    }
+
+    @Test
+    void listReturnsPivotTimingAndIrrigationSystemPerItem() throws Exception {
+        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of(
+                pivotBalance(1), sprinklerBalance(), pivotNotRecommendedBalance(), balance(DAY, 1, true)));
+        when(balances.countCurrentByPeriod(eq(AREA_ID), any(), any())).thenReturn(4L);
+
+        ResultActions r = mvc.perform(get(BASE))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(PIVOT_JSON)));
+        assertPivot(r, "$.content[0]");
+        assertNoPivot(r, "$.content[1]", "SPRINKLER");
+        assertNoPivot(r, "$.content[2]", "CENTER_PIVOT");
+        assertNoPivot(r, "$.content[3]", null);
+    }
+
+    @Test
+    void reprocessReturnsPivotTimingAndIrrigationSystemPerItem() throws Exception {
+        when(service.reprocess(eq(AREA_ID), any())).thenReturn(List.of(
+                WaterBalanceOutput.from(pivotBalance(2)), WaterBalanceOutput.from(sprinklerBalance()),
+                WaterBalanceOutput.from(balance(DAY, 1, true))));
+
+        ResultActions r = mvc.perform(post(BASE + "/reprocess").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"2026-04-10\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(PIVOT_JSON)));
+        assertPivot(r, "$[0]");
+        assertNoPivot(r, "$[1]", "SPRINKLER");
+        assertNoPivot(r, "$[2]", null);
     }
 }

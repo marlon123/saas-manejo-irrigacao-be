@@ -461,6 +461,138 @@
         "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
         "timestamp": 1797779540865
       }
+    ],
+    "5.1 Expor `pivotTiming` na camada de aplicação": [
+      {
+        "executionId": "be2f4043-2d93-47df-9b15-51c8ad6eacb6",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797856203477
+      },
+      {
+        "executionId": "be2f4043-2d93-47df-9b15-51c8ad6eacb6",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797856570583
+      }
+    ],
+    "5.2 Expor `pivotTiming` na resposta HTTP e documentar no OpenAPI": [
+      {
+        "executionId": "022aa953-d84e-4471-bbc0-11abf53b4c22",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797857740279
+      },
+      {
+        "executionId": "022aa953-d84e-4471-bbc0-11abf53b4c22",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797858141941
+      }
+    ],
+    "5.3 Escrever teste de propriedade da saída (Propriedade 12)": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797860412555
+      },
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797860543955
+      }
+    ],
+    "5.4 Atualizar `WaterBalanceControllerTest`": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797860547531
+      },
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797860907785
+      }
+    ],
+    "5.5 Estender `OpenApiTerminologyIntegrationTest` e ajustar o rótulo de `BackwardCompatibilityApiIntegrationTest`": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797860912098
+      },
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797865713754
+      }
+    ],
+    "5.6 Escrever `PivotTimingApiIntegrationTest`": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797865718873
+      },
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797870281787
+      }
+    ],
+    "5.7 Escrever `PlanIrrigationSystemSwitchApiIntegrationTest`": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797870286394
+      },
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797895897957
+      }
+    ],
+    "5.8 Escrever `SequentialPlansIrrigationSystemApiIntegrationTest`": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797895902072
+      },
+      {
+        "executionId": "dceb0639-d580-440c-937a-5fde59cb3b68",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797942250149
+      }
+    ],
+    "5.9 Escrever `LegacyAreaTypeIgnoredApiIntegrationTest`": [
+      {
+        "executionId": "13084cc6-2b81-4a08-aa71-98f6daf218fc",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797902524667
+      },
+      {
+        "executionId": "dceb0639-d580-440c-937a-5fde59cb3b68",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797942257491
+      },
+      {
+        "executionId": "dceb0639-d580-440c-937a-5fde59cb3b68",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797942916166
+      }
+    ],
+    "5.10 Verificação da Fase 5": [
+      {
+        "executionId": "dceb0639-d580-440c-937a-5fde59cb3b68",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797942920199
+      },
+      {
+        "executionId": "dceb0639-d580-440c-937a-5fde59cb3b68",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797946271784
+      }
+    ],
+    "5. Fase 5: API, OpenAPI e testes de integração do pivô": [
+      {
+        "executionId": "dceb0639-d580-440c-937a-5fde59cb3b68",
+        "chatSessionId": "sess_16f7f1f3-58f2-4f1a-83d7-324e88b355d4",
+        "timestamp": 1797946272037
+      }
     ]
   }
 }

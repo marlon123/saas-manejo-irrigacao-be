@@ -239,15 +239,15 @@ Regras que valem para todas as fases:
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências. Aguardar a aprovação do usuário antes da Fase 5.
     - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 5. Fase 5: API, OpenAPI e testes de integração do pivô
-  - [ ] 5.1 Expor `pivotTiming` na camada de aplicação
+- [x] 5. Fase 5: API, OpenAPI e testes de integração do pivô
+  - [x] 5.1 Expor `pivotTiming` na camada de aplicação
     - Em `WaterBalanceOutput`, criar `record PivotTimingOutput(String status, int speedPercent, BigDecimal depthMm, BigDecimal lapTimeHours)` e acrescentar o componente final `pivotTiming` a `WaterBalanceResultsOutput`, nulo quando o resultado é nulo.
     - `depthMm` e `lapTimeHours` saem sem `PresentationRounding`, com a escala da tabela. O `operatingTime` continua passando por `PresentationRounding.operatingTime` (74,40 h vira `hours = 74.4000`, `wholeHours = 74`, `minutes = 24`).
     - Acrescentar `String irrigationSystem` (nome do enum, nulo em balanços anteriores) ao componente de entradas da saída do balanço, preenchido pelo `irrigationSystem` do balanço.
     - Mapear nos pontos que constroem a saída para cálculo, consulta de um dia, listagem e reprocessamento.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 12.9_
 
-  - [ ] 5.2 Expor `pivotTiming` na resposta HTTP e documentar no OpenAPI
+  - [x] 5.2 Expor `pivotTiming` na resposta HTTP e documentar no OpenAPI
     - `DailyWaterBalanceResponse.ResultsResponse` ganha `PivotTimingResponse pivotTiming` (anulável) e o novo `record PivotTimingResponse(String status, Integer speedPercent, BigDecimal depthMm, BigDecimal lapTimeHours)`. `WaterBalanceDtoMapper` (MapStruct, `unmappedTargetPolicy = ERROR`) ganha o método de mapeamento.
     - `@Schema` em pt-br: `pivotTiming` (nulo quando o dia não é recomendado, o plano do dia é de aspersor ou o balanço é anterior à metodologia 4.0); `status` com `CONFIGURATION_FOUND` e `REIRRIGATION_REQUIRED` (o pivô não aplica a lâmina necessária em uma única volta, aplica-se a lâmina máxima de 22,0 mm por volta e é necessário irrigar novamente); `speedPercent`, `depthMm` (mm por volta) e `lapTimeHours` (horas, tempo de uma volta), com exemplos.
     - `DailyWaterBalanceResponse.InputsResponse` ganha o componente final `String irrigationSystem` (anulável) com `@Schema` em pt-br: sistema de irrigação do plano no momento do cálculo (`SPRINKLER` ou `CENTER_PIVOT`), instantâneo que não muda se o plano for alterado depois, nulo em balanços anteriores à metodologia 4.0. Mapear em `WaterBalanceDtoMapper` por nome.
@@ -255,39 +255,39 @@ Regras que valem para todas as fases:
     - Não remover nem renomear campos existentes e não alterar requisições, rotas nem controladores de balanço. Terminologia IM, DH e LA.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.6, 7.7, 7.8, 7.9, 12.9, 12.11_
 
-  - [ ] 5.3 Escrever teste de propriedade da saída (Propriedade 12)
+  - [x] 5.3 Escrever teste de propriedade da saída (Propriedade 12)
     - `PivotTimingOutputPropertyTest` (jqwik): para os 20 `PivotTimingResult` válidos, `PivotTimingOutput` tem `status`, `speedPercent`, `depthMm` e `lapTimeHours` iguais aos da configuração, sem arredondamento adicional, e é nulo quando o resultado é nulo.
     - **Property 12: Exposição exata na saída**
     - **Validates: Requirements 7.3, 7.4**
 
-  - [ ] 5.4 Atualizar `WaterBalanceControllerTest`
+  - [x] 5.4 Atualizar `WaterBalanceControllerTest`
     - Verificar presença de `pivotTiming` (com os quatro campos e `operatingTime` de 74,40 h em `REIRRIGATION_REQUIRED`) e nulidade nos demais casos, sem alterar os valores esperados existentes.
     - _Requirements: 7.1, 7.2, 7.3, 7.5_
 
-  - [ ] 5.5 Estender `OpenApiTerminologyIntegrationTest` e ajustar o rótulo de `BackwardCompatibilityApiIntegrationTest`
+  - [x] 5.5 Estender `OpenApiTerminologyIntegrationTest` e ajustar o rótulo de `BackwardCompatibilityApiIntegrationTest`
     - Verificar `deprecated: true` em `irrigationSystemType` de `AreaRequest` e `AreaResponse`; a descrição de `irrigationSystem` e de seus dois valores em `ManagementPlanRequest` (obrigatório) e `ManagementPlanResponse`; a descrição de `pivotTiming`, dos dois valores de `status` e do texto de nova irrigação; a descrição de `irrigationSystem` em `InputsResponse` (instantâneo, nulo em balanços anteriores).
     - Em `BackwardCompatibilityApiIntegrationTest`, trocar o exemplo esperado de `ControlResponse/properties/methodologyVersion` de "2.0" para "4.0" (rótulo) e conferir que nenhum campo existente das respostas de balanço foi removido. O único campo novo de requisição é `irrigationSystem` do plano.
     - _Requirements: 7.6, 7.7, 7.8, 9.6, 9.14, 10.9, 11.3, 12.11_
 
-  - [ ] 5.6 Escrever `PivotTimingApiIntegrationTest`
+  - [x] 5.6 Escrever `PivotTimingApiIntegrationTest`
     - Cálculo (201), consulta de um dia, listagem e reprocessamento em área com plano `CENTER_PIVOT` e com plano `SPRINKLER`, cobrindo `CONFIGURATION_FOUND`, `REIRRIGATION_REQUIRED` (`operatingTime` de 74,40 h e `pivotTiming` com 10, 22,0 e 74,40) e dia não recomendado.
     - TR de 8 a 10, em que todo dia recomendado de plano de pivô é `REIRRIGATION_REQUIRED`; balanços legados "1.0", "2.0" e "3.0" lidos com `pivotTiming` e `inputs.irrigationSystem` nulos e `operatingTime` como gravado.
     - Verificar `inputs.irrigationSystem` (`CENTER_PIVOT` ou `SPRINKLER`, inclusive em dia não recomendado) no cálculo (201), na consulta de um dia, na listagem e no reprocessamento.
     - _Requirements: 3.2, 5.1, 5.2, 5.3, 7.1, 7.2, 7.3, 7.5, 8.1, 8.3, 8.4, 9.5, 9.17, 12.1, 12.9, 12.10_
 
-  - [ ] 5.7 Escrever `PlanIrrigationSystemSwitchApiIntegrationTest`
+  - [x] 5.7 Escrever `PlanIrrigationSystemSwitchApiIntegrationTest`
     - Trocar o `irrigationSystem` de um plano entre dois cálculos da mesma área: o balanço já gravado permanece idêntico (inclusive `inputs.irrigationSystem` com o sistema anterior), o cálculo seguinte usa e grava o novo tipo e só o reprocessamento regrava os dias anteriores, com o novo `inputs.irrigationSystem` na revisão corrente e o antigo na revisão não corrente.
     - _Requirements: 8.8, 10.7, 9.11, 9.17, 12.6, 12.7_
 
-  - [ ] 5.8 Escrever `SequentialPlansIrrigationSystemApiIntegrationTest`
+  - [x] 5.8 Escrever `SequentialPlansIrrigationSystemApiIntegrationTest`
     - Um plano `SPRINKLER` e um `CENTER_PIVOT` sequenciais na mesma área, em períodos diferentes: verificar `operatingTime`, `pivotTiming` e `inputs.irrigationSystem` de cada período e o reprocessamento que atravessa os dois planos.
     - _Requirements: 8.3, 8.4, 8.10, 9.12, 12.1, 12.6_
 
-  - [ ] 5.9 Escrever `LegacyAreaTypeIgnoredApiIntegrationTest`
+  - [x] 5.9 Escrever `LegacyAreaTypeIgnoredApiIntegrationTest`
     - Áreas com `irrigationSystemType` ausente, `CENTER_PIVOT`, `SPRINKLER` e `DRIP` produzem o mesmo balanço para o mesmo plano; a área continua aceitando e devolvendo o campo na criação, atualização e consulta.
     - _Requirements: 4.9, 11.1, 11.2, 11.4, 9.13_
 
-  - [ ] 5.10 Verificação da Fase 5
+  - [x] 5.10 Verificação da Fase 5
     - Rodar `test integrationTest`, conferir os números nos relatórios e informar o que foi feito, as decisões e as pendências. Aguardar a aprovação do usuário antes da Fase 6.
     - Ensure all tests pass, ask the user if questions arise.
 

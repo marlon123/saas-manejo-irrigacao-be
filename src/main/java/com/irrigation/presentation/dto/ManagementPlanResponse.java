@@ -23,6 +23,6 @@ public record ManagementPlanResponse(
         int minIrrigationIntervalDays,
         @Schema(description = "Sistema de irrigação do plano. No aspersor o tempo de irrigação é DH ÷ taxa do "
                 + "aspersor; no pivô central vem da tabela do pivô",
-                allowableValues = {"SPRINKLER", "CENTER_PIVOT"}, example = "SPRINKLER")
+                example = "SPRINKLER")
         com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem irrigationSystem) {
 }

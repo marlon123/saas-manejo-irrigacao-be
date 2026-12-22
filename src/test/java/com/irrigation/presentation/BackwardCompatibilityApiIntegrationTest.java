@@ -329,6 +329,38 @@ class BackwardCompatibilityApiIntegrationTest extends PostgresIntegrationTest {
         }
         assertThat(schemas.at("/ResultsResponse/properties/noRecommendationReason/description").asText())
                 .contains("FIRST_DAY_OF_FIRST_CYCLE").contains("MIN_IRRIGATION_INTERVAL_NOT_REACHED");
-        assertThat(schemas.at("/ControlResponse/properties/methodologyVersion/example").asText()).isEqualTo("2.0");
+        assertThat(schemas.at("/ControlResponse/properties/methodologyVersion/example").asText()).isEqualTo("4.0");
+    }
+
+    @Test
+    void openApiKeepsEveryExistingBalanceFieldAndOnlyAddsTheIrrigationSystemToTheRequests() throws Exception {
+        JsonNode schemas = mapper.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).at("/components/schemas");
+
+        assertThat(fieldsOf(schemas, "DailyWaterBalanceResponse")).contains("id", "areaId", "date", "cycleDay",
+                "managementPlanId", "cropId", "soilProfileId", "inputs", "results", "control");
+        assertThat(fieldsOf(schemas, "InputsResponse")).contains("etpMm", "precipitationMm", "manualIrrigationMm",
+                "fieldCapacityPct", "wiltingPointPct", "bulkDensityGCm3", "rootDepthMm", "kc", "fFactor",
+                "sprinklerRateMmPerHour", "minIrrigationIntervalDays", "daysSinceReference");
+        assertThat(fieldsOf(schemas, "ResultsResponse")).contains("etcMm", "cadMm", "afdInitialMm", "afdFinalMm",
+                "waterDeficitMm", "appliedDepthMm", "irrigationRecommended", "noRecommendationReason",
+                "operatingTime");
+        assertThat(fieldsOf(schemas, "ControlResponse")).contains("calculatedAt", "methodologyId",
+                "methodologyVersion", "revision", "current");
+        assertThat(fieldsOf(schemas, "OperatingTimeResponse")).containsExactlyInAnyOrder("hours", "wholeHours",
+                "minutes");
+
+        // Requisições do balanço não ganham campo novo; o plano ganha só irrigationSystem.
+        assertThat(fieldsOf(schemas, "CalculateWaterBalanceRequest")).containsExactly("date");
+        assertThat(fieldsOf(schemas, "ReprocessWaterBalanceRequest")).doesNotContain("irrigationSystem");
+        assertThat(fieldsOf(schemas, "ManagementPlanRequest")).containsExactlyInAnyOrder("cropId", "soilProfileId",
+                "startDate", "endDate", "fFactor", "sprinklerRateMmPerHour", "minIrrigationIntervalDays",
+                "irrigationSystem");
+    }
+
+    private static java.util.List<String> fieldsOf(JsonNode schemas, String schema) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        schemas.at("/" + schema + "/properties").fieldNames().forEachRemaining(names::add);
+        return names;
     }
 }
