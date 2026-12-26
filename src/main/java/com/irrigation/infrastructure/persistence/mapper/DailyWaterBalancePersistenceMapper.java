@@ -28,7 +28,7 @@ import java.time.ZoneOffset;
 /**
  * Converte entre {@link DailyWaterBalanceEntity} (persistência) e {@link DailyWaterBalance} (domínio).
  *
- * <p>A tabela não tem colunas para {@code firstDayOfFirstPlan}, {@code previousAfdFinal} nem
+ * <p>A tabela não tem colunas para {@code firstDayOfPlan}, {@code previousAfdFinal} nem
  * {@code previousDayAppliedDepth} (o LA do dia anterior, derivável do balanço anterior). São
  * reconstruídas: o primeiro dia do primeiro plano é marcado apenas em linhas da metodologia 2.0
  * pelo motivo {@link NoRecommendationReason#FIRST_DAY_OF_FIRST_CYCLE}; nos demais dias a AFDi é,
@@ -74,7 +74,7 @@ public class DailyWaterBalancePersistenceMapper {
                 new RootDepth(entity.getRootDepthMm()),
                 new Kc(entity.getKc()),
                 new AvailabilityFactor(entity.getFFactor()),
-                new SprinklerRate(entity.getSprinklerRateMmH()),
+                entity.getSprinklerRateMmH() == null ? null : new SprinklerRate(entity.getSprinklerRateMmH()),
                 firstDay,
                 firstDay ? null : entity.getAfdInitialMm(),
                 BigDecimal.ZERO,
@@ -151,7 +151,7 @@ public class DailyWaterBalancePersistenceMapper {
         entity.setCycleDay(context.cycleDay().value());
         entity.setMinIrrigationIntervalDays(context.minIrrigationInterval().value());
         // days_since_reference não é mais escrito: conceito removido (spec, Req 8); coluna é legado
-        entity.setFirstDayOfFirstPlan(in.firstDayOfFirstPlan());
+        entity.setFirstDayOfFirstPlan(in.firstDayOfPlan());
 
         entity.setEtpMm(in.etp().value());
         entity.setPrecipitationMm(in.precipitation().value());
@@ -162,7 +162,7 @@ public class DailyWaterBalancePersistenceMapper {
         entity.setRootDepthMm(in.rootDepth().value());
         entity.setKc(in.kc().value());
         entity.setFFactor(in.availabilityFactor().value());
-        entity.setSprinklerRateMmH(in.sprinklerRate().value());
+        entity.setSprinklerRateMmH(in.sprinklerRate() == null ? null : in.sprinklerRate().value());
 
         entity.setEtcMm(out.etc());
         entity.setCadMm(out.cad());

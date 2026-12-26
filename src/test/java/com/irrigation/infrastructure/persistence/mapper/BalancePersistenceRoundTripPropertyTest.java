@@ -71,7 +71,7 @@ class BalancePersistenceRoundTripPropertyTest {
         same(a.kc().value(), e.kc().value(), "Kc");
         same(a.availabilityFactor().value(), e.availabilityFactor().value(), "F");
         same(a.sprinklerRate().value(), e.sprinklerRate().value(), "taxa");
-        assertThat(a.firstDayOfFirstPlan()).isEqualTo(e.firstDayOfFirstPlan());
+        assertThat(a.firstDayOfPlan()).isEqualTo(e.firstDayOfPlan());
         if (e.previousAfdFinal() == null) {
             assertThat(a.previousAfdFinal()).isNull();
         } else {

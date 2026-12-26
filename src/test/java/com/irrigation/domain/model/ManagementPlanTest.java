@@ -27,17 +27,17 @@ class ManagementPlanTest {
     }
 
     @Test
-    void newPlanWithoutEndDateIsActive() {
+    void planWithActiveFlagIsActive() {
         ManagementPlan plan = activePlan();
 
         assertThat(plan.isActive()).isTrue();
-        assertThat(plan.getEndDate()).isNull();
+        assertThat(plan.getEndDate()).isNotNull();
         assertThat(plan.getAvailabilityFactor().value()).isEqualByComparingTo("0.5");
         assertThat(plan.getSprinklerRate().value()).isEqualByComparingTo("10");
     }
 
     @Test
-    void planWithEndDateIsNotActive() {
+    void planWithActiveFalseIsNotActive() {
         ManagementPlan plan = TestData.managementPlan(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 START, START.plusDays(5));
 
@@ -50,13 +50,13 @@ class ManagementPlanTest {
         SprinklerRate r = new SprinklerRate(bd("10"));
         UUID id = UUID.randomUUID();
 
-        assertThatThrownBy(() -> new ManagementPlan(null, id, id, id, START, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, null, id, id, START, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, null, id, START, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, null, START, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, null, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, null, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, f, null, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ManagementPlan(null, id, id, id, START, java.time.LocalDate.of(2999, 12, 31), true, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, null, id, id, START, java.time.LocalDate.of(2999, 12, 31), true, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, null, id, START, java.time.LocalDate.of(2999, 12, 31), true, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, null, START, java.time.LocalDate.of(2999, 12, 31), true, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, null, java.time.LocalDate.of(2999, 12, 31), true, f, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, java.time.LocalDate.of(2999, 12, 31), true, null, r, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, java.time.LocalDate.of(2999, 12, 31), true, f, null, new MinIrrigationInterval(4), SPRINKLER)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -65,9 +65,9 @@ class ManagementPlanTest {
         AvailabilityFactor f = new AvailabilityFactor(bd("0.5"));
         SprinklerRate r = new SprinklerRate(bd("10"));
 
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, START.minusDays(1), f, r, new MinIrrigationInterval(4), SPRINKLER))
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, START.minusDays(1), false, f, r, new MinIrrigationInterval(4), SPRINKLER))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new ManagementPlan(id, id, id, id, START, START, f, r, new MinIrrigationInterval(4), SPRINKLER).getEndDate()).isEqualTo(START);
+        assertThat(new ManagementPlan(id, id, id, id, START, START, false, f, r, new MinIrrigationInterval(4), SPRINKLER).getEndDate()).isEqualTo(START);
     }
 
     @Test
@@ -77,7 +77,8 @@ class ManagementPlanTest {
         plan.close(START.plusDays(30));
 
         assertThat(plan.getEndDate()).isEqualTo(START.plusDays(30));
-        assertThat(plan.isActive()).isFalse();
+        // só a flag define se o plano está ativo: mudar a data final não a altera
+        assertThat(plan.isActive()).isTrue();
     }
 
     @Test
@@ -132,7 +133,7 @@ class ManagementPlanTest {
         AvailabilityFactor f = new AvailabilityFactor(bd("0.5"));
         SprinklerRate r = new SprinklerRate(bd("10"));
 
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, f, r, null, SPRINKLER))
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, java.time.LocalDate.of(2999, 12, 31), true, f, r, null, SPRINKLER))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("TR");
     }
@@ -164,10 +165,10 @@ class ManagementPlanTest {
         AvailabilityFactor f = new AvailabilityFactor(bd("0.5"));
         SprinklerRate r = new SprinklerRate(bd("10"));
 
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, f, r, new MinIrrigationInterval(4), null))
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, java.time.LocalDate.of(2999, 12, 31), true, f, r, new MinIrrigationInterval(4), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("sistema de irrigação");
-        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, null, f, r, new MinIrrigationInterval(4), null))
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, null, false, f, r, new MinIrrigationInterval(4), null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -220,7 +221,7 @@ class ManagementPlanTest {
         assertThatCode(() -> ManagementPlan.validateStartDate(START)).doesNotThrowAnyException();
         assertThatThrownBy(() -> ManagementPlan.validateStartDate(null)).isInstanceOf(IllegalArgumentException.class);
 
-        assertThatCode(() -> ManagementPlan.validateEndDate(START, null)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> ManagementPlan.validateEndDate(START, null)).isInstanceOf(IllegalArgumentException.class);
         assertThatCode(() -> ManagementPlan.validateEndDate(null, START)).doesNotThrowAnyException();
         assertThatCode(() -> ManagementPlan.validateEndDate(START, START)).doesNotThrowAnyException();
         assertThatThrownBy(() -> ManagementPlan.validateEndDate(START, START.minusDays(1)))
@@ -244,4 +245,24 @@ class ManagementPlanTest {
         assertThatThrownBy(() -> new SprinklerRate(bd("0"))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SprinklerRate(bd("500.01"))).isInstanceOf(IllegalArgumentException.class);
     }
-}
+
+    @Test
+    void activeFlagIsIndependentOfTheDates() {
+        UUID id = UUID.randomUUID();
+        AvailabilityFactor f = new AvailabilityFactor(bd("0.5"));
+        SprinklerRate r = new SprinklerRate(bd("10"));
+        ManagementPlan pastButActive = new ManagementPlan(id, id, id, id, START, START.plusDays(1), true, f, r,
+                new MinIrrigationInterval(4), SPRINKLER);
+        ManagementPlan coversButInactive = new ManagementPlan(id, id, id, id, START, START.plusYears(10), false, f, r,
+                new MinIrrigationInterval(4), SPRINKLER);
+        assertThat(pastButActive.isActive()).isTrue();
+        assertThat(coversButInactive.isActive()).isFalse();
+    }
+
+    @Test
+    void constructorRejectsMissingEndDate() {
+        UUID id = UUID.randomUUID();
+        assertThatThrownBy(() -> new ManagementPlan(id, id, id, id, START, null, true,
+                new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4), SPRINKLER))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("data final");
+    }}

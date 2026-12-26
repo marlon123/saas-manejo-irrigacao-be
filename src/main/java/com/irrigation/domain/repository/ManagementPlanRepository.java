@@ -20,14 +20,14 @@ public interface ManagementPlanRepository {
     /** Lista os planos da área, do mais recente para o mais antigo (por data de início). */
     List<ManagementPlan> findByAreaOrderByStartDateDesc(UUID areaId);
 
-    /** Plano ativo (sem data final) da área, se existir. */
+    /** Plano ativo (flag {@code active}) da área, se existir. Há no máximo um. */
     Optional<ManagementPlan> findActiveByArea(UUID areaId);
 
     /**
-     * Plano da área que cobre a data: início menor ou igual à data e
-     * data final nula ou maior ou igual à data.
+     * Plano ativo da área cujo período cobre a data: flag {@code active}, início menor ou igual à data e
+     * data final maior ou igual à data. Planos inativos são ignorados.
      */
-    Optional<ManagementPlan> findCoveringDate(UUID areaId, LocalDate date);
+    Optional<ManagementPlan> findActiveCoveringDate(UUID areaId, LocalDate date);
 
     /**
      * Indica se o plano possui balanços diários calculados.

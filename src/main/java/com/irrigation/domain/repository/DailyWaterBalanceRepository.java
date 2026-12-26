@@ -45,4 +45,10 @@ public interface DailyWaterBalanceRepository {
      * Primeira data do período (inclusivo) sem balanço corrente, se houver.
      */
     Optional<LocalDate> firstMissingDate(UUID areaId, LocalDate fromDate, LocalDate toDate);
+
+    /**
+     * Primeira data do período (inclusivo) sem balanço corrente do plano informado, se houver. Uma data com
+     * balanço corrente de outro plano conta como ausente: a cadeia de cada plano é independente.
+     */
+    Optional<LocalDate> firstMissingDateForPlan(UUID areaId, UUID planId, LocalDate fromDate, LocalDate toDate);
 }

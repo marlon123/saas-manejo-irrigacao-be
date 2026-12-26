@@ -143,19 +143,19 @@ public final class TestData {
 
     /** Plano ativo (sem data final) com F = 0,5 e taxa = 10 mm/h. */
     public static ManagementPlan managementPlan(UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate) {
-        return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate,
+        return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate, java.time.LocalDate.of(2999, 12, 31), true,
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4), SPRINKLER);
     }
 
     /** Plano encerrado em {@code endDate}. */
     public static ManagementPlan managementPlan(UUID areaId, UUID cropId, UUID soilProfileId,
                                                 LocalDate startDate, LocalDate endDate) {
-        return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate, endDate,
+        return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, startDate, endDate, false,
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("10")), new MinIrrigationInterval(4), SPRINKLER);
     }
 
     public static ManagementPlanInput managementPlanInput(UUID cropId, UUID soilProfileId, LocalDate startDate) {
-        return new ManagementPlanInput(cropId, soilProfileId, startDate, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
+        return new ManagementPlanInput(cropId, soilProfileId, startDate, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true);
     }
 
     public static DailyWeather dailyWeather(UUID areaId, LocalDate date, String etpMm, String precipitationMm) {
@@ -232,7 +232,7 @@ public final class TestData {
     /** Plano do Cenario A com o sistema de irrigacao explicito. */
     public static ManagementPlan scenarioPlan(UUID areaId, UUID cropId, UUID soilProfileId,
                                               com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem system) {
-        return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, SCENARIO_START,
+        return new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilProfileId, SCENARIO_START, java.time.LocalDate.of(2999, 12, 31), true,
                 new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")), new MinIrrigationInterval(4), system);
     }
 

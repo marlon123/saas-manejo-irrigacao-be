@@ -22,12 +22,15 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Planos sequenciais de sistemas diferentes na mesma área (aspersor e pivô central, nas duas ordens), ponta a
- * ponta (metodologia 4.0). O primeiro plano cobre 15 a 17/04/2026 (terminando por {@code endDate}) e o segundo
- * começa em 18/04/2026, de modo que o {@code cycleDay} reinicia na troca (1, 2, 3, 1, 2, 3).
+ * ponta (metodologia 5.0). O primeiro plano cobre 15 a 17/04/2026 e o segundo começa em 18/04/2026. O primeiro
+ * plano fica ativo enquanto os dias 15 a 17 são calculados; depois é desativado e o segundo é ativado (flag
+ * {@code active}). Cada plano é uma cadeia independente: o {@code cycleDay} reinicia na troca (1, 2, 3, 1, 2, 3) e
+ * a AFDi do primeiro dia do segundo plano volta a CAD x F.
  *
  * <p>Dados comuns: CC = 30 %, PMP = 20 %, D = 1,00, Z = 400 mm (CAD = 40 mm), F = 0,50 (CAD x F = 20 mm), Kc = 1,0,
  * ETP = 8 mm, P = 0, IM = 0, TR = 1 (recomenda com DH >= 2) e taxa do aspersor de 5 mm/h. Valores calculados à mão:
@@ -36,12 +39,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 15   1         20    12   12    8   8
  * 16   2         12    4    12    8   8
  * 17   3         12    4    12    8   8
- * 18   1         12    4    4     8   8   (a AFDi atravessa a troca; o LA anterior é zerado no cycleDay 1)
- * 19   2         4    -4    4     16  16
- * 20   3         4    -4    12    8   8
+ * 18   1         20    12   12    8   8   (cadeia nova: AFDi = CAD x F; o LA anterior é zerado no cycleDay 1)
+ * 19   2         12    4    12    8   8
+ * 20   3         12    4    12    8   8
  * </pre>
- * Aspersor: tempo = DH / 5 (8 mm = 1,6 h; 16 mm = 3,2 h), sem {@code pivotTiming}. Pivô: DH 8 cai na linha de
- * 25 %, 8,8 mm e 29,76 h; DH 16 cai na linha de 10 %, 22,0 mm e 74,40 h, ambos {@code CONFIGURATION_FOUND}.
+ * Aspersor: tempo = DH / 5 (8 mm = 1,6 h), sem {@code pivotTiming}. Pivô: DH 8 cai na linha de 25 %, 8,8 mm e
+ * 29,76 h, {@code CONFIGURATION_FOUND}.
  *
  * <p><strong>Validates: Requirements 8.3, 8.4, 8.10, 9.12, 12.1, 12.6</strong>
  */
@@ -56,7 +59,7 @@ class SequentialPlansIrrigationSystemApiIntegrationTest extends PostgresIntegrat
     private static final String SPRINKLER = "SPRINKLER";
 
     /** DH, LA (= DH, pois IM = 0 e todos os dias recomendam) e cycleDay de cada um dos seis dias. */
-    private static final List<String> DH = List.of("8", "8", "8", "8", "16", "8");
+    private static final List<String> DH = List.of("8", "8", "8", "8", "8", "8");
     private static final int[] CYCLE_DAY = {1, 2, 3, 1, 2, 3};
 
     @Autowired
@@ -78,9 +81,13 @@ class SequentialPlansIrrigationSystemApiIntegrationTest extends PostgresIntegrat
             registerDay(areaId, APR_15.plusDays(i));
         }
 
-        // cálculo (201): cada dia usa o sistema do seu plano; o cycleDay reinicia na troca
+        // cálculo (201): cada dia usa o sistema do seu plano; o cycleDay reinicia na troca. Antes do dia 18,
+        // o usuário desativa o primeiro plano e ativa o segundo.
         for (int i = 0; i < DAYS; i++) {
             LocalDate date = APR_15.plusDays(i);
+            if (date.equals(APR_18)) {
+                switchActivePlan(areaId, firstSystem, secondSystem);
+            }
             assertBody(JsonPath.parse(calculate(areaId, date)), "$", date, firstSystem, secondSystem, 1);
             assertRow(persisted(areaId, date), date, firstSystem, secondSystem, 1);
         }
@@ -154,7 +161,7 @@ class SequentialPlansIrrigationSystemApiIntegrationTest extends PostgresIntegrat
         String system = systemOf(date, firstSystem, secondSystem);
         String dh = DH.get(i);
         assertThat((String) json.read(p + ".date")).isEqualTo(date.toString());
-        assertThat((String) json.read(p + ".control.methodologyVersion")).isEqualTo("4.0");
+        assertThat((String) json.read(p + ".control.methodologyVersion")).isEqualTo("5.0");
         assertThat((Integer) json.read(p + ".control.revision")).as("revisão de %s", date).isEqualTo(revision);
         assertThat((String) json.read(p + ".inputs.irrigationSystem")).as("irrigationSystem de %s", date)
                 .isEqualTo(system);
@@ -183,7 +190,7 @@ class SequentialPlansIrrigationSystemApiIntegrationTest extends PostgresIntegrat
         String system = systemOf(date, firstSystem, secondSystem);
         String dh = DH.get(i);
         assertThat(db.get("revision")).isEqualTo(revision);
-        assertThat(db.get("methodology_version")).isEqualTo("4.0");
+        assertThat(db.get("methodology_version")).isEqualTo("5.0");
         assertThat(db.get("irrigation_system")).as("irrigation_system de %s", date).isEqualTo(system);
         assertThat(db.get("cycle_day")).as("cycle_day de %s", date).isEqualTo(CYCLE_DAY[i]);
         assertThat((BigDecimal) db.get("water_deficit_mm")).isEqualByComparingTo(dh);
@@ -240,16 +247,35 @@ class SequentialPlansIrrigationSystemApiIntegrationTest extends PostgresIntegrat
                 + "\"bulkDensity\":1.0}");
         UUID cropId = create("/api/v1/crops", "{\"name\":\"Cultura " + name + "\",\"kc\":1.0,\"rootDepthMm\":400}");
         UUID areaId = create("/api/v1/areas", "{\"name\":\"" + name + "\"}");
-        create("/api/v1/areas/" + areaId + "/management-plans",
-                planBody(cropId, soilId, APR_15, APR_17, firstSystem));
-        create("/api/v1/areas/" + areaId + "/management-plans",
-                planBody(cropId, soilId, APR_18, null, secondSystem));
+        this.cropId = cropId;
+        this.soilId = soilId;
+        firstPlanId = create("/api/v1/areas/" + areaId + "/management-plans",
+                planBody(cropId, soilId, APR_15, APR_17, firstSystem, true));
+        secondPlanId = create("/api/v1/areas/" + areaId + "/management-plans",
+                planBody(cropId, soilId, APR_18, null, secondSystem, false));
         return areaId;
     }
 
-    private static String planBody(UUID cropId, UUID soilId, LocalDate start, LocalDate end, String system) {
+    private UUID cropId;
+    private UUID soilId;
+    private UUID firstPlanId;
+    private UUID secondPlanId;
+
+    /** Desativa o primeiro plano e ativa o segundo (PUT de cada plano). */
+    private void switchActivePlan(UUID areaId, String firstSystem, String secondSystem) throws Exception {
+        String plans = "/api/v1/areas/" + areaId + "/management-plans/";
+        mvc.perform(put(plans + firstPlanId).contentType(MediaType.APPLICATION_JSON)
+                        .content(planBody(cropId, soilId, APR_15, APR_17, firstSystem, false)))
+                .andExpect(status().isOk());
+        mvc.perform(put(plans + secondPlanId).contentType(MediaType.APPLICATION_JSON)
+                        .content(planBody(cropId, soilId, APR_18, null, secondSystem, true)))
+                .andExpect(status().isOk());
+    }
+
+    private static String planBody(UUID cropId, UUID soilId, LocalDate start, LocalDate end, String system,
+                                   boolean active) {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + start + "\","
-                + (end == null ? "" : "\"endDate\":\"" + end + "\",")
+                + "\"endDate\":\"" + (end == null ? "2999-12-31" : end) + "\",\"active\":" + active + ","
                 + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":1,"
                 + "\"irrigationSystem\":\"" + system + "\"}";
     }

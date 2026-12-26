@@ -63,7 +63,7 @@ class ManagementPlanControllerTest {
     private static ManagementPlanOutput output(UUID id, LocalDate start, LocalDate end) {
         return new ManagementPlanOutput(id, AREA, CROP, SOIL, start, end,
                 new BigDecimal("0.50"), new BigDecimal("5.00"), 4,
-                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER);
+                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER, true);
     }
 
     @Test
@@ -138,7 +138,7 @@ class ManagementPlanControllerTest {
         UUID id = UUID.randomUUID();
         when(service.create(eq(AREA), any())).thenReturn(new ManagementPlanOutput(id, AREA, CROP, SOIL,
                 LocalDate.parse("2026-03-01"), null, new BigDecimal("0.50"), new BigDecimal("5.00"), 4,
-                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT));
+                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT, true));
 
         mvc.perform(post(BASE, AREA).contentType(MediaType.APPLICATION_JSON)
                         .content(body().replace("SPRINKLER", "CENTER_PIVOT")))
@@ -188,7 +188,7 @@ class ManagementPlanControllerTest {
         UUID planId = UUID.randomUUID();
         when(service.update(eq(AREA), eq(planId), any())).thenReturn(new ManagementPlanOutput(planId, AREA, CROP, SOIL,
                 LocalDate.parse("2026-03-01"), null, new BigDecimal("0.50"), new BigDecimal("5.00"), 4,
-                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT));
+                com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT, true));
 
         mvc.perform(put(BASE + "/{planId}", AREA, planId).contentType(MediaType.APPLICATION_JSON)
                         .content(body().replace("SPRINKLER", "CENTER_PIVOT")))

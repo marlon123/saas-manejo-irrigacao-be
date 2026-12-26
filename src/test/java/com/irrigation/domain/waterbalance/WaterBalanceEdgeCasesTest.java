@@ -77,7 +77,7 @@ class WaterBalanceEdgeCasesTest {
     }
 
     @ParameterizedTest(name = "Value object nulo na posição {0} lança NullPointerException")
-    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7, 8})
     void nullValueObjectIsRejected(int nullIndex) {
         Object[] a = {
                 new EtpDepth(bd("5")), new PrecipitationDepth(bd("0")),

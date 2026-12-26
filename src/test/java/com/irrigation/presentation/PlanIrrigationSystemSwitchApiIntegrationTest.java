@@ -159,7 +159,7 @@ class PlanIrrigationSystemSwitchApiIntegrationTest extends PostgresIntegrationTe
     /** Expectativa do dia de índice {@code i} (DH, recomendação, tempo e pivotTiming) para o sistema dado. */
     private void assertBody(DocumentContext json, String p, LocalDate date, String system, int i) {
         assertThat((String) json.read(p + ".date")).isEqualTo(date.toString());
-        assertThat((String) json.read(p + ".control.methodologyVersion")).isEqualTo("4.0");
+        assertThat((String) json.read(p + ".control.methodologyVersion")).isEqualTo("5.0");
         assertThat((String) json.read(p + ".inputs.irrigationSystem")).as("irrigationSystem de %s", date)
                 .isEqualTo(system);
         assertThat(dec(json, p + ".results.waterDeficitMm")).as("DH de %s", date).isEqualByComparingTo(DH[i]);
@@ -179,7 +179,7 @@ class PlanIrrigationSystemSwitchApiIntegrationTest extends PostgresIntegrationTe
 
     private void assertRow(Map<String, Object> db, String system, int i, int revision) {
         assertThat(db.get("revision")).isEqualTo(revision);
-        assertThat(db.get("methodology_version")).isEqualTo("4.0");
+        assertThat(db.get("methodology_version")).isEqualTo("5.0");
         assertThat(db.get("irrigation_system")).isEqualTo(system);
         assertThat((BigDecimal) db.get("water_deficit_mm")).isEqualByComparingTo(DH[i]);
         assertThat(db.get("irrigation_recommended")).isEqualTo(RECOMMENDED[i]);
@@ -244,7 +244,7 @@ class PlanIrrigationSystemSwitchApiIntegrationTest extends PostgresIntegrationTe
     private static String planBody(Setup s, String system) {
         return "{\"cropId\":\"" + s.cropId() + "\",\"soilProfileId\":\"" + s.soilId() + "\",\"startDate\":\""
                 + APR_15 + "\",\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":4,"
-                + "\"irrigationSystem\":\"" + system + "\"}";
+                + "\"irrigationSystem\":\"" + system + "\",\"endDate\":\"2999-12-31\",\"active\":true}";
     }
 
     private Setup setUp(String name, String system) throws Exception {

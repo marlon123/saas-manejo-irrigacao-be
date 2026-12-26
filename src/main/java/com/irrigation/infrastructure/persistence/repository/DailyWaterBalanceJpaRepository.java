@@ -84,4 +84,33 @@ public interface DailyWaterBalanceJpaRepository extends JpaRepository<DailyWater
                 .findFirst()
                 .map(LocalDate::parse);
     }
+
+    /** Como {@link #findFirstMissingDateText}, mas só conta balanços correntes do plano informado. */
+    @Query(value = """
+            SELECT to_char(g.d, 'YYYY-MM-DD')
+              FROM generate_series(CAST(:fromDate AS timestamp), CAST(:toDate AS timestamp), INTERVAL '1 day') AS g(d)
+              LEFT JOIN daily_water_balance b
+                     ON b.area_id = :areaId
+                    AND b.management_plan_id = :planId
+                    AND b.balance_date = CAST(g.d AS date)
+                    AND b.is_current
+             WHERE b.id IS NULL
+             ORDER BY g.d
+             LIMIT 1
+            """, nativeQuery = true)
+    List<String> findFirstMissingDateTextForPlan(@Param("areaId") UUID areaId,
+                                                 @Param("planId") UUID planId,
+                                                 @Param("fromDate") LocalDate fromDate,
+                                                 @Param("toDate") LocalDate toDate);
+
+    /** Primeira data entre {@code fromDate} e {@code toDate} (inclusivas) sem balanço corrente do plano. */
+    default Optional<LocalDate> firstMissingDateForPlan(UUID areaId, UUID planId, LocalDate fromDate,
+                                                        LocalDate toDate) {
+        if (fromDate.isAfter(toDate)) {
+            return Optional.empty();
+        }
+        return findFirstMissingDateTextForPlan(areaId, planId, fromDate, toDate).stream()
+                .findFirst()
+                .map(LocalDate::parse);
+    }
 }

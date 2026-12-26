@@ -36,13 +36,16 @@ public class ManagementPlanEntity {
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
-    @Column(name = "end_date")
+    @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
+
+    @Column(name = "active", nullable = false)
+    private boolean active;
 
     @Column(name = "f_factor", nullable = false, precision = 5, scale = 4)
     private BigDecimal availabilityFactor;
 
-    @Column(name = "sprinkler_rate_mm_h", nullable = false, precision = 10, scale = 4)
+    @Column(name = "sprinkler_rate_mm_h", precision = 10, scale = 4)
     private BigDecimal sprinklerRate;
 
     @Column(name = "min_irrigation_interval_days", nullable = false)
@@ -68,6 +71,9 @@ public class ManagementPlanEntity {
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
     public LocalDate getEndDate() { return endDate; }
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
+
     public BigDecimal getAvailabilityFactor() { return availabilityFactor; }
     public void setAvailabilityFactor(BigDecimal availabilityFactor) { this.availabilityFactor = availabilityFactor; }
     public BigDecimal getSprinklerRate() { return sprinklerRate; }

@@ -80,7 +80,7 @@ class LegacyAreaTypeIgnoredApiIntegrationTest extends PostgresIntegrationTest {
     void areaKeepsAcceptingAndReturningTheFieldOnCreateUpdateAndGet() throws Exception {
         for (String type : List.of("CENTER_PIVOT", "SPRINKLER", "DRIP")) {
             MvcResult created = mvc.perform(post("/api/v1/areas").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"name\":\"Criada " + type + "\",\"irrigationSystemType\":\"" + type + "\"}"))
+                            .content("{\"name\":\"Criada " + type + "\",\"irrigationSystemType\":\"" + type + "\",\"endDate\":\"2999-12-31\",\"active\":true}"))
                     .andExpect(status().isCreated()).andReturn();
             String createdBody = created.getResponse().getContentAsString(StandardCharsets.UTF_8);
             assertThat((String) JsonPath.read(createdBody, "$.irrigationSystemType")).isEqualTo(type);
@@ -190,7 +190,7 @@ class LegacyAreaTypeIgnoredApiIntegrationTest extends PostgresIntegrationTest {
         UUID planId = create("/api/v1/areas/" + areaId + "/management-plans",
                 "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + APR_15
                         + "\",\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":4"
-                        + ",\"irrigationSystem\":\"" + planSystem + "\"}");
+                        + ",\"irrigationSystem\":\"" + planSystem + "\",\"endDate\":\"2999-12-31\",\"active\":true}");
         return new Setup(areaId, cropId, soilId, planId);
     }
 

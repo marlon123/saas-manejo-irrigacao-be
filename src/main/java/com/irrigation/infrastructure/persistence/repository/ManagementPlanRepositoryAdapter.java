@@ -20,8 +20,8 @@ import java.util.UUID;
 @Transactional
 public class ManagementPlanRepositoryAdapter implements ManagementPlanRepository {
 
-    /** Índice único parcial que garante no máximo um plano ativo (sem data final) por área. */
-    static final String ACTIVE_PLAN_INDEX = "uq_management_plans_active_area";
+    /** Índice único parcial que garante no máximo um plano ativo (flag {@code active}) por área. */
+    static final String ACTIVE_PLAN_INDEX = "uq_management_plan_one_active_per_area";
 
     private final ManagementPlanJpaRepository jpa;
     private final ManagementPlanPersistenceMapper mapper;
@@ -43,7 +43,7 @@ public class ManagementPlanRepositoryAdapter implements ManagementPlanRepository
         } catch (DataIntegrityViolationException e) {
             if (violatesActivePlanIndex(e)) {
                 throw new BusinessRuleException(
-                        "A área já possui um plano de manejo ativo. Encerre o plano atual (informe a data final) "
+                        "A área já possui um plano de manejo ativo. Desative o plano atual "
                                 + "antes de ativar outro.");
             }
             throw e;
@@ -65,14 +65,14 @@ public class ManagementPlanRepositoryAdapter implements ManagementPlanRepository
     @Override
     @Transactional(readOnly = true)
     public Optional<ManagementPlan> findActiveByArea(UUID areaId) {
-        return jpa.findByAreaIdAndEndDateIsNull(areaId).map(mapper::toDomain);
+        return jpa.findByAreaIdAndActiveTrue(areaId).map(mapper::toDomain);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ManagementPlan> findCoveringDate(UUID areaId, LocalDate date) {
-        // a consulta ordena por início decrescente: o primeiro item é o plano mais recente que cobre a data
-        return jpa.findCoveringDate(areaId, date).stream().findFirst().map(mapper::toDomain);
+    public Optional<ManagementPlan> findActiveCoveringDate(UUID areaId, LocalDate date) {
+        // há no máximo um plano ativo por área (índice único parcial)
+        return jpa.findActiveCoveringDate(areaId, date).stream().findFirst().map(mapper::toDomain);
     }
 
     @Override

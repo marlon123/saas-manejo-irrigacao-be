@@ -173,7 +173,27 @@ final class WaterBalanceServiceHarness {
 
     /** Calcula o dia do Cenário A; o dia do ciclo é derivado do plano, então o corpo só leva a data. */
     WaterBalanceOutput calculateDay(int dayNumber) {
+        activatePlanCovering(TestData.scenarioDate(dayNumber));
         return service.calculate(areaId, new CalculateWaterBalanceInput(TestData.scenarioDate(dayNumber), null));
+    }
+
+    /**
+     * Simula o usuário ativando o plano do dia antes de calcular (spec water-balance-plan-chain-independence):
+     * o plano de início mais recente que cobre a data fica ativo e os demais da área, inativos. Sem plano que
+     * cubra a data, nada muda (o teste espera a recusa do serviço).
+     */
+    void activatePlanCovering(java.time.LocalDate date) {
+        List<ManagementPlan> all = plans.findByAreaOrderByStartDateDesc(areaId);
+        all.stream()
+                .filter(p -> !p.getStartDate().isAfter(date) && !p.getEndDate().isBefore(date))
+                .findFirst()
+                .ifPresent(covering -> all.forEach(p -> {
+                    if (p == covering) {
+                        p.activate();
+                    } else {
+                        p.deactivate();
+                    }
+                }));
     }
 
     /** Calcula os dias 1 a {@code days} em ordem. */

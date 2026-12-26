@@ -21,8 +21,9 @@ public class ManagementPlanPersistenceMapper {
                 entity.getSoilProfileId(),
                 entity.getStartDate(),
                 entity.getEndDate(),
+                entity.isActive(),
                 new AvailabilityFactor(entity.getAvailabilityFactor()),
-                new SprinklerRate(entity.getSprinklerRate()),
+                entity.getSprinklerRate() == null ? null : new SprinklerRate(entity.getSprinklerRate()),
                 new MinIrrigationInterval(entity.getMinIrrigationIntervalDays()),
                 entity.getIrrigationSystem());
     }
@@ -35,8 +36,9 @@ public class ManagementPlanPersistenceMapper {
         entity.setSoilProfileId(plan.getSoilProfileId());
         entity.setStartDate(plan.getStartDate());
         entity.setEndDate(plan.getEndDate());
+        entity.setActive(plan.isActive());
         entity.setAvailabilityFactor(plan.getAvailabilityFactor().value());
-        entity.setSprinklerRate(plan.getSprinklerRate().value());
+        entity.setSprinklerRate(plan.getSprinklerRate() == null ? null : plan.getSprinklerRate().value());
         entity.setMinIrrigationIntervalDays(plan.getMinIrrigationInterval().value());
         entity.setIrrigationSystem(plan.getIrrigationSystem());
         return entity;

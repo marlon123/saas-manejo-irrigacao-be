@@ -15,9 +15,10 @@ import java.util.UUID;
  * e o sistema de irrigação do plano (aspersor ou pivô central, obrigatório).
  * (Req 4.1–4.5) — invariantes aplicados na construção.
  * <p>
- * {@code endDate} é opcional; plano sem data final está ativo. {@code endDate} não pode ser anterior a
- * {@code startDate} (A-02). Regras que dependem de outros registros (um único plano ativo por área,
- * sobreposição, último dia calculado, troca de cultura ou solo com balanço) ficam na camada de aplicação.
+ * {@code endDate} é obrigatória e não pode ser anterior a {@code startDate}. O plano está ativo
+ * somente se a flag {@code active} for verdadeira, independentemente das datas. Regras que dependem de
+ * outros registros (um único plano ativo por área, último dia calculado, troca de cultura ou solo com
+ * balanço) ficam na camada de aplicação. Períodos de planos da mesma área podem se sobrepor.
  * Área, cultura e solo não são alterados depois da criação.
  */
 public class ManagementPlan {
@@ -28,22 +29,15 @@ public class ManagementPlan {
     private final UUID soilProfileId;
     private final LocalDate startDate;
     private LocalDate endDate;
+    private boolean active;
     private AvailabilityFactor availabilityFactor;
     private SprinklerRate sprinklerRate;
     private MinIrrigationInterval minIrrigationInterval;
     private ManagementPlanIrrigationSystem irrigationSystem;
 
-    /** Cria um plano ativo (sem data final). */
     public ManagementPlan(UUID id, UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate,
-                          AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
-                          MinIrrigationInterval minIrrigationInterval,
-                          ManagementPlanIrrigationSystem irrigationSystem) {
-        this(id, areaId, cropId, soilProfileId, startDate, null, availabilityFactor, sprinklerRate,
-                minIrrigationInterval, irrigationSystem);
-    }
-
-    public ManagementPlan(UUID id, UUID areaId, UUID cropId, UUID soilProfileId, LocalDate startDate,
-                          LocalDate endDate, AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
+                          LocalDate endDate, boolean active, AvailabilityFactor availabilityFactor,
+                          SprinklerRate sprinklerRate,
                           MinIrrigationInterval minIrrigationInterval,
                           ManagementPlanIrrigationSystem irrigationSystem) {
         this.id = Objects.requireNonNull(id, "id não pode ser nulo");
@@ -54,10 +48,11 @@ public class ManagementPlan {
         validateEndDate(startDate, endDate);
         this.startDate = startDate;
         this.endDate = endDate;
+        this.active = active;
         validateAvailabilityFactor(availabilityFactor);
-        validateSprinklerRate(sprinklerRate);
-        validateMinIrrigationInterval(minIrrigationInterval);
         validateIrrigationSystem(irrigationSystem);
+        validateSprinklerRate(sprinklerRate, irrigationSystem);
+        validateMinIrrigationInterval(minIrrigationInterval);
         this.availabilityFactor = availabilityFactor;
         this.sprinklerRate = sprinklerRate;
         this.minIrrigationInterval = minIrrigationInterval;
@@ -73,9 +68,9 @@ public class ManagementPlan {
                                  MinIrrigationInterval newInterval,
                                  ManagementPlanIrrigationSystem newIrrigationSystem) {
         validateAvailabilityFactor(newFactor);
-        validateSprinklerRate(newRate);
-        validateMinIrrigationInterval(newInterval);
         validateIrrigationSystem(newIrrigationSystem);
+        validateSprinklerRate(newRate, newIrrigationSystem);
+        validateMinIrrigationInterval(newInterval);
         this.availabilityFactor = newFactor;
         this.sprinklerRate = newRate;
         this.minIrrigationInterval = newInterval;
@@ -95,6 +90,16 @@ public class ManagementPlan {
         this.endDate = newEndDate;
     }
 
+    /** Marca o plano como ativo. A unicidade do plano ativo na área é verificada pela camada de aplicação. */
+    public void activate() {
+        this.active = true;
+    }
+
+    /** Marca o plano como inativo. Balanços gravados não mudam. */
+    public void deactivate() {
+        this.active = false;
+    }
+
     /**
      * Valida a data de início (Req 4.2): obrigatória.
      *
@@ -107,14 +112,17 @@ public class ManagementPlan {
     }
 
     /**
-     * Valida a data final (A-02): opcional; quando presente, não pode ser anterior à data de início.
-     * Se a data de início for nula, só a presença da data final é aceita (o erro da data de início é
-     * reportado por {@link #validateStartDate(LocalDate)}).
+     * Valida a data final: obrigatória e não anterior à data de início. Se a data de início for nula,
+     * só a presença da data final é exigida (o erro da data de início é reportado por
+     * {@link #validateStartDate(LocalDate)}).
      *
-     * @throws IllegalArgumentException se a data final for anterior à data de início
+     * @throws IllegalArgumentException se a data final for nula ou anterior à data de início
      */
     public static void validateEndDate(LocalDate startDate, LocalDate endDate) {
-        if (endDate != null && startDate != null && endDate.isBefore(startDate)) {
+        if (endDate == null) {
+            throw new IllegalArgumentException("data final é obrigatória");
+        }
+        if (startDate != null && endDate.isBefore(startDate)) {
             throw new IllegalArgumentException("data final não pode ser anterior à data de início");
         }
     }
@@ -144,6 +152,19 @@ public class ManagementPlan {
     }
 
     /**
+     * Valida a taxa do aspersor conforme o sistema de irrigação do plano: obrigatória no aspersor e opcional
+     * no pivô central, cujo tempo de funcionamento vem da tabela do pivô. Quando informada, a faixa é garantida
+     * pelo value object {@link SprinklerRate}. Sistema nulo é tratado como aspersor (a taxa é exigida).
+     *
+     * @throws IllegalArgumentException se a taxa for nula e o sistema não for pivô central
+     */
+    public static void validateSprinklerRate(SprinklerRate rate, ManagementPlanIrrigationSystem irrigationSystem) {
+        if (irrigationSystem != ManagementPlanIrrigationSystem.CENTER_PIVOT) {
+            validateSprinklerRate(rate);
+        }
+    }
+
+    /**
      * Valida o intervalo mínimo de rega (TR): obrigatório. A faixa (inteiro de 1 a 10 dias) é garantida
      * pelo value object {@link MinIrrigationInterval}.
      *
@@ -166,17 +187,18 @@ public class ManagementPlan {
         }
     }
 
-    /** Plano sem data final. */
-    public boolean isActive() { return endDate == null; }
+    /** Flag de plano ativo. Só ela define se o plano está ativo; as datas não. */
+    public boolean isActive() { return active; }
 
     public UUID getId() { return id; }
     public UUID getAreaId() { return areaId; }
     public UUID getCropId() { return cropId; }
     public UUID getSoilProfileId() { return soilProfileId; }
     public LocalDate getStartDate() { return startDate; }
-    /** Data final do plano; nula enquanto o plano está ativo. */
+    /** Data final do plano (obrigatória). */
     public LocalDate getEndDate() { return endDate; }
     public AvailabilityFactor getAvailabilityFactor() { return availabilityFactor; }
+    /** Taxa do aspersor (mm/h); pode ser nula em plano de pivô central. */
     public SprinklerRate getSprinklerRate() { return sprinklerRate; }
     /** Intervalo mínimo de rega (TR), em dias. */
     public MinIrrigationInterval getMinIrrigationInterval() { return minIrrigationInterval; }

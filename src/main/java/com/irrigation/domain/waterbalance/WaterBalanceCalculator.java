@@ -12,7 +12,7 @@ import java.util.Objects;
  * <ul>
  *   <li>{@code ETc = KC × ETP}</li>
  *   <li>{@code CAD = 0,01 × (CC − PMP) × D × Z}</li>
- *   <li>{@code AFDi = CAD × F} no primeiro dia do primeiro plano; nos demais, a AFDf do dia anterior</li>
+ *   <li>{@code AFDi = CAD × F} no primeiro dia de qualquer plano; nos demais, a AFDf do dia anterior</li>
  *   <li>{@code Op1 = (AFDi + P) − ETP} — a IM não entra em Op1; existe só via LA</li>
  *   <li>{@code Op2 = CAD × F} — F é decimal, sem divisão por 100</li>
  *   <li>{@code Op3 = Op1 + LA(dia anterior)}, com LA anterior = 0 no {@code cycleDay = 1}</li>
@@ -23,7 +23,8 @@ import java.util.Objects;
  *   <li>{@code recomendado = (TR = 1 e DH >= 2) ou (TR = 2 e DH >= 5) ou DH >= 3 × TR}</li>
  *   <li>{@code LA = IM + DH} quando recomendado; senão 0. A recomendação implica aplicação</li>
  *   <li>{@code Operating_Time = DH ÷ Sprinkler_Rate} (escala 10, {@link RoundingMode#HALF_EVEN})
- *       quando recomendado; zero caso contrário</li>
+ *       quando recomendado e com taxa; zero caso contrário (sem taxa, só em plano de pivô central, o serviço
+ *       substitui o tempo pelo da tabela do pivô)</li>
  * </ul>
  * O DH é o componente {@code waterDeficit} de {@link WaterBalanceResult} e o IM é o
  * {@code manualIrrigation} de {@link WaterBalanceInputs}.
@@ -38,9 +39,11 @@ public final class WaterBalanceCalculator {
     /**
      * Versão da metodologia do balanço hídrico. Na versão "4.0", em plano de pivô central, o
      * serviço substitui o {@code Operating_Time} pelo tempo calculado a partir da lâmina e da
-     * velocidade do pivô. Nenhuma fórmula, limiar ou escala deste calculador muda.
+     * velocidade do pivô. Na versão "5.0", cada plano é uma cadeia independente: o primeiro dia de
+     * qualquer plano parte de AFDi = CAD × F, sem usar balanços do plano anterior. Nenhuma fórmula,
+     * limiar ou escala deste calculador muda.
      */
-    public static final String METHODOLOGY_VERSION = "4.0";
+    public static final String METHODOLOGY_VERSION = "5.0";
 
     /** Escala do tempo de funcionamento em horas. */
     static final int OPERATING_TIME_SCALE = 10;
@@ -78,7 +81,7 @@ public final class WaterBalanceCalculator {
 
         BigDecimal cadTimesF = cad.multiply(in.availabilityFactor().value());
 
-        BigDecimal afdInitial = in.firstDayOfFirstPlan() ? cadTimesF : in.previousAfdFinal();
+        BigDecimal afdInitial = in.firstDayOfPlan() ? cadTimesF : in.previousAfdFinal();
 
         // Op1 = (AFDi + P) − ETP. A IM não entra: existe só via LA (Op3).
         BigDecimal op1 = afdInitial.add(in.precipitation().value()).subtract(etc);
@@ -113,7 +116,8 @@ public final class WaterBalanceCalculator {
                 ? in.manualIrrigation().value().add(waterDeficit)
                 : BigDecimal.ZERO;
 
-        BigDecimal operatingTime = recommended
+        // Sem taxa (plano de pivô central), o tempo fica zero aqui e o serviço o substitui pelo tempo de volta.
+        BigDecimal operatingTime = recommended && in.sprinklerRate() != null
                 ? divide(waterDeficit, in.sprinklerRate().value())
                 : BigDecimal.ZERO.setScale(OPERATING_TIME_SCALE);
 

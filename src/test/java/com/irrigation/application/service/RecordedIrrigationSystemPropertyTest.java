@@ -149,7 +149,7 @@ class RecordedIrrigationSystemPropertyTest {
     private static ManagementPlan plan(WaterBalanceServiceHarness h, int startDay, int interval,
                                        ManagementPlanIrrigationSystem system) {
         return new ManagementPlan(UUID.randomUUID(), h.areaId, h.crop.getId(), h.soil.getId(),
-                scenarioDate(startDay), new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")),
+                scenarioDate(startDay), java.time.LocalDate.of(2999, 12, 31), true, new AvailabilityFactor(bd("0.5")), new SprinklerRate(bd("6")),
                 new MinIrrigationInterval(interval), system);
     }
 }

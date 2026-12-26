@@ -129,8 +129,8 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
 
         assertSameAggregate(plans.findById(plan.getId()).orElseThrow(), plan);
         assertSameAggregate(plans.findActiveByArea(area.getId()).orElseThrow(), plan);
-        assertSameAggregate(plans.findCoveringDate(area.getId(), DAY.plusDays(30)).orElseThrow(), plan);
-        assertThat(plans.findCoveringDate(area.getId(), DAY.minusDays(1))).isEmpty();
+        assertSameAggregate(plans.findActiveCoveringDate(area.getId(), DAY.plusDays(30)).orElseThrow(), plan);
+        assertThat(plans.findActiveCoveringDate(area.getId(), DAY.minusDays(1))).isEmpty();
         assertThat(plans.findByAreaOrderByStartDateDesc(area.getId())).hasSize(1);
     }
 
@@ -143,6 +143,10 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
 
         plan.updateParameters(new AvailabilityFactor(bd("0.65")), new SprinklerRate(bd("12.5")), plan.getMinIrrigationInterval(), SPRINKLER);
         plan.close(DAY.plusDays(20));
+        // só a flag libera a área: o plano encerrado é gravado como inativo
+        plan = new ManagementPlan(plan.getId(), plan.getAreaId(), plan.getCropId(), plan.getSoilProfileId(),
+                plan.getStartDate(), plan.getEndDate(), false, plan.getAvailabilityFactor(), plan.getSprinklerRate(),
+                plan.getMinIrrigationInterval(), plan.getIrrigationSystem());
         plans.save(plan);
 
         assertSameAggregate(plans.findById(plan.getId()).orElseThrow(), plan);
@@ -153,7 +157,9 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         plans.save(next);
         assertThat(plans.findByAreaOrderByStartDateDesc(area.getId())).extracting(ManagementPlan::getId)
                 .containsExactly(next.getId(), plan.getId());
-        assertThat(plans.findCoveringDate(area.getId(), DAY.plusDays(20)).orElseThrow().getId()).isEqualTo(plan.getId());
+        // o plano encerrado está inativo: só o plano novo, ativo, cobre datas a partir do início dele
+        assertThat(plans.findActiveCoveringDate(area.getId(), DAY.plusDays(20))).isEmpty();
+        assertThat(plans.findActiveCoveringDate(area.getId(), DAY.plusDays(21)).orElseThrow().getId()).isEqualTo(next.getId());
     }
 
     @Test
@@ -232,7 +238,7 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
 
         weathers.upsert(TestData.dailyWeather(area.getId(), DAY, "1000", "0.01"));
         irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY, "1000"));
-        ManagementPlan plan = plans.save(new ManagementPlan(UUID.randomUUID(), area.getId(), cropId, soilId, DAY,
+        ManagementPlan plan = plans.save(new ManagementPlan(UUID.randomUUID(), area.getId(), cropId, soilId, DAY, java.time.LocalDate.of(2999, 12, 31), true,
                 new AvailabilityFactor(bd("0.0001")), new SprinklerRate(bd("500")), new MinIrrigationInterval(4), SPRINKLER));
 
         BigDecimal etpColumn = jdbc.queryForObject("SELECT etp_mm FROM daily_weather", BigDecimal.class);

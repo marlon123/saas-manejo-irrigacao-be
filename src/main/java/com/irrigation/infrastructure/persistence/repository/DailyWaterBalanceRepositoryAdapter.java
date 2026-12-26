@@ -133,6 +133,12 @@ public class DailyWaterBalanceRepositoryAdapter implements DailyWaterBalanceRepo
         return jpa.firstMissingDate(areaId, fromDate, toDate);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<LocalDate> firstMissingDateForPlan(UUID areaId, UUID planId, LocalDate fromDate, LocalDate toDate) {
+        return jpa.firstMissingDateForPlan(areaId, planId, fromDate, toDate);
+    }
+
     private RuntimeException translate(DataIntegrityViolationException error, DailyWaterBalance balance) {
         if (isImmutabilityError(error)) {
             return new ImmutableRecordException(error);

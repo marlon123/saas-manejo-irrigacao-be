@@ -12,7 +12,7 @@ import java.util.UUID;
  * dividido por 100). {@code sprinklerRateMmPerHour} é a taxa do aspersor, em mm/h. {@code minIrrigationIntervalDays} é o
  * intervalo mínimo de rega (TR), inteiro de 1 a 10 dias (obrigatório; um decimal como {@code 4.0} é aceito).
  * {@code irrigationSystem} é o sistema de irrigação do plano: texto obrigatório e exato, {@code SPRINKLER} ou
- * {@code CENTER_PIVOT}, sem valor padrão (nulo ou outro valor gera 400). {@code endDate} é opcional.
+ * {@code CENTER_PIVOT}, sem valor padrão (nulo ou outro valor gera 400). {@code endDate} e {@code active} são obrigatórios (sem valor padrão; ausentes geram 400).
  *
  * <p>Um mesmo input serve para criar e atualizar. Na atualização, só {@code fFactor},
  * {@code sprinklerRateMmPerHour}, {@code minIrrigationIntervalDays}, {@code irrigationSystem} e {@code endDate} mudam
@@ -27,5 +27,6 @@ public record ManagementPlanInput(
         BigDecimal fFactor,
         BigDecimal sprinklerRateMmPerHour,
         BigDecimal minIrrigationIntervalDays,
-        String irrigationSystem) {
+        String irrigationSystem,
+        Boolean active) {
 }

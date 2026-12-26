@@ -50,7 +50,7 @@ class ManagementPlanIrrigationSystemPersistencePropertyTest {
                 .as((a, b, c, d) -> new UUID[]{a, b, c, d});
         return Combinators.combine(uuids, startDates, endOffsets, factors, rates, intervals, systems)
                 .as((u, start, offset, f, r, tr, system) -> new ManagementPlan(u[0], u[1], u[2], u[3], start,
-                        offset == null ? null : start.plusDays(offset), f, r, tr, system));
+                        start.plusDays(offset == null ? 0 : offset), offset == null, f, r, tr, system));
     }
 
     @Property(tries = 100)

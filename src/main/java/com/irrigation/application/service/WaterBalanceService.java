@@ -56,17 +56,19 @@ import java.util.UUID;
  *       plano), com as violações acumuladas;</li>
  *   <li>área (404);</li>
  *   <li>bloqueio da área (409 se outra operação a detém);</li>
- *   <li>plano da data: área sem plano (422), data anterior ao início do primeiro plano (400) e data fora
- *       de qualquer plano (422);</li>
+ *   <li>plano ativo da área: área sem plano ativo (422) e data fora do período do plano ativo (422);
+ *       planos inativos são ignorados;</li>
  *   <li>balanço corrente já existente na data (422);</li>
  *   <li>pré-condições de dados, agregadas em uma única resposta 422: meteorologia, Irrigação Manual
  *       (zero conta como presente), campos do solo e campos da cultura;</li>
- *   <li>lacuna de histórico (422 com a primeira data sem cálculo);</li>
+ *   <li>lacuna de histórico do plano (422 com a primeira data sem balanço corrente do próprio plano, desde o
+ *       início do plano);</li>
  *   <li>cálculo pelo {@link WaterBalanceCalculator} e gravação como revisão 1 corrente.</li>
  * </ol>
  *
- * <p>O Primeiro_Dia_do_Plano é a data de início do plano que cobre a data calculada. Nesse dia AFDi = CAD × F;
- * nos demais, AFDi é a AFDf corrente do dia anterior, sem arredondamento. A recomendação usa apenas o TR
+ * <p>Cada plano é uma cadeia independente (metodologia 5.0). O Primeiro_Dia_do_Plano é a data de início do
+ * plano ativo. Nesse dia AFDi = CAD × F, sem ler nenhum balanço anterior; nos demais, AFDi é a AFDf corrente do
+ * dia anterior do mesmo plano, sem arredondamento. A recomendação usa apenas o TR
  * do plano e o DH (metodologia 3.0). O LA do dia (IM + DH quando recomendado) é gravado junto ao balanço;
  * o LA persistido do dia anterior alimenta o Op3 do dia corrente, zerado no cycleDay = 1 de qualquer
  * plano. Os valores são gravados sem arredondamento: o arredondamento de apresentação só ocorre ao montar
@@ -140,8 +142,8 @@ public class WaterBalanceService {
                     + areaId + ". Tente novamente em instantes");
         }
 
-        // 4. Plano da data (A-03)
-        ManagementPlan plan = resolvePlan(areaId, date);
+        // 4. Plano ativo da área, com a data no período dele (422)
+        ManagementPlan plan = resolveActivePlan(areaId, date);
 
         // 5. Duplicidade (Req 11.7)
         if (balances.findCurrent(areaId, date).isPresent()) {
@@ -154,33 +156,32 @@ public class WaterBalanceService {
         SoilProfile soil = data.soil();
         Crop crop = data.crop();
 
-        // 7. Histórico (Req 7.8 e 8.4)
-        LocalDate firstPlanStart = firstPlanStart(areaId);
-        boolean firstDayOfFirstPlan = date.equals(firstPlanStart);
+        // 7. Histórico do plano (Req 7.8 e 8.4; cadeia independente por plano, metodologia 5.0).
+        // No primeiro dia do plano AFDi = CAD × F e nenhum balanço anterior é lido. Nos demais dias, a cadeia
+        // exige balanço corrente do próprio plano em todos os dias desde o início do plano.
+        LocalDate planStart = plan.getStartDate();
+        boolean firstDayOfPlan = date.equals(planStart);
         BigDecimal previousAfdFinal = null;
         BigDecimal previousDayAppliedDepth = BigDecimal.ZERO;
-        long cycleDay = 0;
-        if (!firstDayOfFirstPlan) {
+        if (!firstDayOfPlan) {
             LocalDate previousDay = date.minusDays(1);
-            Optional<LocalDate> gap = balances.firstMissingDate(areaId, firstPlanStart, previousDay);
+            Optional<LocalDate> gap = balances.firstMissingDateForPlan(areaId, plan.getId(), planStart, previousDay);
             if (gap.isPresent()) {
-                throw new BusinessRuleException("Não há balanço calculado para a data " + gap.get()
-                        + ". Calcule os dias anteriores em ordem a partir do início do primeiro plano ("
-                        + firstPlanStart + ")");
+                throw new BusinessRuleException("Não há balanço calculado do plano " + plan.getId()
+                        + " para a data " + gap.get()
+                        + ". Calcule os dias anteriores em ordem a partir do início do plano (" + planStart + ")");
             }
             DailyWaterBalance previous = balances.findCurrent(areaId, previousDay)
-                    .orElseThrow(() -> new BusinessRuleException("Não há balanço calculado para a data "
-                            + previousDay));
+                    .filter(b -> b.managementPlanId().equals(plan.getId()))
+                    .orElseThrow(() -> new BusinessRuleException("Não há balanço calculado do plano "
+                            + plan.getId() + " para a data " + previousDay));
             previousAfdFinal = previous.result().afdFinal();
-            cycleDay = ChronoUnit.DAYS.between(plan.getStartDate(), date) + 1;
-            // LA anterior: zero no cycleDay = 1 de qualquer plano (não há turno anterior no plano).
-            if (cycleDay > 1) {
-                previousDayAppliedDepth = previous.result().appliedDepth();
-            }
+            // cycleDay > 1 aqui: o LA persistido do dia anterior do mesmo plano alimenta o Op3.
+            previousDayAppliedDepth = previous.result().appliedDepth();
         }
 
         // 8. Cálculo e gravação
-        WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfFirstPlan, previousAfdFinal,
+        WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfPlan, previousAfdFinal,
                 previousDayAppliedDepth, buildCycleContext(plan, date));
         WaterBalanceResult result = applyOperatingTime(plan.getIrrigationSystem(),
                 calculator.calculate(inputs), pivotCalculator);
@@ -200,7 +201,9 @@ public class WaterBalanceService {
     /**
      * Reprocessa a cadeia de balanços a partir da data inicial, tudo-ou-nada (Req 13, DD-02).
      *
-     * <p>Ordem: formato (400), área (404), bloqueio (409), data inicial com revisão corrente (422).
+     * <p>Ordem: formato (400), área (404), bloqueio (409), data inicial com revisão corrente (422). O plano de cada
+     * dia é o gravado no balanço (ativo ou não) e cada plano é uma cadeia independente: o primeiro dia do plano
+     * parte de CAD × F e os demais exigem o dia anterior do mesmo plano.
      * Calcula em memória a data inicial e todas as datas posteriores que já têm revisão corrente, com
      * cadastros, meteorologia e Irrigação Manual atuais. Qualquer pré-condição violada aborta com 422 e a
      * data violadora, sem gravar nada. Em sucesso, na mesma transação, marca as correntes como não
@@ -245,37 +248,37 @@ public class WaterBalanceService {
         DailyWaterBalance previousNew = null;
         for (DailyWaterBalance old : chain) {
             LocalDate date = old.date();
-            ManagementPlan plan = resolvePlan(areaId, date);
+            // O plano de cada dia é o gravado no balanço substituído, ativo ou não (o histórico de planos
+            // inativos continua reprocessável). Cada plano é uma cadeia independente.
+            ManagementPlan plan = plans.findById(old.managementPlanId())
+                    .orElseThrow(() -> new EntityNotFoundException("Plano de manejo", old.managementPlanId()));
             DayData data = loadDayData(areaId, date, plan);
 
-            boolean firstDayOfFirstPlan = date.equals(firstPlanStart(areaId));
+            boolean firstDayOfPlan = date.equals(plan.getStartDate());
             BigDecimal previousAfdFinal = null;
             BigDecimal previousDayAppliedDepth = BigDecimal.ZERO;
-            long cycleDay = 0;
-            if (!firstDayOfFirstPlan) {
+            if (!firstDayOfPlan) {
                 LocalDate previousDay = date.minusDays(1);
-                if (previousNew != null && previousNew.date().equals(previousDay)) {
-                    previousAfdFinal = previousNew.result().afdFinal();
-                    cycleDay = ChronoUnit.DAYS.between(plan.getStartDate(), date) + 1;
-                    if (cycleDay > 1) {
-                        previousDayAppliedDepth = previousNew.result().appliedDepth();
+                DailyWaterBalance previous;
+                if (previousNew != null) {
+                    // dentro do reprocessamento, o dia anterior precisa ser a revisão nova do mesmo plano
+                    if (!previousNew.date().equals(previousDay)
+                            || !previousNew.managementPlanId().equals(plan.getId())) {
+                        throw new BusinessRuleException("Não há balanço calculado do plano " + plan.getId()
+                                + " para a data " + previousDay + ", necessário para reprocessar a data " + date);
                     }
-                } else if (previousNew == null) {
-                    DailyWaterBalance previous = balances.findCurrent(areaId, previousDay)
-                            .orElseThrow(() -> new BusinessRuleException("Não há balanço calculado para a data "
-                                    + previousDay + ", necessário para reprocessar a partir de " + date));
-                    previousAfdFinal = previous.result().afdFinal();
-                    cycleDay = ChronoUnit.DAYS.between(plan.getStartDate(), date) + 1;
-                    if (cycleDay > 1) {
-                        previousDayAppliedDepth = previous.result().appliedDepth();
-                    }
+                    previous = previousNew;
                 } else {
-                    throw new BusinessRuleException("Não há balanço calculado para a data " + previousDay
-                            + ", necessário para reprocessar a data " + date);
+                    previous = balances.findCurrent(areaId, previousDay)
+                            .filter(b -> b.managementPlanId().equals(plan.getId()))
+                            .orElseThrow(() -> new BusinessRuleException("Não há balanço calculado do plano "
+                                    + plan.getId() + " para a data " + previousDay
+                                    + ", necessário para reprocessar a partir de " + date));
                 }
+                previousAfdFinal = previous.result().afdFinal();
+                previousDayAppliedDepth = previous.result().appliedDepth();
             }
-
-            WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfFirstPlan, previousAfdFinal,
+            WaterBalanceInputs inputs = buildInputs(data, plan, firstDayOfPlan, previousAfdFinal,
                     previousDayAppliedDepth, buildCycleContext(plan, date));
             WaterBalanceResult result = applyOperatingTime(plan.getIrrigationSystem(),
                     calculator.calculate(inputs), pivotCalculator);
@@ -357,7 +360,7 @@ public class WaterBalanceService {
     }
 
     /** Monta as entradas do calculador a partir dos dados do dia e do plano. */
-    private static WaterBalanceInputs buildInputs(DayData data, ManagementPlan plan, boolean firstDayOfFirstPlan,
+    private static WaterBalanceInputs buildInputs(DayData data, ManagementPlan plan, boolean firstDayOfPlan,
                                                   BigDecimal previousAfdFinal, BigDecimal previousDayAppliedDepth,
                                                   CycleContext cycleContext) {
         return new WaterBalanceInputs(
@@ -371,7 +374,7 @@ public class WaterBalanceService {
                 data.crop().getKc(),
                 plan.getAvailabilityFactor(),
                 plan.getSprinklerRate(),
-                firstDayOfFirstPlan,
+                firstDayOfPlan,
                 previousAfdFinal,
                 previousDayAppliedDepth,
                 cycleContext);
@@ -413,30 +416,19 @@ public class WaterBalanceService {
     }
 
     /**
-     * Data de início do primeiro plano (o mais antigo) da área. Só nesse dia vale o Primeiro_Dia_do_Plano
-     * (AFDi = CAD × F). Área sem plano: 422.
+     * Resolve o plano do cálculo: o plano ativo da área, desde que a data esteja no período dele
+     * (início e fim inclusivos). Área sem plano ativo: 422. Data fora do período do plano ativo: 422.
+     * Planos inativos são ignorados, mesmo que cubram a data.
      */
-    private LocalDate firstPlanStart(UUID areaId) {
-        List<ManagementPlan> all = plans.findByAreaOrderByStartDateDesc(areaId);
-        if (all.isEmpty()) {
-            throw new BusinessRuleException("A área " + areaId + " não possui plano de manejo");
+    private ManagementPlan resolveActivePlan(UUID areaId, LocalDate date) {
+        ManagementPlan active = plans.findActiveByArea(areaId)
+                .orElseThrow(() -> new BusinessRuleException("A área " + areaId
+                        + " não possui plano de manejo ativo"));
+        if (date.isBefore(active.getStartDate()) || date.isAfter(active.getEndDate())) {
+            throw new BusinessRuleException("A data " + date + " está fora do período do plano de manejo ativo "
+                    + active.getId() + " (" + active.getStartDate() + " a " + active.getEndDate() + ")");
         }
-        return all.get(all.size() - 1).getStartDate();
+        return active;
     }
 
-    /**
-     * Resolve o plano que cobre a data. Área sem plano: 422. Data anterior ao início do primeiro plano:
-     * 400 (A-03). Data fora de qualquer plano: 422.
-     */
-    private ManagementPlan resolvePlan(UUID areaId, LocalDate date) {
-        LocalDate firstStart = firstPlanStart(areaId);
-        if (date.isBefore(firstStart)) {
-            ViolationCollector v = new ViolationCollector();
-            v.add("date", "não pode ser anterior ao início do primeiro plano de manejo da área (" + firstStart + ")");
-            v.throwIfAny();
-        }
-        return plans.findCoveringDate(areaId, date)
-                .orElseThrow(() -> new BusinessRuleException("A área " + areaId
-                        + " não possui plano de manejo que cubra a data " + date));
-    }
 }

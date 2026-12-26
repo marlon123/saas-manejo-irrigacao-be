@@ -76,7 +76,7 @@ class OpenApiTerminologyIntegrationTest extends PostgresIntegrationTest {
 
         // Sistema do plano: obrigatório na requisição; descrição e os dois valores nos dois esquemas.
         JsonNode planRequest = schemas.at("/ManagementPlanRequest");
-        assertThat(textsOf(planRequest.at("/required"))).contains("irrigationSystem");
+        assertThat(textsOf(planRequest.at("/required"))).contains("irrigationSystem", "endDate", "active");
         for (String schema : List.of("ManagementPlanRequest", "ManagementPlanResponse")) {
             JsonNode system = schemas.at("/" + schema + "/properties/irrigationSystem");
             assertThat(system.at("/description").asText()).as("descrição em %s", schema)

@@ -51,7 +51,8 @@ class ManagementPlanIrrigationSystemApiIntegrationTest extends PostgresIntegrati
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"2026-11-01\","
                 + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":6"
                 + (tr == null ? "" : ",\"minIrrigationIntervalDays\":" + tr)
-                + (system == null ? "" : ",\"irrigationSystem\":" + system) + "}";
+                + (system == null ? "" : ",\"irrigationSystem\":" + system)
+                + ",\"endDate\":\"2999-12-31\",\"active\":true}";
     }
 
     private String body(String system) {
@@ -78,7 +79,7 @@ class ManagementPlanIrrigationSystemApiIntegrationTest extends PostgresIntegrati
         UUID sprinkler = create(plansUrl(), "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId
                 + "\",\"startDate\":\"2026-11-01\",\"endDate\":\"2026-11-30\",\"fFactor\":0.50,"
                 + "\"sprinklerRateMmPerHour\":6,\"minIrrigationIntervalDays\":3,"
-                + "\"irrigationSystem\":\"SPRINKLER\"}");
+                + "\"irrigationSystem\":\"SPRINKLER\",\"active\":false}");
         UUID pivot = create(plansUrl(), body("\"CENTER_PIVOT\"").replace("2026-11-01", "2026-12-01"));
 
         assertThat(systemInDb(sprinkler)).isEqualTo("SPRINKLER");

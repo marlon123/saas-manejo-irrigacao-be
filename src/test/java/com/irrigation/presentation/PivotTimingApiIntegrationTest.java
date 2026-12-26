@@ -275,7 +275,7 @@ class PivotTimingApiIntegrationTest extends PostgresIntegrationTest {
     /** Confere o corpo de um balanço: DH, recomendação, operatingTime, pivotTiming e inputs.irrigationSystem. */
     private void assertBody(DocumentContext json, String p, LocalDate date, String system, Exp e) {
         assertThat((String) json.read(p + ".date")).isEqualTo(date.toString());
-        assertThat((String) json.read(p + ".control.methodologyVersion")).isEqualTo("4.0");
+        assertThat((String) json.read(p + ".control.methodologyVersion")).isEqualTo("5.0");
         assertThat((String) json.read(p + ".inputs.irrigationSystem")).as("irrigationSystem de %s", date)
                 .isEqualTo(system);
         assertThat(dec(json, p + ".results.waterDeficitMm")).as("DH de %s", date).isEqualByComparingTo(e.dh());
@@ -305,7 +305,7 @@ class PivotTimingApiIntegrationTest extends PostgresIntegrationTest {
     /** Confere as colunas gravadas de uma linha. */
     private void assertRow(Map<String, Object> db, Exp e, String system, int revision) {
         assertThat(db.get("revision")).isEqualTo(revision);
-        assertThat(db.get("methodology_version")).isEqualTo("4.0");
+        assertThat(db.get("methodology_version")).isEqualTo("5.0");
         assertThat(db.get("irrigation_system")).isEqualTo(system);
         assertThat((BigDecimal) db.get("water_deficit_mm")).isEqualByComparingTo(e.dh());
         assertThat(db.get("irrigation_recommended")).isEqualTo(e.recommended());
@@ -366,7 +366,7 @@ class PivotTimingApiIntegrationTest extends PostgresIntegrationTest {
         UUID planId = create("/api/v1/areas/" + areaId + "/management-plans",
                 "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + APR_15
                         + "\",\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":" + tr
-                        + ",\"irrigationSystem\":\"" + system + "\"}");
+                        + ",\"irrigationSystem\":\"" + system + "\",\"endDate\":\"2999-12-31\",\"active\":true}");
         return new Setup(areaId, cropId, soilId, planId);
     }
 

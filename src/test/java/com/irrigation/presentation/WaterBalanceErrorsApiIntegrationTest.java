@@ -184,14 +184,14 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void dateBeforeTheFirstPlanReturns400() throws Exception {
+    void dateBeforeTheActivePlanReturns422() throws Exception {
         Setup s = setUp("Antes do plano", "0.50");
         LocalDate before = DAY_1.minusDays(1);
         registerDay(s.areaId(), before);
 
-        MvcResult result = calculateExpecting(s.areaId(), before, 400);
+        MvcResult result = calculateExpecting(s.areaId(), before, 422);
 
-        assertThat((List<String>) JsonPath.read(body(result), "$.violations[*].field")).contains("date");
+        assertThat((String) JsonPath.read(body(result), "$.detail")).contains("plano de manejo ativo").contains(DAY_1.toString());
         assertThat(balanceCount(s.areaId())).isZero();
     }
 
@@ -355,7 +355,7 @@ class WaterBalanceErrorsApiIntegrationTest extends PostgresIntegrationTest {
 
     private static String planBody(UUID cropId, UUID soilId, String fFactor, String rate) {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\""
-                + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + ",\"minIrrigationIntervalDays\":4,\"irrigationSystem\":\"SPRINKLER\"}";
+                + DAY_1 + "\",\"fFactor\":" + fFactor + ",\"sprinklerRateMmPerHour\":" + rate + ",\"minIrrigationIntervalDays\":4,\"irrigationSystem\":\"SPRINKLER\",\"endDate\":\"2999-12-31\",\"active\":true}";
     }
 
     /** Meteorologia e IM (zero) do dia. */

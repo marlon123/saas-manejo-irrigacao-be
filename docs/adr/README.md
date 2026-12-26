@@ -12,5 +12,6 @@ Registro das principais decisões arquiteturais do irrigation-management-backend
 | [ADR-006](ADR-006-balanco-hidrico-fora-do-motor-registrado.md) | Balanço hídrico fora do motor registrado, com revisões imutáveis e reprocessamento tudo-ou-nada | Aceito |
 | [ADR-007](ADR-007-renomeacao-ir-im-i-dh-em-migracao-separada.md) | Renomeação IR → IM e I → DH em migração separada (V8) | Aceito |
 | [ADR-008](ADR-008-tempo-de-irrigacao-do-pivo-por-tabela.md) | Tempo de irrigação do pivô central por tabela, com o tipo de sistema no plano de manejo (V10 e V11) | Aceito |
+| [ADR-009](ADR-009-cadeia-independente-por-plano-e-plano-ativo-por-flag.md) | Cadeia independente por plano de manejo e plano ativo definido por flag (V12) | Aceito |
 
 Modelo usado: Título, Status, Data, Contexto, Decisão, Alternativas consideradas e Consequências.

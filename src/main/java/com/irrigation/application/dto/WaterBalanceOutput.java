@@ -72,7 +72,7 @@ public record WaterBalanceOutput(
                     PresentationRounding.roundMm(in.rootDepth().value()),
                     in.kc().value(),
                     in.availabilityFactor().value(),
-                    in.sprinklerRate().value(),
+                    in.sprinklerRate() == null ? null : in.sprinklerRate().value(),
                     context == null ? null : context.minIrrigationInterval().value(),
                     // Conceito removido (spec afd-final, Req 8): sempre nulo em balanços novos;
                     // mantido no contrato para leitura de dados legados persistidos.

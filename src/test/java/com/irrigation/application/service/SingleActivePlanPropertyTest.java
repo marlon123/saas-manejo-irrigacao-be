@@ -29,30 +29,31 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Propriedade 23: um plano ativo por área.
+ * Propriedade 23: no máximo um plano ativo por área (flag {@code active}).
  *
- * <p>Sequências arbitrárias de criações, encerramentos e reaberturas de planos para várias áreas nunca deixam
- * mais de um plano sem data final por área nem dois períodos sobrepostos. Operações recusadas lançam
- * {@link BusinessRuleException} e não alteram os planos da área. A consulta vem em ordem decrescente de início.
+ * <p>Sequências arbitrárias de criações e atualizações de planos para várias áreas nunca deixam mais de um plano
+ * com {@code active = true} por área. Períodos podem se sobrepor. Operações recusadas lançam
+ * {@link BusinessRuleException} e não alteram os planos da área, e só são recusadas quando pedem a ativação
+ * de um plano enquanto outro está ativo. A consulta vem em ordem decrescente de início.
  *
- * <p>Cultura e solo são stubs que aceitam qualquer identificador: o foco aqui é a regra de períodos.
+ * <p>Cultura e solo são stubs que aceitam qualquer identificador: o foco aqui é a regra da flag.
  *
- * <p>**Validates: Requirements 4.7, 4.8, 4.11**
+ * <p>**Validates: Requirements 4.3 a 4.6 (spec water-balance-plan-chain-independence)**
  */
 class SingleActivePlanPropertyTest {
 
     private static final LocalDate BASE = LocalDate.of(2026, 1, 1);
     private static final int AREAS = 3;
 
-    /** Operação sobre a área de índice {@code area}; {@code days} é o início (criar) ou o fim (encerrar). */
-    private sealed interface Op permits Create, Close {
+    /** Operação sobre a área de índice {@code area}. */
+    private sealed interface Op permits Create, Update {
     }
 
-    private record Create(int area, int startDay, Integer durationDays) implements Op {
+    private record Create(int area, int startDay, int durationDays, boolean active) implements Op {
     }
 
-    /** Atualiza o plano de índice {@code pick} da área; {@code endDay} nulo reabre o plano. */
-    private record Close(int area, int pick, Integer endOffsetDays) implements Op {
+    /** Atualiza o plano de índice {@code pick} da área, com nova data final e flag. */
+    private record Update(int area, int pick, int endOffsetDays, boolean active) implements Op {
     }
 
     private static final class Fixture {
@@ -76,8 +77,9 @@ class SingleActivePlanPropertyTest {
             service = new ManagementPlanService(plans, areas, crops, soils);
         }
 
-        ManagementPlanInput input(int startDay, LocalDate end) {
-            return new ManagementPlanInput(cropId, soilId, BASE.plusDays(startDay), end, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
+        ManagementPlanInput input(int startDay, LocalDate end, boolean active) {
+            return new ManagementPlanInput(cropId, soilId, BASE.plusDays(startDay), end, bd("0.5"), bd("10"),
+                    bd("4"), "SPRINKLER", active);
         }
     }
 
@@ -85,22 +87,24 @@ class SingleActivePlanPropertyTest {
     Arbitrary<List<Op>> operations() {
         Arbitrary<Op> create = Arbitraries.integers().between(0, AREAS - 1).flatMap(area ->
                 Arbitraries.integers().between(0, 120).flatMap(start ->
-                        Arbitraries.integers().between(0, 40).injectNull(0.4)
-                                .map(duration -> (Op) new Create(area, start, duration))));
-        Arbitrary<Op> close = Arbitraries.integers().between(0, AREAS - 1).flatMap(area ->
+                        Arbitraries.integers().between(0, 40).flatMap(duration ->
+                                Arbitraries.of(true, false)
+                                        .map(active -> (Op) new Create(area, start, duration, active)))));
+        Arbitrary<Op> update = Arbitraries.integers().between(0, AREAS - 1).flatMap(area ->
                 Arbitraries.integers().between(0, 5).flatMap(pick ->
-                        Arbitraries.integers().between(0, 160).injectNull(0.2)
-                                .map(end -> (Op) new Close(area, pick, end))));
-        return Arbitraries.oneOf(create, close).list().ofMinSize(1).ofMaxSize(25);
+                        Arbitraries.integers().between(0, 160).flatMap(end ->
+                                Arbitraries.of(true, false)
+                                        .map(active -> (Op) new Update(area, pick, end, active)))));
+        return Arbitraries.oneOf(create, update).list().ofMinSize(1).ofMaxSize(25);
     }
 
-    // Feature: irrigation-water-balance-module, Property 23: Um plano ativo por área
+    // Feature: water-balance-plan-chain-independence, Property 23: Um plano ativo por área
     @Property(tries = 200)
-    void arbitrarySequencesKeepAtMostOneActivePlanAndNoOverlap(@ForAll("operations") List<Op> ops) {
+    void arbitrarySequencesKeepAtMostOneActivePlanPerArea(@ForAll("operations") List<Op> ops) {
         Fixture f = new Fixture();
 
         for (Op op : ops) {
-            UUID areaId = f.areaIds.get(op instanceof Create c ? c.area() : ((Close) op).area());
+            UUID areaId = f.areaIds.get(op instanceof Create c ? c.area() : ((Update) op).area());
             List<ManagementPlanOutput> before = f.service.listByArea(areaId);
 
             try {
@@ -116,7 +120,7 @@ class SingleActivePlanPropertyTest {
         }
     }
 
-    // Feature: irrigation-water-balance-module, Property 23: Um plano ativo por área
+    // Feature: water-balance-plan-chain-independence, Property 23: Um plano ativo por área
     @Property(tries = 100)
     void secondActiveCreationIsRefusedAndExistingActivePlanIsUnchanged(
             @ForAll("startDays") int firstStart,
@@ -126,20 +130,22 @@ class SingleActivePlanPropertyTest {
         UUID areaId = f.areaIds.get(0);
         UUID otherAreaId = f.areaIds.get(1);
 
-        ManagementPlanOutput active = f.service.create(areaId, f.input(firstStart, null));
+        ManagementPlanOutput active = f.service.create(areaId, f.input(firstStart, BASE.plusDays(200), true));
         List<ManagementPlanOutput> before = f.service.listByArea(areaId);
 
-        assertThatThrownBy(() -> f.service.create(areaId, f.input(secondStart, null)))
+        // mesmo com períodos sobrepostos ou iguais, o segundo ativo é recusado
+        assertThatThrownBy(() -> f.service.create(areaId, f.input(secondStart, BASE.plusDays(200), true)))
                 .isInstanceOf(BusinessRuleException.class);
+        assertThat(f.service.listByArea(areaId)).isEqualTo(before).containsExactly(active);
 
-        List<ManagementPlanOutput> after = f.service.listByArea(areaId);
-        assertThat(after).isEqualTo(before).containsExactly(active);
-        assertThat(after.get(0).endDate()).isNull();
+        // um plano inativo, com período sobreposto, é aceito
+        ManagementPlanOutput inactive = f.service.create(areaId, f.input(secondStart, BASE.plusDays(200), false));
+        assertThat(inactive.active()).isFalse();
+        assertThat(f.service.listByArea(areaId)).hasSize(2);
 
         // outra área continua aceitando o seu próprio plano ativo
-        ManagementPlanOutput other = f.service.create(otherAreaId, f.input(otherAreaStart, null));
+        ManagementPlanOutput other = f.service.create(otherAreaId, f.input(otherAreaStart, BASE.plusDays(200), true));
         assertThat(f.service.listByArea(otherAreaId)).containsExactly(other);
-        assertThat(f.service.listByArea(areaId)).containsExactly(active);
     }
 
     @Provide
@@ -149,37 +155,28 @@ class SingleActivePlanPropertyTest {
 
     private static void apply(Fixture f, UUID areaId, List<ManagementPlanOutput> current, Op op) {
         if (op instanceof Create c) {
-            LocalDate end = c.durationDays() == null ? null : BASE.plusDays(c.startDay() + (long) c.durationDays());
-            ManagementPlanOutput created = f.service.create(areaId, f.input(c.startDay(), end));
+            LocalDate end = BASE.plusDays(c.startDay() + (long) c.durationDays());
+            ManagementPlanOutput created = f.service.create(areaId, f.input(c.startDay(), end, c.active()));
             assertThat(created.areaId()).isEqualTo(areaId);
-        } else if (op instanceof Close cl && !current.isEmpty()) {
-            ManagementPlanOutput target = current.get(cl.pick() % current.size());
-            LocalDate end = cl.endOffsetDays() == null ? null : BASE.plusDays(cl.endOffsetDays());
-            if (end != null && end.isBefore(target.startDate())) {
+            assertThat(created.active()).isEqualTo(c.active());
+        } else if (op instanceof Update u && !current.isEmpty()) {
+            ManagementPlanOutput target = current.get(u.pick() % current.size());
+            LocalDate end = BASE.plusDays(u.endOffsetDays());
+            if (end.isBefore(target.startDate())) {
                 end = target.startDate();
             }
-            f.service.update(areaId, target.id(), f.input(0, end));
+            f.service.update(areaId, target.id(), f.input((int) java.time.temporal.ChronoUnit.DAYS.between(BASE, target.startDate()), end, u.active()));
         }
     }
 
     private static void assertInvariants(List<ManagementPlanOutput> plans) {
-        // no máximo um plano sem data final
-        assertThat(plans.stream().filter(p -> p.endDate() == null).count()).isLessThanOrEqualTo(1);
+        // no máximo um plano ativo
+        assertThat(plans.stream().filter(ManagementPlanOutput::active).count()).isLessThanOrEqualTo(1);
 
         // consulta em ordem decrescente de início
         assertThat(plans).isSortedAccordingTo(Comparator.comparing(ManagementPlanOutput::startDate).reversed());
 
-        // sem sobreposição de períodos (data final nula = aberto)
-        for (int i = 0; i < plans.size(); i++) {
-            for (int j = i + 1; j < plans.size(); j++) {
-                ManagementPlanOutput a = plans.get(i);
-                ManagementPlanOutput b = plans.get(j);
-                boolean aStartsBeforeBEnds = b.endDate() == null || !a.startDate().isAfter(b.endDate());
-                boolean bStartsBeforeAEnds = a.endDate() == null || !b.startDate().isAfter(a.endDate());
-                assertThat(aStartsBeforeBEnds && bStartsBeforeAEnds)
-                        .as("planos %s e %s se sobrepõem", a, b)
-                        .isFalse();
-            }
-        }
+        // data final sempre presente
+        assertThat(plans).allSatisfy(p -> assertThat(p.endDate()).isNotNull());
     }
 }

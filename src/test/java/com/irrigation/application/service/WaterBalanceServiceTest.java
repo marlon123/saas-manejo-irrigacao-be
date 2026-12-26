@@ -33,6 +33,7 @@ import com.irrigation.domain.model.valueobjects.SprinklerRate;
 import com.irrigation.domain.waterbalance.NoRecommendationReason;
 import com.irrigation.domain.waterbalance.WaterBalanceCalculator;
 import com.irrigation.support.InMemoryDailyWaterBalanceRepository.InjectedFailureException;
+import com.irrigation.domain.model.ManagementPlan;
 import com.irrigation.support.TestData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -187,14 +188,13 @@ class WaterBalanceServiceTest {
     }
 
     @Test
-    @DisplayName("A-03: data anterior ao início do primeiro plano é 400 no campo date")
-    void dateBeforeFirstPlanIsBadRequest() {
+    @DisplayName("Fase 3: data anterior ao início do plano ativo é 422 (o 400 anterior ao primeiro plano deixou de existir)")
+    void dateBeforeTheActivePlanIs422() {
         LocalDate before = TestData.SCENARIO_START.minusDays(1);
-
         assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(before, null)))
-                .isInstanceOf(ValidationFailedException.class)
-                .satisfies(e -> assertThat(((ValidationFailedException) e).getViolations())
-                        .extracting(FieldViolation::field).containsExactly("date"));
+                .isInstanceOf(BusinessRuleException.class)
+                .isNotInstanceOf(PreconditionsNotMetException.class)
+                .hasMessageContaining("fora do período do plano de manejo ativo");
         assertThat(h.balances.count()).isZero();
     }
 
@@ -274,68 +274,110 @@ class WaterBalanceServiceTest {
     // ------------------------------------------------------------ Planos posteriores (DP-06)
 
     @Test
-    @DisplayName("DP-06: o segundo plano continua a cadeia (AFDi = AFDf do dia anterior); o 1º dia dele sem LA anterior")
-    void secondPlanContinuesTheChainWithoutRestart() {
+    @DisplayName("Cadeia por plano: o primeiro dia do segundo plano parte de CAD × F, sem usar o plano anterior")
+    void secondPlanStartsANewChainFromCadTimesF() {
         h.calculateDays(3);
         var second = h.startSecondPlanAt(4);
-
         WaterBalanceOutput day4 = h.calculateDay(4);
-
         DailyWaterBalance stored = h.current(4);
         assertThat(stored.managementPlanId()).isEqualTo(second.getId());
-        assertThat(stored.inputs().firstDayOfFirstPlan()).isFalse();
-        assertThat(stored.result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
-        assertThat(stored.result().afdInitial()).isEqualByComparingTo("23"); // não CAD × F = 36
-        // cycleDay = 1 do plano novo: Op1 = 23 − 5 = 18 < AFDi → AFDf = 18, DH = 5; TR = 4 exige
+        assertThat(stored.inputs().firstDayOfPlan()).isTrue();
+        assertThat(stored.inputs().previousAfdFinal()).isNull();
+        assertThat(stored.result().afdInitial()).isEqualByComparingTo("36"); // CAD × F, não a AFDf do dia 3 (23)
+        // cycleDay = 1 do plano novo: Op1 = 36 − 5 = 31 < AFDi → AFDf = 31, DH = 5; TR = 4 exige
         // DH >= 12, então não recomenda, sem motivo. O LA anterior é zero no primeiro dia do turno.
         assertThat(stored.inputs().cycleContext().cycleDay().value()).isEqualTo(1);
-        assertThat(stored.result().afdFinal()).isEqualByComparingTo("18");
+        assertThat(stored.result().afdFinal()).isEqualByComparingTo("31");
         assertThat(stored.result().waterDeficit()).isEqualByComparingTo("5");
         assertThat(stored.result().recommended()).isFalse();
         assertThat(stored.result().noRecommendationReason()).isNull();
         assertThat(stored.result().appliedDepth()).isEqualByComparingTo("0");
+        assertThat(stored.methodologyVersion()).isEqualTo("5.0");
         assertThat(day4.results().irrigationRecommended()).isFalse();
+        // o dia 5 do segundo plano continua a cadeia do próprio plano
+        h.calculateDay(5);
+        assertThat(h.current(5).result().afdInitial()).isEqualByComparingTo(stored.result().afdFinal());
     }
 
     @Test
-    @DisplayName("DP-06: o primeiro dia do primeiro plano pode recomendar quando o DH supera o limiar de TR")
-    void firstDayRestrictionAppliesOnlyToTheFirstPlan() {
+    @DisplayName("Cadeia por plano: o primeiro dia de cada plano é Primeiro_Dia_do_Plano, sem motivo de bloqueio")
+    void firstDayOfEveryPlanIsFirstDayOfPlan() {
         h.calculateDays(3);
         h.startSecondPlanAt(4);
         h.calculateDay(4);
-
-        assertThat(h.current(1).inputs().firstDayOfFirstPlan()).isTrue();
-        // DH 4 < 3 × TR (12): não recomenda, sem motivo — o bloqueio do primeiro dia não existe mais
+        assertThat(h.current(1).inputs().firstDayOfPlan()).isTrue();
+        // DH 4 < 3 × TR (12): não recomenda, sem motivo — não há bloqueio de primeiro dia
         assertThat(h.current(1).result().recommended()).isFalse();
         assertThat(h.current(1).result().noRecommendationReason()).isNull();
-        assertThat(h.current(4).inputs().firstDayOfFirstPlan()).isFalse();
+        assertThat(h.current(4).inputs().firstDayOfPlan()).isTrue();
         assertThat(h.current(4).result().noRecommendationReason()).isNull();
     }
 
     @Test
-    @DisplayName("DP-06: lacuna entre planos é 422 com a primeira data sem cálculo e o início do primeiro plano")
-    void gapBetweenPlansReportsTheFirstMissingDate() {
+    @DisplayName("Cadeia por plano: dias sem balanço entre os planos não são exigidos")
+    void daysBetweenPlansAreNotRequired() {
         h.calculateDays(2);
         h.startSecondPlanAt(4); // o dia 3 não está coberto nem calculado
-
-        assertThatThrownBy(() -> h.calculateDay(4))
-                .isInstanceOf(BusinessRuleException.class)
-                .isNotInstanceOf(PreconditionsNotMetException.class)
-                .hasMessageContaining(scenarioDate(3).toString())
-                .hasMessageContaining(scenarioDate(1).toString());
-
-        assertThat(h.balances.count()).isEqualTo(2);
+        h.calculateDay(4);
+        assertThat(h.current(4).inputs().firstDayOfPlan()).isTrue();
+        assertThat(h.balances.count()).isEqualTo(3);
     }
 
     @Test
-    @DisplayName("DP-06: sem nenhum dia calculado, a lacuna do segundo plano aponta o início do primeiro plano")
-    void gapInSecondPlanWithoutHistoryPointsToTheFirstPlanStart() {
-        h.startSecondPlanAt(4);
-
-        assertThatThrownBy(() -> h.calculateDay(4))
+    @DisplayName("Cadeia por plano: lacuna dentro do plano é 422 com a primeira data sem cálculo e o início do plano")
+    void gapInsideThePlanReportsTheFirstMissingDateAndThePlanStart() {
+        h.calculateDays(1);
+        assertThatThrownBy(() -> h.calculateDay(3))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining(scenarioDate(1).toString());
+                .isNotInstanceOf(PreconditionsNotMetException.class)
+                .hasMessageContaining(scenarioDate(2).toString())
+                .hasMessageContaining("início do plano (" + scenarioDate(1) + ")");
+        assertThat(h.balances.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Cadeia por plano: o segundo plano calcula o seu primeiro dia sem nenhum dia do primeiro plano")
+    void secondPlanFirstDayNeedsNoHistory() {
+        h.startSecondPlanAt(4);
+        h.calculateDay(4);
+        assertThat(h.balances.count()).isEqualTo(1);
+        // o dia seguinte exige só o dia 4 (do próprio plano)
+        h.calculateDay(5);
+        assertThat(h.current(5).result().afdInitial()).isEqualByComparingTo(h.current(4).result().afdFinal());
+    }
+
+    @Test
+    @DisplayName("Cadeia por plano: balanço do dia anterior de outro plano não serve de dia anterior (422)")
+    void previousDayOfAnotherPlanIsAGap() {
+        h.calculateDays(4);
+        // plano inativo sobreposto passa a ser o ativo a partir do dia 4: o dia 4 já tem balanço de outro plano
+        h.plan.deactivate();
+        ManagementPlan overlapping = TestData.managementPlan(h.areaId, h.crop.getId(), h.soil.getId(),
+                scenarioDate(4));
+        h.plans.save(overlapping);
+        assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(scenarioDate(5), null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining(scenarioDate(4).toString())
+                .hasMessageContaining(overlapping.getId().toString());
+    }
+
+    @Test
+    @DisplayName("Plano ativo: área sem plano ativo é 422 e planos inativos que cobrem a data são ignorados")
+    void inactivePlansAreIgnored() {
+        h.plan.deactivate();
+        assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(scenarioDate(1), null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("não possui plano de manejo ativo");
         assertThat(h.balances.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("Plano ativo: data depois do fim do plano ativo é 422")
+    void dateAfterTheActivePlanEndIs422() {
+        h.plan.close(scenarioDate(2));
+        assertThatThrownBy(() -> h.service.calculate(h.areaId, new CalculateWaterBalanceInput(scenarioDate(3), null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("fora do período do plano de manejo ativo");
     }
 
     @Test
@@ -536,7 +578,7 @@ class WaterBalanceServiceTest {
             assertThat(stored.inputs().manualIrrigation().value())
                     .isEqualByComparingTo(TestData.SCENARIO_A_MANUAL_IRRIGATION.get(i));
             assertThat(stored.inputs().availabilityFactor().value()).isEqualByComparingTo("0.5");
-            assertThat(stored.inputs().firstDayOfFirstPlan()).isEqualTo(day == 1);
+            assertThat(stored.inputs().firstDayOfPlan()).isEqualTo(day == 1);
 
             // resposta (apresentação)
             String[] hm = hoursAndMinutes[i].split(":");
@@ -635,7 +677,7 @@ class WaterBalanceServiceTest {
             WaterBalanceResult p = pivot.current(day).result();
             WaterBalanceResult s = sprinkler.current(day).result();
             assertThat(p.irrigationSystem()).isEqualTo(CENTER_PIVOT);
-            assertThat(pivot.current(day).methodologyVersion()).isEqualTo("4.0");
+            assertThat(pivot.current(day).methodologyVersion()).isEqualTo("5.0");
             // fórmulas do balanço inalteradas pelo sistema
             assertThat(p.etc()).isEqualByComparingTo(s.etc());
             assertThat(p.afdInitial()).isEqualByComparingTo(s.afdInitial());
@@ -688,7 +730,7 @@ class WaterBalanceServiceTest {
         assertThat(s.appliedDepth()).isEqualByComparingTo(p.appliedDepth());
         assertThat(s.operatingTimeHours()).isEqualByComparingTo("5");
         assertThat(s.pivotTiming()).isNull();
-        assertThat(pivot.current(2).methodologyVersion()).isEqualTo("4.0");
+        assertThat(pivot.current(2).methodologyVersion()).isEqualTo("5.0");
     }
 
     @Test
@@ -700,7 +742,7 @@ class WaterBalanceServiceTest {
             WaterBalanceResult r = h.current(day).result();
             assertThat(r.irrigationSystem()).isEqualTo(SPRINKLER);
             assertThat(r.pivotTiming()).isNull();
-            assertThat(h.current(day).methodologyVersion()).isEqualTo("4.0");
+            assertThat(h.current(day).methodologyVersion()).isEqualTo("5.0");
             BigDecimal expected = r.recommended()
                     ? r.waterDeficit().divide(bd("6"), 10, RoundingMode.HALF_EVEN)
                     : BigDecimal.ZERO;

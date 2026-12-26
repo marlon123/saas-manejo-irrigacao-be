@@ -53,9 +53,9 @@ public class InMemoryManagementPlanRepository implements ManagementPlanRepositor
     }
 
     @Override
-    public Optional<ManagementPlan> findCoveringDate(UUID areaId, LocalDate date) {
+    public Optional<ManagementPlan> findActiveCoveringDate(UUID areaId, LocalDate date) {
         return store.values().stream()
-                .filter(p -> p.getAreaId().equals(areaId))
+                .filter(p -> p.getAreaId().equals(areaId) && p.isActive())
                 .filter(p -> !p.getStartDate().isAfter(date)
                         && (p.getEndDate() == null || !p.getEndDate().isBefore(date)))
                 .findFirst();

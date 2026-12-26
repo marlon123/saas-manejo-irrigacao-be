@@ -96,7 +96,7 @@ public class DailyWaterBalanceEntity {
     @Column(name = "f_factor", nullable = false, updatable = false, precision = 5, scale = 4)
     private BigDecimal fFactor;
 
-    @Column(name = "sprinkler_rate_mm_h", nullable = false, updatable = false, precision = 10, scale = 4)
+    @Column(name = "sprinkler_rate_mm_h", updatable = false, precision = 10, scale = 4)
     private BigDecimal sprinklerRateMmH;
 
     // Resultados: NUMERIC sem escala (sem precision/scale)

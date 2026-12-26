@@ -198,7 +198,10 @@ class CompleteViolationCollectionPropertyTest {
         LocalDate startDate = start.invalid() ? null : BASE.plusDays(start.value());
         LocalDate endDate = null;
         Set<String> expected = new HashSet<>();
-        if (endMode == 1) {
+        if (endMode == 0) {
+            // data final é obrigatória: ausente é sempre reportada
+            expected.add("endDate");
+        } else if (endMode == 1) {
             endDate = BASE.plusDays(start.invalid() ? 0 : start.value()).plusDays(endOffset);
         } else if (endMode == 2) {
             // data final anterior ao início: só é reportada quando o início é válido (Req 4.5)
@@ -214,7 +217,7 @@ class CompleteViolationCollectionPropertyTest {
         mark(expected, "fFactor", f);
         mark(expected, "sprinklerRateMmPerHour", rate);
         return new Case<>(new PlanRequest(area.value(),
-                new ManagementPlanInput(crop.value(), soil.value(), startDate, endDate, f.value(), rate.value(), bd("4"), "SPRINKLER")),
+                new ManagementPlanInput(crop.value(), soil.value(), startDate, endDate, f.value(), rate.value(), bd("4"), "SPRINKLER", true)),
                 expected);
     }
 
@@ -248,7 +251,7 @@ class CompleteViolationCollectionPropertyTest {
                     mark(expected, "sprinklerRateMmPerHour", rate);
                     // planId viaja em "areaId" do registro auxiliar apenas para o teste escolher o id do plano
                     return new Case<>(new PlanRequest(area.value(),
-                            new ManagementPlanInput(plan.value(), null, null, null, f.value(), rate.value(), bd("4"), "SPRINKLER")),
+                            new ManagementPlanInput(plan.value(), null, null, java.time.LocalDate.of(2999, 12, 31), f.value(), rate.value(), bd("4"), "SPRINKLER", true)),
                             expected);
                 });
     }
@@ -268,8 +271,8 @@ class CompleteViolationCollectionPropertyTest {
         // o campo cropId do input auxiliar carrega o planId (nulo = planId ausente)
         UUID planId = c.input().input().cropId() == null ? null : seeded.id();
         UUID areaId = c.input().areaId() == null ? null : realArea;
-        ManagementPlanInput in = new ManagementPlanInput(null, null, null, null,
-                c.input().input().fFactor(), c.input().input().sprinklerRateMmPerHour(), bd("4"), "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(null, null, null, java.time.LocalDate.of(2999, 12, 31),
+                c.input().input().fFactor(), c.input().input().sprinklerRateMmPerHour(), bd("4"), "SPRINKLER", true);
 
         assertExactViolations(() -> f.service().update(areaId, planId, in), c.expected());
 

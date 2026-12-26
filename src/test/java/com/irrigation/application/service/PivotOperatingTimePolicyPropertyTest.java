@@ -45,7 +45,7 @@ class PivotOperatingTimePolicyPropertyTest {
     private static WaterBalanceInputs withRate(WaterBalanceInputs in, BigDecimal rate) {
         return new WaterBalanceInputs(in.etp(), in.precipitation(), in.manualIrrigation(),
                 in.fieldCapacity(), in.permanentWiltingPoint(), in.bulkDensity(), in.rootDepth(),
-                in.kc(), in.availabilityFactor(), new SprinklerRate(rate), in.firstDayOfFirstPlan(),
+                in.kc(), in.availabilityFactor(), new SprinklerRate(rate), in.firstDayOfPlan(),
                 in.previousAfdFinal(), in.previousDayAppliedDepth(), in.cycleContext());
     }
 

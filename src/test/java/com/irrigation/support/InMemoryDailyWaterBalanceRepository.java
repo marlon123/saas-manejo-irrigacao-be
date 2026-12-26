@@ -214,6 +214,17 @@ public class InMemoryDailyWaterBalanceRepository implements DailyWaterBalanceRep
         return Optional.empty();
     }
 
+    @Override
+    public synchronized Optional<LocalDate> firstMissingDateForPlan(UUID areaId, UUID planId, LocalDate fromDate,
+                                                                    LocalDate toDate) {
+        for (LocalDate d = fromDate; !d.isAfter(toDate); d = d.plusDays(1)) {
+            if (findCurrent(areaId, d).filter(b -> b.managementPlanId().equals(planId)).isEmpty()) {
+                return Optional.of(d);
+            }
+        }
+        return Optional.empty();
+    }
+
     // ------------------------------------------------------------ Apoio aos testes
 
     /** Todos os registros (correntes e antigos) em ordem de gravação. */

@@ -8,8 +8,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Representação de saída de um plano de manejo. {@code endDate} é nula enquanto o plano está ativo.
- * {@code fFactor} é adimensional e {@code sprinklerRateMmPerHour} está em mm/h. {@code minIrrigationIntervalDays} é o TR, em dias.
+ * Representação de saída de um plano de manejo. {@code active} é a flag que define se o plano está ativo.
+ * {@code fFactor} é adimensional e {@code sprinklerRateMmPerHour} está em mm/h (nulo em plano de pivô central sem taxa). {@code minIrrigationIntervalDays} é o TR, em dias.
  * {@code irrigationSystem} é o sistema de irrigação do plano ({@code SPRINKLER} ou {@code CENTER_PIVOT}).
  */
 public record ManagementPlanOutput(
@@ -22,7 +22,8 @@ public record ManagementPlanOutput(
         BigDecimal fFactor,
         BigDecimal sprinklerRateMmPerHour,
         int minIrrigationIntervalDays,
-        ManagementPlanIrrigationSystem irrigationSystem) {
+        ManagementPlanIrrigationSystem irrigationSystem,
+        boolean active) {
 
     public static ManagementPlanOutput from(ManagementPlan plan) {
         return new ManagementPlanOutput(
@@ -33,8 +34,9 @@ public record ManagementPlanOutput(
                 plan.getStartDate(),
                 plan.getEndDate(),
                 plan.getAvailabilityFactor().value(),
-                plan.getSprinklerRate().value(),
+                plan.getSprinklerRate() == null ? null : plan.getSprinklerRate().value(),
                 plan.getMinIrrigationInterval().value(),
-                plan.getIrrigationSystem());
+                plan.getIrrigationSystem(),
+                plan.isActive());
     }
 }

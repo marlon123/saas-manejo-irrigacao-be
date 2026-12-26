@@ -61,7 +61,9 @@ class ManagementPlanIrrigationSystemPropertyTest {
             if (f.invalid()) {
                 set.add("fFactor");
             }
-            if (rate.invalid()) {
+            // taxa ausente só é aceita no pivô central (spec water-balance-plan-chain-independence, Req 9)
+            boolean missingRateOnPivot = rate.value() == null && "CENTER_PIVOT".equals(system);
+            if (rate.invalid() && !missingRateOnPivot) {
                 set.add("sprinklerRateMmPerHour");
             }
             if (tr.invalid()) {
@@ -111,8 +113,8 @@ class ManagementPlanIrrigationSystemPropertyTest {
     }
 
     private static ManagementPlanInput input(Case c) {
-        return new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(), START, null,
-                c.f().value(), c.rate().value(), c.tr().value(), c.system());
+        return new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(), START, java.time.LocalDate.of(2999, 12, 31),
+                c.f().value(), c.rate().value(), c.tr().value(), c.system(), true);
     }
 
     // Feature: center-pivot-irrigation-timing, Property 14: ConversÃ£o e validaÃ§Ã£o do sistema de irrigaÃ§Ã£o do plano

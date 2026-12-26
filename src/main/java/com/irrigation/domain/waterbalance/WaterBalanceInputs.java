@@ -16,8 +16,8 @@ import java.util.Objects;
 /**
  * Entradas do calculador do balanço hídrico de um dia.
  *
- * <p>Combinações válidas de {@code firstDayOfFirstPlan} e {@code previousAfdFinal}:
- * no primeiro dia do primeiro plano, {@code previousAfdFinal} deve ser nulo; nos demais dias,
+ * <p>Combinações válidas de {@code firstDayOfPlan} e {@code previousAfdFinal}:
+ * no primeiro dia de qualquer plano, {@code previousAfdFinal} deve ser nulo; nos demais dias,
  * deve estar presente. Qualquer outra combinação lança {@link IllegalArgumentException}.
  * O DH (resultado) não é entrada: é calculado a partir das entradas do dia, do contexto e de AFDf.
  *
@@ -35,9 +35,10 @@ import java.util.Objects;
  * @param rootDepth          Z, profundidade radicular (mm)
  * @param kc                 KC, coeficiente de cultura
  * @param availabilityFactor F, fator de disponibilidade (0 a 1, decimal; nunca percentual)
- * @param sprinklerRate      taxa de aplicação do aspersor (mm/h)
- * @param firstDayOfFirstPlan indica o primeiro dia do primeiro plano de manejo da área
- * @param previousAfdFinal   AFDf do dia anterior; nulo no primeiro dia do primeiro plano
+ * @param sprinklerRate      taxa de aplicação do aspersor (mm/h); nula só em plano de pivô central, cujo tempo
+ *                           de funcionamento vem da tabela do pivô
+ * @param firstDayOfPlan indica o primeiro dia (data de início) do plano de manejo do dia; cada plano é uma cadeia independente
+ * @param previousAfdFinal   AFDf do dia anterior; nulo no primeiro dia do plano
  * @param previousDayAppliedDepth LA persistido do dia anterior no mesmo plano (mm); obrigatoriamente
  *                           zero quando {@code cycleDay = 1}
  * @param cycleContext       dia do plano e TR; nulo somente em balanço legado
@@ -56,7 +57,7 @@ public record WaterBalanceInputs(
         Kc kc,
         AvailabilityFactor availabilityFactor,
         SprinklerRate sprinklerRate,
-        boolean firstDayOfFirstPlan,
+        boolean firstDayOfPlan,
         BigDecimal previousAfdFinal,
         BigDecimal previousDayAppliedDepth,
         CycleContext cycleContext) {
@@ -71,22 +72,21 @@ public record WaterBalanceInputs(
         Objects.requireNonNull(rootDepth, "Z não pode ser nula");
         Objects.requireNonNull(kc, "KC não pode ser nulo");
         Objects.requireNonNull(availabilityFactor, "F não pode ser nulo");
-        Objects.requireNonNull(sprinklerRate, "Sprinkler_Rate não pode ser nula");
         Objects.requireNonNull(previousDayAppliedDepth, "O LA do dia anterior é obrigatório (0 se cycleDay = 1)");
         if (previousDayAppliedDepth.signum() < 0) {
             throw new IllegalArgumentException("O LA do dia anterior não pode ser negativo");
         }
-        if (firstDayOfFirstPlan && previousAfdFinal != null) {
+        if (firstDayOfPlan && previousAfdFinal != null) {
             throw new IllegalArgumentException(
-                    "No primeiro dia do primeiro plano a AFDf anterior deve ser nula");
+                    "No primeiro dia do plano a AFDf anterior deve ser nula");
         }
-        if (!firstDayOfFirstPlan && previousAfdFinal == null) {
+        if (!firstDayOfPlan && previousAfdFinal == null) {
             throw new IllegalArgumentException(
                     "Nos dias seguintes ao primeiro a AFDf anterior é obrigatória");
         }
-        if (firstDayOfFirstPlan && cycleContext != null && cycleContext.cycleDay().value() != 1) {
+        if (firstDayOfPlan && cycleContext != null && cycleContext.cycleDay().value() != 1) {
             throw new IllegalArgumentException(
-                    "O primeiro dia do primeiro plano deve ter cycleDay = 1");
+                    "O primeiro dia do plano deve ter cycleDay = 1");
         }
         if (cycleContext != null && cycleContext.cycleDay().value() == 1
                 && previousDayAppliedDepth.signum() != 0) {
@@ -105,10 +105,10 @@ public record WaterBalanceInputs(
                               GravimetricWaterContent permanentWiltingPoint,
                               BulkDensity bulkDensity, RootDepth rootDepth, Kc kc,
                               AvailabilityFactor availabilityFactor, SprinklerRate sprinklerRate,
-                              boolean firstDayOfFirstPlan, BigDecimal previousAfdFinal,
+                              boolean firstDayOfPlan, BigDecimal previousAfdFinal,
                               CycleContext cycleContext) {
         this(etp, precipitation, manualIrrigation, fieldCapacity, permanentWiltingPoint,
                 bulkDensity, rootDepth, kc, availabilityFactor, sprinklerRate,
-                firstDayOfFirstPlan, previousAfdFinal, BigDecimal.ZERO, cycleContext);
+                firstDayOfPlan, previousAfdFinal, BigDecimal.ZERO, cycleContext);
     }
 }

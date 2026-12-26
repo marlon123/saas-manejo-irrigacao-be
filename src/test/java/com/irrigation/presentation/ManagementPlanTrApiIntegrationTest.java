@@ -50,7 +50,7 @@ class ManagementPlanTrApiIntegrationTest extends PostgresIntegrationTest {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"2026-11-01\","
                 + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":6"
                 + (interval == null ? "" : ",\"minIrrigationIntervalDays\":" + interval)
-                + ",\"irrigationSystem\":\"SPRINKLER\"}";
+                + ",\"irrigationSystem\":\"SPRINKLER\",\"endDate\":\"2999-12-31\",\"active\":true}";
     }
 
     private String plansUrl() {
@@ -123,7 +123,7 @@ class ManagementPlanTrApiIntegrationTest extends PostgresIntegrationTest {
         mvc.perform(post(plansUrl()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId
                                 + "\",\"startDate\":\"2026-11-01\",\"fFactor\":1.5,\"sprinklerRateMmPerHour\":6,"
-                                + "\"minIrrigationIntervalDays\":0,\"irrigationSystem\":\"SPRINKLER\"}"))
+                                + "\"minIrrigationIntervalDays\":0,\"irrigationSystem\":\"SPRINKLER\",\"endDate\":\"2999-12-31\",\"active\":true}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.violations[?(@.field=='fFactor')]").isNotEmpty())
                 .andExpect(jsonPath("$.violations[?(@.field=='minIrrigationIntervalDays')]").isNotEmpty());

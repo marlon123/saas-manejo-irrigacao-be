@@ -119,45 +119,41 @@ class WaterBalanceReprocessTest {
     }
 
     @Test
-    @DisplayName("DP-06: reprocessar atravessando o início do segundo plano continua a cadeia, sem reiniciar")
-    void reprocessAcrossSecondPlanContinuesTheChain() {
+    @DisplayName("Cadeia por plano: reprocessar atravessando o início do segundo plano reinicia a cadeia em CAD × F")
+    void reprocessAcrossSecondPlanRestartsTheChain() {
         h.calculateDays(3);
         h.startSecondPlanAt(4);
         h.calculateDay(4);
         h.calculateDay(5);
         List<DailyWaterBalance> originals = snapshot();
         h.setWeather(2, "7.50", "0");
-
         h.reprocessFrom(1);
-
         for (int day = 1; day <= 5; day++) {
             assertThat(h.current(day).revision()).isEqualTo(2);
-            assertThat(h.current(day).inputs().firstDayOfFirstPlan()).isEqualTo(day == 1);
+            assertThat(h.current(day).inputs().firstDayOfPlan()).isEqualTo(day == 1 || day == 4);
         }
         assertThat(h.current(4).managementPlanId()).isNotEqualTo(h.current(3).managementPlanId());
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
+        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("36"); // CAD × F
         assertThat(h.current(5).result().afdInitial()).isEqualByComparingTo(h.current(4).result().afdFinal());
-        // cycleDay = 1 do plano novo: LA anterior zero, DH = 5 < 3 x TR (12): sem recomendação nem motivo
         assertThat(h.current(4).result().noRecommendationReason()).isNull();
-        // a correção do dia 2 propaga ao segundo plano (4 não reinicia em CAD × F = 36)
-        assertThat(h.current(4).result().afdInitial())
-                .isNotEqualByComparingTo(originals.get(3).result().afdInitial());
+        // a correção do dia 2 muda o primeiro plano, mas não propaga ao segundo
+        assertThat(h.current(3).result().afdFinal()).isNotEqualByComparingTo(originals.get(2).result().afdFinal());
+        assertThat(h.current(4).result()).isEqualTo(originals.get(3).result());
+        assertThat(h.current(5).result()).isEqualTo(originals.get(4).result());
     }
 
     @Test
-    @DisplayName("DP-06: reprocessar a partir do início do segundo plano obtém a AFDi da corrente do dia anterior")
-    void reprocessFromSecondPlanStartUsesPreviousDayAfdFinal() {
+    @DisplayName("Cadeia por plano: reprocessar a partir do início do segundo plano não lê o plano anterior")
+    void reprocessFromSecondPlanStartUsesCadTimesF() {
         h.calculateDays(3);
         h.startSecondPlanAt(4);
         h.calculateDay(4);
         h.calculateDay(5);
-
         h.reprocessFrom(4);
-
         assertThat(h.current(4).revision()).isEqualTo(2);
-        assertThat(h.current(4).inputs().firstDayOfFirstPlan()).isFalse();
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo(h.current(3).result().afdFinal());
-        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("23");
+        assertThat(h.current(4).inputs().firstDayOfPlan()).isTrue();
+        assertThat(h.current(4).inputs().previousAfdFinal()).isNull();
+        assertThat(h.current(4).result().afdInitial()).isEqualByComparingTo("36");
         assertThat(h.current(3).revision()).isEqualTo(1);
     }
 
@@ -453,7 +449,8 @@ class WaterBalanceReprocessTest {
     private static final PivotTimingCalculator PIVOT = new PivotTimingCalculator(PivotDepthTable.standard());
 
     /**
-     * Plano 1 (dias 1 a 3) e plano 2 (dias 4 a 7, taxa 10 mm/h) com os sistemas dados; o DH do dia 5 sobe a 34 mm.
+     * Plano 1 (dias 1 a 3) e plano 2 (dias 4 a 7, taxa 10 mm/h) com os sistemas dados; o DH do dia 5 sobe a 21 mm
+     * (cadeia nova do plano 2: AFDi do dia 4 = CAD × F = 36).
      * Reprocessa a partir do dia 1 e confere cada dia contra o sistema do plano daquele dia.
      */
     private void reprocessAcrossPlans(ManagementPlanIrrigationSystem first, ManagementPlanIrrigationSystem second) {
@@ -478,7 +475,7 @@ class WaterBalanceReprocessTest {
             DailyWaterBalance now = x.current(d);
             WaterBalanceResult r = now.result();
             assertThat(now.revision()).isEqualTo(2);
-            assertThat(now.methodologyVersion()).isEqualTo("4.0");
+            assertThat(now.methodologyVersion()).isEqualTo("5.0");
             assertThat(now.managementPlanId()).isEqualTo(plan.getId());
             assertThat(r.irrigationSystem()).isEqualTo(system);
             assertThat(r.pivotTiming() != null)
@@ -497,10 +494,10 @@ class WaterBalanceReprocessTest {
             assertThat(x.balances.findRevisions(x.areaId, scenarioDate(d)).get(1).result())
                     .isEqualTo(before.get(d - 1).result());
         }
-        // os dois planos têm dia recomendado: dia 3 (DH 13) e dia 5 (DH 34, acima da lâmina máxima)
+        // os dois planos têm dia recomendado: dia 3 (DH 13) e dia 5 (DH 21, abaixo da lâmina máxima de 22,0 mm)
         assertThat(x.current(3).result().recommended()).isTrue();
         assertThat(x.current(5).result().recommended()).isTrue();
-        assertThat(x.current(5).result().waterDeficit()).isEqualByComparingTo("34");
+        assertThat(x.current(5).result().waterDeficit()).isEqualByComparingTo("21");
     }
 
     @Test
@@ -513,7 +510,7 @@ class WaterBalanceReprocessTest {
     @DisplayName("Req 8.3 e 8.10: reprocessar de aspersor para pivô central aplica o sistema de cada plano por dia")
     void reprocessAcrossSprinklerThenCenterPivotPlans() {
         reprocessAcrossPlans(ManagementPlanIrrigationSystem.SPRINKLER, ManagementPlanIrrigationSystem.CENTER_PIVOT);
-        // no plano de pivô, o dia 5 supera 22,0 mm: reirrigação, 74,40 h
+        // no plano de pivô, o dia 5 (DH 21) fica abaixo de 22,0 mm: configuração encontrada
     }
 
     @Test
@@ -598,7 +595,7 @@ class WaterBalanceReprocessTest {
 
             DailyWaterBalance day3 = x.current(3);
             assertThat(day3.revision()).isEqualTo(3);
-            assertThat(day3.methodologyVersion()).as(version).isEqualTo("4.0");
+            assertThat(day3.methodologyVersion()).as(version).isEqualTo("5.0");
             assertThat(day3.result().recommended()).as(version).isTrue();
             assertThat(day3.result().appliedDepth()).as(version).isEqualByComparingTo("7");
             assertThat(day3.result().waterDeficit()).as(version).isEqualByComparingTo("13");

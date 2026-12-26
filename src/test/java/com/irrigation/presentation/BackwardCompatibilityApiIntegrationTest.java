@@ -329,7 +329,7 @@ class BackwardCompatibilityApiIntegrationTest extends PostgresIntegrationTest {
         }
         assertThat(schemas.at("/ResultsResponse/properties/noRecommendationReason/description").asText())
                 .contains("FIRST_DAY_OF_FIRST_CYCLE").contains("MIN_IRRIGATION_INTERVAL_NOT_REACHED");
-        assertThat(schemas.at("/ControlResponse/properties/methodologyVersion/example").asText()).isEqualTo("4.0");
+        assertThat(schemas.at("/ControlResponse/properties/methodologyVersion/example").asText()).isEqualTo("5.0");
     }
 
     @Test
@@ -355,7 +355,7 @@ class BackwardCompatibilityApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(fieldsOf(schemas, "ReprocessWaterBalanceRequest")).doesNotContain("irrigationSystem");
         assertThat(fieldsOf(schemas, "ManagementPlanRequest")).containsExactlyInAnyOrder("cropId", "soilProfileId",
                 "startDate", "endDate", "fFactor", "sprinklerRateMmPerHour", "minIrrigationIntervalDays",
-                "irrigationSystem");
+                "irrigationSystem", "active");
     }
 
     private static java.util.List<String> fieldsOf(JsonNode schemas, String schema) {

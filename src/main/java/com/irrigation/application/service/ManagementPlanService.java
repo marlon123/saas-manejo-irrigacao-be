@@ -59,7 +59,7 @@ public class ManagementPlanService {
         this.soilProfiles = soilProfiles;
     }
 
-    /** Cria um plano ativo para a área (Req 4.2). */
+    /** Cria um plano para a área (Req 4.2). Fica ativo só se {@code active} for verdadeiro. */
     @Transactional
     public ManagementPlanOutput create(UUID areaId, ManagementPlanInput input) {
         // 400: formato e campos obrigatórios, todas as violações juntas (Req 4.3 a 4.5)
@@ -69,14 +69,15 @@ public class ManagementPlanService {
         UUID soilId = v.require("soilProfileId", input.soilProfileId());
         LocalDate startDate = v.require("startDate", input.startDate());
         AvailabilityFactor factor = v.build("fFactor", input.fFactor(), AvailabilityFactor::new);
-        SprinklerRate rate = v.build("sprinklerRateMmPerHour", input.sprinklerRateMmPerHour(), SprinklerRate::new);
+        SprinklerRate rate = v.buildOptional("sprinklerRateMmPerHour", input.sprinklerRateMmPerHour(),
+                SprinklerRate::new);
         MinIrrigationInterval interval = v.build("minIrrigationIntervalDays", input.minIrrigationIntervalDays(),
                 MinIrrigationInterval::fromDecimal);
         ManagementPlanIrrigationSystem irrigationSystem = v.build("irrigationSystem", input.irrigationSystem(),
                 ManagementPlanIrrigationSystem::parse);
-        if (startDate != null) {
-            v.check("endDate", () -> ManagementPlan.validateEndDate(startDate, input.endDate()));
-        }
+        requireSprinklerRateUnlessPivot(v, input.sprinklerRateMmPerHour(), irrigationSystem);
+        Boolean active = v.require("active", input.active());
+        v.check("endDate", () -> ManagementPlan.validateEndDate(startDate, input.endDate()));
         v.throwIfAny();
 
         // 404: área, cultura e solo, com a mensagem identificando qual faltou (Req 4.6)
@@ -84,23 +85,20 @@ public class ManagementPlanService {
         requireCrop(cropId);
         requireSoil(soilId);
 
-        // 422: um plano ativo por área e sem sobreposição de períodos (Req 4.7, 4.8 e A-02)
-        List<ManagementPlan> existing = plans.findByAreaOrderByStartDateDesc(areaId);
-        if (input.endDate() == null && existing.stream().anyMatch(ManagementPlan::isActive)) {
-            throw new BusinessRuleException("A área " + areaId + " já possui um plano de manejo ativo. "
-                    + "Encerre-o antes de criar outro");
+        // 422: no máximo um plano ativo por área. Períodos podem se sobrepor.
+        if (active) {
+            requireNoOtherActivePlan(areaId, null);
         }
-        checkNoOverlap(existing, null, startDate, input.endDate());
 
         ManagementPlan saved = plans.save(new ManagementPlan(UUID.randomUUID(), areaId, cropId, soilId,
-                startDate, input.endDate(), factor, rate, interval,
+                startDate, input.endDate(), active, factor, rate, interval,
                 irrigationSystem));
         log.info("Plano de manejo criado: id={}, areaId={}, irrigationSystem={}", saved.getId(), areaId,
                 irrigationSystem);
         return ManagementPlanOutput.from(saved);
     }
 
-    /** Atualiza F, taxa, TR, sistema de irrigação e data final (encerramento) do plano (Req 4.9, 4.10 e A-02). */
+    /** Atualiza F, taxa, TR, sistema de irrigação, data final e flag de ativo do plano (Req 4.9, 4.10 e A-02). */
     @Transactional
     public ManagementPlanOutput update(UUID areaId, UUID planId, ManagementPlanInput input) {
         // 400
@@ -108,11 +106,15 @@ public class ManagementPlanService {
         v.require("areaId", areaId);
         v.require("planId", planId);
         AvailabilityFactor factor = v.build("fFactor", input.fFactor(), AvailabilityFactor::new);
-        SprinklerRate rate = v.build("sprinklerRateMmPerHour", input.sprinklerRateMmPerHour(), SprinklerRate::new);
+        SprinklerRate rate = v.buildOptional("sprinklerRateMmPerHour", input.sprinklerRateMmPerHour(),
+                SprinklerRate::new);
         MinIrrigationInterval interval = v.build("minIrrigationIntervalDays", input.minIrrigationIntervalDays(),
                 MinIrrigationInterval::fromDecimal);
         ManagementPlanIrrigationSystem irrigationSystem = v.build("irrigationSystem", input.irrigationSystem(),
                 ManagementPlanIrrigationSystem::parse);
+        requireSprinklerRateUnlessPivot(v, input.sprinklerRateMmPerHour(), irrigationSystem);
+        Boolean active = v.require("active", input.active());
+        v.require("endDate", input.endDate());
         v.throwIfAny();
 
         // 404: área, plano da área e, se informados, cultura e solo
@@ -146,22 +148,17 @@ public class ManagementPlanService {
             throw new BusinessRuleException("O plano " + planId + " já possui balanços hídricos calculados: "
                     + "não é possível trocar a cultura nem o solo. Encerre o plano e crie outro");
         }
-        if (endDate != null) {
-            Optional<LocalDate> last = plans.lastCalculatedDate(planId);
-            if (last.isPresent() && endDate.isBefore(last.get())) {
-                throw new BusinessRuleException("A data final " + endDate + " é anterior ao último dia calculado do plano ("
-                        + last.get() + ")");
-            }
+        Optional<LocalDate> last = plans.lastCalculatedDate(planId);
+        if (last.isPresent() && endDate.isBefore(last.get())) {
+            throw new BusinessRuleException("A data final " + endDate + " é anterior ao último dia calculado do plano ("
+                    + last.get() + ")");
         }
-        List<ManagementPlan> others = plans.findByAreaOrderByStartDateDesc(areaId);
-        if (endDate == null && !current.isActive()
-                && others.stream().anyMatch(p -> !p.getId().equals(planId) && p.isActive())) {
-            throw new BusinessRuleException("A área " + areaId + " já possui um plano de manejo ativo");
+        if (active) {
+            requireNoOtherActivePlan(areaId, planId);
         }
-        checkNoOverlap(others, planId, current.getStartDate(), endDate);
 
         ManagementPlan updated = new ManagementPlan(current.getId(), areaId, cropId, soilId,
-                current.getStartDate(), endDate, factor, rate, interval,
+                current.getStartDate(), endDate, active, factor, rate, interval,
                 irrigationSystem);
         ManagementPlan saved = plans.save(updated);
         log.info("Plano de manejo atualizado: id={}, areaId={}, irrigationSystem={}", saved.getId(), areaId,
@@ -204,20 +201,25 @@ public class ManagementPlanService {
         }
     }
 
-    /** Dois períodos se sobrepõem se um começa antes do fim do outro (data final nula = aberto). */
-    private void checkNoOverlap(List<ManagementPlan> existing, UUID ignoredPlanId,
-                                LocalDate start, LocalDate end) {
-        for (ManagementPlan other : existing) {
-            if (other.getId().equals(ignoredPlanId)) {
-                continue;
-            }
-            boolean startsBeforeOtherEnds = other.getEndDate() == null || !start.isAfter(other.getEndDate());
-            boolean endsAfterOtherStarts = end == null || !end.isBefore(other.getStartDate());
-            if (startsBeforeOtherEnds && endsAfterOtherStarts) {
-                throw new BusinessRuleException("O período do plano se sobrepõe ao plano " + other.getId()
-                        + " (" + other.getStartDate() + " a "
-                        + (other.getEndDate() == null ? "em aberto" : other.getEndDate().toString()) + ")");
-            }
+    /**
+     * A taxa do aspersor é obrigatória, exceto no pivô central, cujo tempo vem da tabela do pivô. Com o sistema
+     * ausente ou inválido, a taxa continua exigida (a violação do sistema é reportada junto).
+     */
+    private static void requireSprinklerRateUnlessPivot(ViolationCollector v, Object rawRate,
+                                                        ManagementPlanIrrigationSystem irrigationSystem) {
+        if (rawRate == null && irrigationSystem != ManagementPlanIrrigationSystem.CENTER_PIVOT) {
+            v.require("sprinklerRateMmPerHour", null);
         }
     }
+
+    /** Recusa (422) se outro plano da área já está ativo. O plano {@code ignoredPlanId} não conta. */
+    private void requireNoOtherActivePlan(UUID areaId, UUID ignoredPlanId) {
+        plans.findActiveByArea(areaId)
+                .filter(p -> !p.getId().equals(ignoredPlanId))
+                .ifPresent(p -> {
+                    throw new BusinessRuleException("A área " + areaId + " já possui o plano de manejo ativo "
+                            + p.getId() + ". Desative-o antes de ativar outro");
+                });
+    }
+
 }

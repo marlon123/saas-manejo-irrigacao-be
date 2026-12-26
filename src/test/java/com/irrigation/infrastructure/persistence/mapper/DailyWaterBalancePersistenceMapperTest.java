@@ -111,7 +111,7 @@ class DailyWaterBalancePersistenceMapperTest {
         assertSameValue(actual.kc().value(), expected.kc().value());
         assertSameValue(actual.availabilityFactor().value(), expected.availabilityFactor().value());
         assertSameValue(actual.sprinklerRate().value(), expected.sprinklerRate().value());
-        assertThat(actual.firstDayOfFirstPlan()).isEqualTo(expected.firstDayOfFirstPlan());
+        assertThat(actual.firstDayOfPlan()).isEqualTo(expected.firstDayOfPlan());
         assertThat(actual.cycleContext()).isEqualTo(expected.cycleContext());
         if (expected.previousAfdFinal() == null) {
             assertThat(actual.previousAfdFinal()).isNull();
@@ -219,7 +219,7 @@ class DailyWaterBalancePersistenceMapperTest {
         assertThat(entity.getNoRecommendationReason()).isEqualTo("FIRST_DAY_OF_FIRST_CYCLE");
 
         DailyWaterBalance restored = mapper.toDomain(entity);
-        assertThat(restored.inputs().firstDayOfFirstPlan()).isTrue();
+        assertThat(restored.inputs().firstDayOfPlan()).isTrue();
         assertThat(restored.inputs().previousAfdFinal()).isNull();
         assertThat(restored.result().noRecommendationReason())
                 .isEqualTo(NoRecommendationReason.FIRST_DAY_OF_FIRST_CYCLE);
@@ -255,7 +255,7 @@ class DailyWaterBalancePersistenceMapperTest {
 
         DailyWaterBalance restored = mapper.toDomain(mapper.toEntity(original));
 
-        assertThat(restored.inputs().firstDayOfFirstPlan()).isFalse();
+        assertThat(restored.inputs().firstDayOfPlan()).isFalse();
         assertThat(restored.inputs().previousAfdFinal()).isNotNull();
         assertSameValue(restored.inputs().previousAfdFinal(), afdInitial);
         assertThat(restored.result().noRecommendationReason()).isNull();

@@ -57,8 +57,16 @@ class ManagementPlanServiceTest {
         when(soils.existsById(soilId)).thenReturn(true);
     }
 
+    private static final LocalDate FAR_END = LocalDate.of(2999, 12, 31);
+
+    /** Plano ativo; {@code end} nulo vira uma data final distante (a data final é obrigatória). */
     private ManagementPlanInput input(LocalDate start, LocalDate end) {
-        return new ManagementPlanInput(cropId, soilId, start, end, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
+        return input(start, end, true);
+    }
+
+    private ManagementPlanInput input(LocalDate start, LocalDate end, boolean active) {
+        return new ManagementPlanInput(cropId, soilId, start, end == null ? FAR_END : end, bd("0.5"), bd("10"),
+                bd("4"), "SPRINKLER", active);
     }
 
     private static List<String> fields(ValidationFailedException e) {
@@ -72,7 +80,8 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput out = service.create(areaId, input(START, null));
 
         assertThat(out.areaId()).isEqualTo(areaId);
-        assertThat(out.endDate()).isNull();
+        assertThat(out.endDate()).isEqualTo(FAR_END);
+        assertThat(out.active()).isTrue();
         assertThat(out.fFactor()).isEqualByComparingTo("0.5");
         assertThat(out.sprinklerRateMmPerHour()).isEqualByComparingTo("10");
         assertThat(out.minIrrigationIntervalDays()).isEqualTo(4);
@@ -81,7 +90,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createReportsEveryInvalidFieldAtOnce() {
-        ManagementPlanInput in = new ManagementPlanInput(null, null, null, null, null, null, null, "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(null, null, null, java.time.LocalDate.of(2999, 12, 31), null, null, null, "SPRINKLER", true);
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
@@ -92,8 +101,19 @@ class ManagementPlanServiceTest {
     }
 
     @Test
+    void createRequiresEndDateAndActiveFlag() {
+        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), bd("4"),
+                "SPRINKLER", null);
+
+        assertThatThrownBy(() -> service.create(areaId, in))
+                .isInstanceOfSatisfying(ValidationFailedException.class, e ->
+                        assertThat(fields(e)).containsExactlyInAnyOrder("endDate", "active"));
+        assertThat(plans.count()).isZero();
+    }
+
+    @Test
     void createRejectsOutOfRangeFactorZeroRateAndTrAboveTen() {
-        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("1.5"), bd("0"), bd("11"), "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("1.5"), bd("0"), bd("11"), "SPRINKLER", true);
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
@@ -104,7 +124,7 @@ class ManagementPlanServiceTest {
     @Test
     void createRejectsMissingZeroFractionalAndHugeTr() {
         for (java.math.BigDecimal invalid : new java.math.BigDecimal[]{null, bd("0"), bd("2.5"), bd("1E+400")}) {
-            ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), invalid, "SPRINKLER");
+            ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), invalid, "SPRINKLER", true);
 
             assertThatThrownBy(() -> service.create(areaId, in))
                     .isInstanceOfSatisfying(ValidationFailedException.class, e ->
@@ -118,7 +138,7 @@ class ManagementPlanServiceTest {
         for (String valid : new String[]{"1", "10", "4.0"}) {
             UUID otherArea = areas.save(TestData.area()).getId();
             ManagementPlanOutput out = service.create(otherArea,
-                    new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), bd(valid), "SPRINKLER"));
+                    new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd(valid), "SPRINKLER", true));
 
             assertThat(out.minIrrigationIntervalDays()).isEqualTo(new java.math.BigDecimal(valid).intValue());
         }
@@ -148,7 +168,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createWithUnknownCropIs404() {
-        ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true);
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -158,7 +178,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createWithUnknownSoilIs404() {
-        ManagementPlanInput in = new ManagementPlanInput(cropId, UUID.randomUUID(), START, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(cropId, UUID.randomUUID(), START, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true);
 
         assertThatThrownBy(() -> service.create(areaId, in))
                 .isInstanceOf(EntityNotFoundException.class)
@@ -168,7 +188,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void validationErrorWinsOverMissingArea() {
-        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, null, null, bd("10"), bd("4"), "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), null, bd("10"), bd("4"), "SPRINKLER", true);
 
         assertThatThrownBy(() -> service.create(UUID.randomUUID(), in))
                 .isInstanceOf(ValidationFailedException.class);
@@ -177,58 +197,59 @@ class ManagementPlanServiceTest {
     @Test
     void missingResourceWinsOverBusinessRule() {
         service.create(areaId, input(START, null));
-        ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START.plusDays(10), null,
-                bd("0.5"), bd("10"), bd("4"), "SPRINKLER");
+        ManagementPlanInput in = new ManagementPlanInput(UUID.randomUUID(), soilId, START.plusDays(10), java.time.LocalDate.of(2999, 12, 31),
+                bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true);
 
         assertThatThrownBy(() -> service.create(areaId, in)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     void secondActivePlanIs422() {
-        service.create(areaId, input(START, null));
+        ManagementPlanOutput first = service.create(areaId, input(START, null));
 
         assertThatThrownBy(() -> service.create(areaId, input(START.plusDays(30), null)))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("ativo");
+                .hasMessageContaining("ativo")
+                .hasMessageContaining(first.id().toString());
         assertThat(plans.count()).isEqualTo(1);
     }
 
     @Test
-    void overlappingClosedPlanIs422() {
+    void overlappingInactivePlanIsAccepted() {
         service.create(areaId, input(START, LocalDate.of(2026, 3, 31)));
 
-        assertThatThrownBy(() -> service.create(areaId, input(LocalDate.of(2026, 3, 31), null)))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("sobrepõe");
-        assertThat(plans.count()).isEqualTo(1);
+        ManagementPlanOutput out = service.create(areaId, input(LocalDate.of(2026, 3, 31), null, false));
+
+        assertThat(out.active()).isFalse();
+        assertThat(plans.count()).isEqualTo(2);
     }
 
     @Test
-    void closedPlanOverlappingTheActiveOneIs422() {
+    void inactivePlanOverlappingTheActiveOneIsAccepted() {
         service.create(areaId, input(START, null));
 
-        assertThatThrownBy(() -> service.create(areaId, input(START.minusDays(10), START)))
-                .isInstanceOf(BusinessRuleException.class);
-    }
-
-    @Test
-    void adjacentPeriodsDoNotOverlap() {
-        service.create(areaId, input(START, LocalDate.of(2026, 3, 31)));
-
-        service.create(areaId, input(LocalDate.of(2026, 4, 1), null));
+        service.create(areaId, input(START.minusDays(10), START.plusDays(5), false));
 
         assertThat(plans.count()).isEqualTo(2);
     }
 
     @Test
-    void closedPlanBeforeTheActiveOneIsAccepted() {
-        service.create(areaId, input(START, null));
+    void activeFlagIsIndependentOfTheEndDate() {
+        ManagementPlanOutput past = service.create(areaId, input(START, START.plusDays(1)));
 
-        service.create(areaId, input(START.minusYears(1), START.minusDays(1)));
-
-        assertThat(plans.count()).isEqualTo(2);
+        assertThat(past.active()).isTrue();
+        assertThat(service.getById(areaId, past.id()).active()).isTrue();
     }
 
+    @Test
+    void secondInactivePlanIsAlwaysAccepted() {
+        service.create(areaId, input(START, null));
+
+        service.create(areaId, input(START.minusYears(1), START.minusDays(1), false));
+        service.create(areaId, input(START.minusYears(2), START.minusYears(1).minusDays(1), false));
+
+        assertThat(plans.count()).isEqualTo(3);
+    }
     // ---------------------------------------------------------- atualização
 
     private ManagementPlanOutput createActive() {
@@ -241,7 +262,7 @@ class ManagementPlanServiceTest {
         plans.registerBalance(plan.id(), START.plusDays(6));
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, null, null, null, bd("0.7"), bd("15"), bd("7"), "SPRINKLER"));
+                new ManagementPlanInput(null, null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.7"), bd("15"), bd("7"), "SPRINKLER", true));
 
         assertThat(out.minIrrigationIntervalDays()).isEqualTo(7);
         assertThat(out.fFactor()).isEqualByComparingTo("0.7");
@@ -257,7 +278,7 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, null, null, null, null, bd("501"), bd("2.5"), "SPRINKLER")))
+                new ManagementPlanInput(null, null, null, java.time.LocalDate.of(2999, 12, 31), null, bd("501"), bd("2.5"), "SPRINKLER", true)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactlyInAnyOrder("fFactor", "sprinklerRateMmPerHour",
                                 "minIrrigationIntervalDays"));
@@ -269,7 +290,7 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, null, null, null, bd("0.5"), bd("10"), null, "SPRINKLER")))
+                new ManagementPlanInput(null, null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), null, "SPRINKLER", true)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("minIrrigationIntervalDays"));
         assertThat(plans.findById(plan.id()).orElseThrow().getMinIrrigationInterval().value()).isEqualTo(4);
@@ -279,7 +300,7 @@ class ManagementPlanServiceTest {
     void updateWithUnknownAreaIs404() {
         ManagementPlanOutput plan = createActive();
 
-        assertThatThrownBy(() -> service.update(UUID.randomUUID(), plan.id(), input(null, null)))
+        assertThatThrownBy(() -> service.update(UUID.randomUUID(), plan.id(), input(START, null)))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
@@ -299,10 +320,10 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(UUID.randomUUID(), null, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
+                new ManagementPlanInput(UUID.randomUUID(), null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true)))
                 .isInstanceOf(EntityNotFoundException.class).hasMessageContaining("Cultura");
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, UUID.randomUUID(), null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
+                new ManagementPlanInput(null, UUID.randomUUID(), null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true)))
                 .isInstanceOf(EntityNotFoundException.class).hasMessageContaining("Solo");
     }
 
@@ -316,10 +337,10 @@ class ManagementPlanServiceTest {
         when(soils.existsById(newSoil)).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(newCrop, null, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
+                new ManagementPlanInput(newCrop, null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true)))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("balanços");
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, newSoil, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER")))
+                new ManagementPlanInput(null, newSoil, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true)))
                 .isInstanceOf(BusinessRuleException.class);
         ManagementPlan stored = plans.findById(plan.id()).orElseThrow();
         assertThat(stored.getCropId()).isEqualTo(cropId);
@@ -335,7 +356,7 @@ class ManagementPlanServiceTest {
         when(soils.existsById(newSoil)).thenReturn(true);
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
-                new ManagementPlanInput(newCrop, newSoil, null, null, bd("0.5"), bd("10"), bd("4"), "SPRINKLER"));
+                new ManagementPlanInput(newCrop, newSoil, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true));
 
         assertThat(out.cropId()).isEqualTo(newCrop);
         assertThat(out.soilProfileId()).isEqualTo(newSoil);
@@ -347,7 +368,7 @@ class ManagementPlanServiceTest {
         plans.registerBalance(plan.id(), START);
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
-                new ManagementPlanInput(cropId, soilId, START, null, bd("0.6"), bd("10"), bd("4"), "SPRINKLER"));
+                new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("0.6"), bd("10"), bd("4"), "SPRINKLER", true));
 
         assertThat(out.fFactor()).isEqualByComparingTo("0.6");
     }
@@ -402,37 +423,62 @@ class ManagementPlanServiceTest {
     }
 
     @Test
-    void closingThePlanLetsAnotherActivePlanBeCreated() {
+    void deactivatingThePlanLetsAnotherPlanBeActivated() {
         ManagementPlanOutput plan = createActive();
-        service.update(areaId, plan.id(), input(null, LocalDate.of(2026, 3, 31)));
 
+        ManagementPlanOutput off = service.update(areaId, plan.id(), input(null, LocalDate.of(2026, 3, 31), false));
         service.create(areaId, input(LocalDate.of(2026, 4, 1), null));
 
+        assertThat(off.active()).isFalse();
         assertThat(plans.count()).isEqualTo(2);
     }
 
     @Test
-    void reopeningAClosedPlanWhileAnotherIsActiveIs422() {
-        ManagementPlanOutput first = service.create(areaId, input(START, LocalDate.of(2026, 3, 31)));
-        service.create(areaId, input(LocalDate.of(2026, 4, 1), null));
+    void activatingAPlanWhileAnotherIsActiveIs422() {
+        ManagementPlanOutput first = service.create(areaId, input(START, LocalDate.of(2026, 3, 31), false));
+        ManagementPlanOutput second = service.create(areaId, input(LocalDate.of(2026, 4, 1), null));
 
-        assertThatThrownBy(() -> service.update(areaId, first.id(), input(null, null)))
-                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.update(areaId, first.id(), input(null, null, true)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining(second.id().toString());
+        assertThat(plans.findById(first.id()).orElseThrow().isActive()).isFalse();
     }
 
     @Test
-    void extendingEndDateIntoAnotherPlanIs422() {
-        ManagementPlanOutput first = service.create(areaId, input(START, LocalDate.of(2026, 3, 31)));
-        service.create(areaId, input(LocalDate.of(2026, 4, 1), null));
+    void updatingTheActivePlanKeepingItActiveIsAccepted() {
+        ManagementPlanOutput plan = createActive();
 
-        assertThatThrownBy(() -> service.update(areaId, first.id(), input(null, LocalDate.of(2026, 4, 10))))
-                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("sobrepõe");
+        ManagementPlanOutput out = service.update(areaId, plan.id(), input(null, START.plusDays(60), true));
+
+        assertThat(out.active()).isTrue();
+        assertThat(out.endDate()).isEqualTo(START.plusDays(60));
     }
 
+    @Test
+    void extendingEndDateIntoAnotherPlanIsAccepted() {
+        ManagementPlanOutput first = service.create(areaId, input(START, LocalDate.of(2026, 3, 31), false));
+        service.create(areaId, input(LocalDate.of(2026, 4, 1), null));
+
+        ManagementPlanOutput out = service.update(areaId, first.id(),
+                input(null, LocalDate.of(2026, 4, 10), false));
+
+        assertThat(out.endDate()).isEqualTo(LocalDate.of(2026, 4, 10));
+    }
+
+    @Test
+    void updateRequiresEndDateAndActiveFlag() {
+        ManagementPlanOutput plan = createActive();
+        ManagementPlanInput in = new ManagementPlanInput(null, null, null, null, bd("0.5"), bd("10"), bd("4"),
+                "SPRINKLER", null);
+
+        assertThatThrownBy(() -> service.update(areaId, plan.id(), in))
+                .isInstanceOfSatisfying(ValidationFailedException.class, e ->
+                        assertThat(fields(e)).containsExactlyInAnyOrder("endDate", "active"));
+    }
     // ------------------------------------------------- sistema de irrigação
 
     private ManagementPlanInput inputWithSystem(java.math.BigDecimal tr, String system) {
-        return new ManagementPlanInput(cropId, soilId, START, null, bd("0.5"), bd("10"), tr, system);
+        return new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), tr, system, true);
     }
 
     @Test
@@ -520,10 +566,10 @@ class ManagementPlanServiceTest {
         when(soils.existsById(newSoil)).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(newCrop, null, null, null, bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT")))
+                new ManagementPlanInput(newCrop, null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT", true)))
                 .isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
-                new ManagementPlanInput(null, newSoil, null, null, bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT")))
+                new ManagementPlanInput(null, newSoil, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT", true)))
                 .isInstanceOf(BusinessRuleException.class);
         ManagementPlan stored = plans.findById(plan.id()).orElseThrow();
         assertThat(stored.getCropId()).isEqualTo(cropId);
@@ -535,9 +581,9 @@ class ManagementPlanServiceTest {
 
     @Test
     void listByAreaReturnsPlansByStartDateDescending() {
-        ManagementPlanOutput oldest = service.create(areaId, input(START, LocalDate.of(2026, 3, 31)));
+        ManagementPlanOutput oldest = service.create(areaId, input(START, LocalDate.of(2026, 3, 31), false));
         ManagementPlanOutput active = service.create(areaId, input(LocalDate.of(2026, 7, 1), null));
-        ManagementPlanOutput middle = service.create(areaId, input(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 6, 30)));
+        ManagementPlanOutput middle = service.create(areaId, input(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 6, 30), false));
 
         assertThat(service.listByArea(areaId)).extracting(ManagementPlanOutput::id)
                 .containsExactly(active.id(), middle.id(), oldest.id());

@@ -4,13 +4,13 @@ inclusion: always
 
 # Contexto do projeto (handoff entre sessões)
 
-Este arquivo resume o estado do projeto ao fim da sessão de 22/12/2026 (a anterior foi 01/12/2026). Leia antes de agir. Ele complementa a spec em `.kiro/specs/irrigation-management-backend/` (requirements.md, design.md e tasks.md, todos em pt-br) e também as specs `.kiro/specs/irrigation-water-balance-module/`, `.kiro/specs/water-balance-tr-interval-rule/` e `.kiro/specs/center-pivot-irrigation-timing/`. Em caso de divergência sobre o estado das fases, o `tasks.md` é a referência.
+Este arquivo resume o estado do projeto ao fim da sessão de 25/12/2026 (a anterior foi 22/12/2026). Leia antes de agir. Ele complementa a spec em `.kiro/specs/irrigation-management-backend/` (requirements.md, design.md e tasks.md, todos em pt-br) e também as specs `.kiro/specs/irrigation-water-balance-module/`, `.kiro/specs/water-balance-tr-interval-rule/` `.kiro/specs/center-pivot-irrigation-timing/` e `.kiro/specs/water-balance-plan-chain-independence/`. Em caso de divergência sobre o estado das fases, o `tasks.md` é a referência.
 
 ## Regras de trabalho combinadas com o usuário
 
 - **Idioma:** toda documentação nova em pt-br. Identificadores de código ficam em inglês.
 - **Ritmo:** trabalhar por fases do `tasks.md`. Ao fim de cada fase, compilar, rodar os testes, informar o que foi feito, as decisões e as pendências, e aguardar aprovação antes da fase seguinte.
-- **Fórmulas:** não inventar fórmulas agronômicas (Item em Aberto 1). O motor de cálculo não tem nenhuma metodologia registrada em produção. A `FakeCalculationMethod` dos testes devolve um resultado fixo e não é uma metodologia. O balanço hídrico (`WaterBalanceCalculator`, fora do motor) usa só as fórmulas fornecidas pelo usuário, metodologia `WATER_BALANCE_AFD`, versão vigente "4.0" (a "2.0" foi a da regra do TR e a "3.0" a do `applied_depth`, V9).
+- **Fórmulas:** não inventar fórmulas agronômicas (Item em Aberto 1). O motor de cálculo não tem nenhuma metodologia registrada em produção. A `FakeCalculationMethod` dos testes devolve um resultado fixo e não é uma metodologia. O balanço hídrico (`WaterBalanceCalculator`, fora do motor) usa só as fórmulas fornecidas pelo usuário, metodologia `WATER_BALANCE_AFD`, versão vigente "5.0" (cadeia independente por plano). A "3.0" trouxe a regra por limiares de TR e DH e o `applied_depth` (V9); a "4.0" o tempo do pivô.
 - **Decisões relevantes:** apresentar alternativas e justificar antes de decidir.
 - **Status das fases:** não dar uma fase como concluída sem ter verificado build e testes de fato. Conferir os números nos relatórios (`build/test-results`, JaCoCo), não só o `BUILD SUCCESSFUL`.
 - **Encerramento de spec:** a spec só é encerrada com a aprovação do usuário.
@@ -45,9 +45,10 @@ Este arquivo resume o estado do projeto ao fim da sessão de 22/12/2026 (a anter
 - **Fases 1 a 8 (irrigation-management-backend):** concluídas e marcadas no `tasks.md`. Todas as 8 fases do plano estão entregues.
 - **irrigation-water-balance-module:** spec concluída.
 - **water-balance-tr-interval-rule:** spec concluída (Fases 0 a 10 e checkpoint) e aprovada pelo usuário em 01/12/2026.
-- **center-pivot-irrigation-timing:** Fases 1 a 8 concluídas, aguardando a aprovação do usuário para encerrar a spec. PV-05, PV-06, PV-10, PV-11, PV-12 e PV-13 foram aprovados em 22/12/2026.
-- **Migrações:** V1 a V11 (V9: `applied_depth`; V10: `irrigation_system` no plano; V11: colunas do pivô e `irrigation_system` no balanço).
-- **Última verificação completa (22/12/2026, `clean test integrationTest jacocoTestCoverageVerification`, BUILD SUCCESSFUL):** 965 testes unitários (89 arquivos) e 285 de integração (35 arquivos), sem falhas, erros nem testes pulados. Cobertura de linha de 88,91% (2.862 de 3.219 linhas), medida só com os unitários.
+- **center-pivot-irrigation-timing:** spec concluída (Fases 1 a 8) e encerrada com a aprovação do usuário em 22/12/2026. PV-05, PV-06, PV-10, PV-11, PV-12 e PV-13 foram aprovados em 22/12/2026.
+- **water-balance-plan-chain-independence:** Fases 1 a 6 concluídas (Fase 6 em 25/12/2026: taxa do aspersor opcional no pivô, V13) (cadeia independente por plano, versão "5.0"; plano ativo por flag `active`, um por área, `endDate` obrigatória, sobreposição permitida, V12; ADR-009). Spec encerrada com a aprovação do usuário em 25/12/2026.
+- **Migrações:** V1 a V13 (V13: taxa do aspersor anulável no pivô; V12: flag `active` e `end_date` obrigatória no plano; V9: `applied_depth`; V10: `irrigation_system` no plano; V11: colunas do pivô e `irrigation_system` no balanço).
+- **Última verificação completa (25/12/2026, `clean test integrationTest jacocoTestCoverageVerification`, BUILD SUCCESSFUL):** 991 testes unitários (93 arquivos) e 297 de integração (39 arquivos), sem falhas, erros nem testes pulados. Cobertura de linha de 88,97% (2.873 de 3.229 linhas), medida só com os unitários.
 - **Testes de integração** (`@Tag("integration")`, base `support/PostgresIntegrationTest` com container singleton e `@ServiceConnection`):
   - `MigrationIntegrationTest`: V1 a V3 em ordem, schema, constraint deferrable, JSONB e falha de migração (uma `V99__broken_migration.sql` em `src/test/resources/db/failing-migration`).
   - `RepositoryRoundTripIntegrationTest`: round-trip dos quatro agregados, inclusive JSONB e troca de estágios de cultura.
@@ -81,10 +82,10 @@ Todas já estão refletidas no `design.md` e no `tasks.md`.
 ### Módulo de balanço hídrico
 
 15. **TR é parâmetro do plano:** `minIrrigationIntervalDays`, inteiro de 1 a 10, obrigatório. Planos antigos migraram com TR = 1.
-16. **`cycleDay` derivado:** `data − início do plano + 1`, reinicia na troca de plano. Enviá-lo no corpo de `/calculate` dá 400.
-17. **DH (antiga I, Irrigação Ideal):** `AFDi − AFDf` no `cycleDay = 1` e `(CAD × F) − AFDf` a partir do `cycleDay = 2`. F é decimal. AFDi do dia seguinte = AFDf do dia anterior.
-18. **Regra de recomendação:** recomenda quando DH > 0, não é o primeiro dia do primeiro plano (`FIRST_DAY_OF_FIRST_CYCLE`) e `data − referência >= TR`. A referência é o último dia recomendado do mesmo plano ou o primeiro dia do plano. Motivo de bloqueio: `MIN_IRRIGATION_INTERVAL_NOT_REACHED`.
-19. **IM (antiga IR, Irrigação Real → Irrigação Manual):** segue como entrada manual por área e data, soma em AFDf e não conta como referência do intervalo (IM > 0 não serve de referência).
+16. **`cycleDay` derivado:** `data − início do plano + 1`. Reinicia na troca de plano, assim como o LA do dia anterior (zerado no `cycleDay = 1`). Desde a versão "5.0", a AFD também reinicia: o primeiro dia de qualquer plano parte de AFDi = CAD × F, sem vínculo com o plano anterior (antes da "5.0", a AFDi vinha da AFDf do dia anterior e o cálculo exigia balanços sem lacuna desde o início do primeiro plano da área). Enviá-lo no corpo de `/calculate` dá 400.
+17. **DH (antiga I, Irrigação Ideal):** `AFDi − AFDf` no `cycleDay = 1` e `(CAD × F) − AFDf` a partir do `cycleDay = 2`. F é decimal. Nos dias seguintes ao primeiro do plano, AFDi = AFDf do dia anterior do mesmo plano.
+18. **Regra de recomendação (metodologia 3.0 em diante):** só TR e DH, com `>=` inclusivo: TR = 1 e DH >= 2; TR = 2 e DH >= 5; TR >= 3 e DH >= 3 × TR. Não há bloqueio de primeiro dia, regra de referência do intervalo nem "dias desde a referência" (removidos na V9). `noRecommendationReason` é sempre nulo; `FIRST_DAY_OF_FIRST_CYCLE` e `MIN_IRRIGATION_INTERVAL_NOT_REACHED` são valores legados, só lidos. A regra da versão "2.0" descrita antes neste item foi substituída.
+19. **IM (antiga IR, Irrigação Real → Irrigação Manual):** entrada manual por área e data. Não entra em Op1; entra via LA (`LA = IM + DH` quando recomendado) e alimenta o Op3 do dia seguinte.
 20. **Migrações V7 e V8 separadas:** V7 traz o TR no plano e as colunas `cycle_day`, `min_irrigation_interval_days`, `days_since_reference`, mais o índice parcial `idx_daily_water_balance_plan_recommended`. V8 é só RENAME: `applied_irrigation` → `manual_irrigation`, `applied_irrigation_mm` → `manual_irrigation_mm`, `irrigation_date` → `manual_irrigation_date`, `ideal_irrigation_mm` → `water_deficit_mm`. Vão no mesmo release do código (`ddl-auto: validate`). Sem undo; rollback manual descrito no README (ADR-007).
 21. **Rota antiga removida:** `/applied-irrigation` responde 404, sem convivência. Rota nova: `/manual-irrigation`.
 22. **Balanços gravados permanecem:** os da versão "1.0" são lidos com `cycleDay`, TR e `daysSinceReference` nulos. Só o reprocessamento aplica a regra nova (versão "2.0", ADR-006).
@@ -98,6 +99,14 @@ Todas já estão refletidas no `design.md` e no `tasks.md`.
 27. **Novo comportamento do pivô.** Em dia recomendado de plano de pivô, a tabela fixa de 19 configurações (`PivotDepthTable`) define velocidade, lâmina e tempo de volta. Seleção por busca da primeira lâmina maior ou igual ao DH, com DH e lâminas arredondados a 1 casa (HALF_UP). Sem linha que cubra: `REIRRIGATION_REQUIRED` com a configuração máxima (10 %, 22,0 mm, 74,40 h). `operatingTime` é o tempo de volta. LA continua `IM + DH`. Com TR de 8 a 10, todo dia recomendado de pivô é `REIRRIGATION_REQUIRED`.
 28. **API e histórico.** `results.pivotTiming` (nulo fora do pivô recomendado) e `inputs.irrigationSystem` (nulo nos balanços anteriores). Trocar o tipo do plano não recalcula balanços gravados (PV-09). Versão da metodologia "4.0" (V11 aditiva, sem backfill). Rollback manual de V10 e V11 no README.
 29. **Rótulo da versão:** o pedido original e este handoff citavam "2.0", mas o código estava em "3.0" antes do pivô. Vale o código.
+### Cadeia independente por plano e plano ativo por flag (ADR-009)
+
+30. **Cadeia por plano (metodologia "5.0").** Primeiro dia de qualquer plano: AFDi = CAD × F, sem ler balanços anteriores. Demais dias: AFDf do dia anterior do mesmo plano. A lacuna é verificada só dentro do plano (`firstMissingDateForPlan`, por `plan_id`); balanço de outro plano no dia anterior conta como lacuna. `firstDayOfFirstPlan` virou `firstDayOfPlan` (coluna `first_day_of_first_plan` mantém o nome).
+31. **Plano ativo por flag.** `active` e `endDate` obrigatórios no POST e no PUT (400 sem valor padrão). Só a flag define o ativo; sobreposição de períodos permitida; validação só `endDate >= startDate`. Um ativo por área: 422 sem desativação automática, mais índice `uq_management_plan_one_active_per_area` (`WHERE active`).
+32. **Cálculo pelo plano ativo** com a data no período dele (422 sem plano ativo ou fora do período; o 400 anterior ao primeiro plano saiu). **Reprocessamento pelo `plan_id` gravado**, mesmo de plano inativo, com a mesma cadeia por plano.
+33. **V12:** `end_date` em aberto recebeu o último dia com balanço corrente do plano (ou o `start_date`); todos os planos ficaram inativos e a ativação é manual. Rollback manual no README.
+34. **Taxa do aspersor opcional no pivô (V13, Requisito 9).** Obrigatória só em `SPRINKLER` (POST e PUT); sistema ausente ou inválido continua exigindo a taxa. No pivô, aceita e gravada se enviada; sem taxa, o tempo vem só da tabela e o balanço grava a taxa nula. CHECKs `chk_management_plans_sprinkler_rate_required` e `chk_daily_water_balance_sprinkler_rate_required`.
+
 ## Pendências
 
 - **Validação explícita das credenciais na inicialização:** é opcional (ver design.md, Containerização). Hoje a falha acontece, mas com uma mensagem indireta.

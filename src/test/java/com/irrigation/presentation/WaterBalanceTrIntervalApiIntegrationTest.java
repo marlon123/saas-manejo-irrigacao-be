@@ -119,22 +119,28 @@ class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
     // ---------------------------------------------------------------- troca de plano
 
     @Test
-    void planSwitchKeepsAfdAndRestartsTheTurnWithZeroPreviousLa() throws Exception {
-        Setup a = setUp("Troca de plano", 4, LocalDate.of(2026, 4, 18));
-        createPlan(a.areaId(), a.cropId(), a.soilId(), LocalDate.of(2026, 4, 19), null, 2);
+    void planSwitchStartsANewChainFromCadTimesFAndRestartsTheTurnWithZeroPreviousLa() throws Exception {
+        LocalDate apr18 = LocalDate.of(2026, 4, 18);
+        LocalDate apr19 = LocalDate.of(2026, 4, 19);
+        Setup a = setUp("Troca de plano", 4, apr18);
         for (int i = 0; i < 6; i++) {
             registerDay(a.areaId(), APR_15.plusDays(i), "0");
         }
-
         for (int i = 0; i < 4; i++) { // plano A: 15 a 18/04, TR = 4
             calculateAndCheck(a, APR_15.plusDays(i), 4, TR4_CHAIN.get(i));
         }
-
-        // 19/04, cycleDay = 1 do plano B (TR = 2, limiar 5): AFDi continua em 4 (não volta a CAD x F);
-        // LA anterior = 0, Op1 = −4 e AFDf = Op1; DH = 4 − (−4) = 8 >= 5 recomenda, LA = 8
-        calculateAndCheck(a, LocalDate.of(2026, 4, 19), 2, new Day(1, "4", "-4", "8", "8", "1.6000000000"));
-        // 20/04, cycleDay = 2: Op1 = −12, Op3 = −12 + 8 = −4; DH = 20 − (−4) = 24 recomenda, LA = 24
-        calculateAndCheck(a, LocalDate.of(2026, 4, 20), 2, new Day(2, "-4", "-4", "24", "24", "4.8000000000"));
+        // o usuário desativa o plano A e cria o plano B, ativo, a partir de 19/04
+        mvc.perform(put("/api/v1/areas/" + a.areaId() + "/management-plans/" + a.planId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(planBody(a.cropId(), a.soilId(), APR_15, apr18, 4, false)))
+                .andExpect(status().isOk());
+        createPlan(a.areaId(), a.cropId(), a.soilId(), apr19, null, 2);
+        // 19/04, cycleDay = 1 do plano B (TR = 2, limiar 5): cadeia nova, AFDi = CAD x F = 20 (não a AFDf de
+        // 18/04); LA anterior = 0, Op1 = 20 − 8 = 12 <= AFDi, AFDf = 12; DH = 20 − 12 = 8 >= 5 recomenda, LA = 8
+        calculateAndCheck(a, apr19, 2, new Day(1, "20", "12", "8", "8", "1.6000000000"));
+        // 20/04, cycleDay = 2: Op1 = 12 − 8 = 4, Op3 = 4 + 8 = 12 <= Op2 = 20, AFDf = 12; DH = 20 − 12 = 8
+        // recomenda, LA = 8
+        calculateAndCheck(a, LocalDate.of(2026, 4, 20), 2, new Day(2, "12", "12", "8", "8", "1.6000000000"));
     }
 
     // ---------------------------------------------------------------- edição do TR e reprocessamento
@@ -288,14 +294,14 @@ class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(dec(json, "$.results.operatingTime.hours"))
                 .isEqualByComparingTo(e.recommended() ? new BigDecimal(e.hours()).setScale(4,
                         java.math.RoundingMode.HALF_UP).toPlainString() : "0");
-        assertThat((String) JsonPath.read(json, "$.control.methodologyVersion")).isEqualTo("4.0");
+        assertThat((String) JsonPath.read(json, "$.control.methodologyVersion")).isEqualTo("5.0");
 
         Map<String, Object> db = persisted(s.areaId(), date);
         assertThat(db.get("cycle_day")).isEqualTo(e.cycleDay());
         assertThat(db.get("min_irrigation_interval_days")).isEqualTo(tr);
         assertThat(db.get("days_since_reference")).isNull();
         assertThat(db.get("cycle_day_tr")).isNull();
-        assertThat(db.get("methodology_version")).isEqualTo("4.0");
+        assertThat(db.get("methodology_version")).isEqualTo("5.0");
         assertThat((BigDecimal) db.get(DH_COLUMN)).isEqualByComparingTo(e.deficit());
         assertThat((BigDecimal) db.get("applied_depth")).isEqualByComparingTo(e.la());
         assertThat(db.get("irrigation_recommended")).isEqualTo(e.recommended());
@@ -397,8 +403,13 @@ class WaterBalanceTrIntervalApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     private static String planBody(UUID cropId, UUID soilId, LocalDate start, LocalDate end, int tr) {
+        return planBody(cropId, soilId, start, end, tr, true);
+    }
+
+    private static String planBody(UUID cropId, UUID soilId, LocalDate start, LocalDate end, int tr,
+                                   boolean active) {
         return "{\"cropId\":\"" + cropId + "\",\"soilProfileId\":\"" + soilId + "\",\"startDate\":\"" + start + "\","
-                + (end == null ? "" : "\"endDate\":\"" + end + "\",")
+                + "\"endDate\":\"" + (end == null ? "2999-12-31" : end) + "\",\"active\":" + active + ","
                 + "\"fFactor\":0.50,\"sprinklerRateMmPerHour\":5,\"minIrrigationIntervalDays\":" + tr + ",\"irrigationSystem\":\"SPRINKLER\"}";
     }
 

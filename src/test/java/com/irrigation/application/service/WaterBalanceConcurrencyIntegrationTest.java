@@ -208,6 +208,12 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
         public Optional<LocalDate> firstMissingDate(UUID areaId, LocalDate fromDate, LocalDate toDate) {
             return delegate.firstMissingDate(areaId, fromDate, toDate);
         }
+
+        @Override
+        public Optional<LocalDate> firstMissingDateForPlan(UUID areaId, UUID planId, LocalDate fromDate,
+                                                           LocalDate toDate) {
+            return delegate.firstMissingDateForPlan(areaId, planId, fromDate, toDate);
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)

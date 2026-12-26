@@ -128,7 +128,7 @@ Documentação interativa: <http://localhost:8080/swagger-ui.html>. Especificaç
 
 Calcula, por área e por dia, o balanço hídrico (ETc, CAD, AFD inicial e final, déficit hídrico DH e tempo de funcionamento do aspersor) e guarda cada cálculo como uma revisão imutável. As fórmulas foram fornecidas pelo usuário e ficam no `WaterBalanceCalculator`, fora do `CalculationEngine`.
 
-> **Limitação do módulo.** O `CalculationEngine` continua **sem nenhuma metodologia registrada**, e `POST /api/v1/recommendations/calculate` segue respondendo 422. O balanço hídrico não passa por esse motor. A `FakeCalculationMethod` usada nos testes devolve um resultado fixo e **não é uma metodologia**. Nenhuma fórmula agronômica além das fornecidas pelo usuário foi adicionada. A metodologia do balanço (`WATER_BALANCE_AFD`) está na versão **"4.0"**.
+> **Limitação do módulo.** O `CalculationEngine` continua **sem nenhuma metodologia registrada**, e `POST /api/v1/recommendations/calculate` segue respondendo 422. O balanço hídrico não passa por esse motor. A `FakeCalculationMethod` usada nos testes devolve um resultado fixo e **não é uma metodologia**. Nenhuma fórmula agronômica além das fornecidas pelo usuário foi adicionada. A metodologia do balanço (`WATER_BALANCE_AFD`) está na versão **"5.0"** (cadeia independente por plano).
 
 ### Fluxo diário
 
@@ -136,14 +136,14 @@ Calcula, por área e por dia, o balanço hídrico (ETc, CAD, AFD inicial e final
    - **Solo** (`/soil-profiles`): `soilType`, `bulkDensity` (D, g/cm³) e o par gravimétrico `fieldCapacityGravimetricPct` (CC) e `permanentWiltingPointGravimetricPct` (PMP), em %. O par é "ambos ou nenhum", e o PMP deve ser menor que a CC.
    - **Cultura** (`/crops`): `name`, `kc` e `rootDepthMm` (Z, em mm). Estágios são opcionais (0 a 20).
    - **Área** (`/areas`): apenas `name`.
-2. **Plano de manejo** (`POST /areas/{areaId}/management-plans`): liga cultura e solo à área e define `fFactor` (F, adimensional, maior que 0 e até 1), `sprinklerRateMmPerHour`, `minIrrigationIntervalDays` (TR, o intervalo mínimo de rega em dias, inteiro de 1 a 10, obrigatório) e `irrigationSystem` (`SPRINKLER` ou `CENTER_PIVOT`, obrigatório). Cada área tem no máximo um plano ativo, e os períodos não se sobrepõem.
+2. **Plano de manejo** (`POST /areas/{areaId}/management-plans`): liga cultura e solo à área e define `fFactor` (F, adimensional, maior que 0 e até 1), `sprinklerRateMmPerHour` (obrigatória no aspersor e opcional no pivô central), `minIrrigationIntervalDays` (TR, o intervalo mínimo de rega em dias, inteiro de 1 a 10, obrigatório) e `irrigationSystem` (`SPRINKLER` ou `CENTER_PIVOT`, obrigatório), além de `startDate`, `endDate` e `active`, os três obrigatórios. Só a flag `active` define se o plano está ativo, e cada área tem no máximo um plano ativo (422 se já houver outro; não há desativação automática). `endDate` não pode ser anterior a `startDate`, e os períodos de planos da mesma área podem se sobrepor. O cálculo usa só o plano ativo.
 3. **Entradas do dia:** meteorologia (`etpMm`, `precipitationMm`) e irrigação manual IM (`manualIrrigationMm`, em mm; zero quando não houve irrigação). Ambas são gravadas por upsert (mesma área e data substitui o registro).
-4. **Cálculo** (`POST .../water-balance/calculate`): informa só `date`. O `cycleDay` (dia do plano) é derivado pelo sistema (`data − início do plano + 1`) e **não deve ser enviado**: um corpo com `cycleDay` recebe 400 com a violação no campo `cycleDay`. Os dias devem ser calculados em ordem.
+4. **Cálculo** (`POST .../water-balance/calculate`): informa só `date`. O `cycleDay` (dia do plano) é derivado pelo sistema (`data − início do plano + 1`) e **não deve ser enviado**: um corpo com `cycleDay` recebe 400 com a violação no campo `cycleDay`. Os dias de cada plano devem ser calculados em ordem, a partir do início do plano. A data precisa estar no período do plano ativo (422 fora dele).
 5. **Reprocessamento** (`POST .../water-balance/reprocess`): depois de corrigir meteorologia, IM ou cadastros, recalcula a cadeia de dias a partir de uma data e grava novas revisões.
 
 > **Mudança de contrato nas culturas.** `kc` e `rootDepthMm` passaram a ser **obrigatórios** em `POST` e `PUT /api/v1/crops`. Clientes antigos que criavam cultura sem esses campos agora recebem 400, com `violations[]` indicando os campos. Culturas já existentes continuam legíveis, e a resposta devolve `kc` e `rootDepthMm` nulos quando não foram preenchidos. Para usá-las em um plano, é preciso atualizá-las com `PUT`; do contrário o cálculo retorna 422 com `CROP_FIELDS_MISSING`.
 
-**Primeiro dia.** O primeiro dia é a data de início do **primeiro plano da área** (o mais antigo). Nele, AFDi = CAD × F e não há recomendação de irrigar (`noRecommendationReason = FIRST_DAY_OF_FIRST_CYCLE`), mesmo que DH seja positivo, e o tempo é zero. Nos demais dias, AFDi é a AFDf corrente do dia anterior, sem arredondamento, inclusive na troca de ciclo ou de plano. A AFDf pode ficar acima do CAD ou abaixo de zero; o valor não é truncado. Datas anteriores ao início do primeiro plano retornam 400.
+**Cadeia independente por plano (metodologia "5.0").** O primeiro dia de **qualquer** plano é a data de início dele. Nele, AFDi = CAD × F do plano, e nenhum balanço do plano anterior é lido nem exigido: um plano novo não precisa dos dias entre o plano anterior e ele. Nos demais dias, AFDi é a AFDf corrente do dia anterior **do mesmo plano**, sem arredondamento; faltando um dia do plano, o cálculo responde 422 com a primeira data sem balanço e o início do plano. Não há bloqueio de recomendação no primeiro dia. Antes da "5.0", a AFDi atravessava a troca de plano e o cálculo exigia todos os dias desde o início do primeiro plano da área.
 
 ### Fórmulas e regra do intervalo mínimo de rega
 
@@ -152,20 +152,23 @@ Todas as fórmulas foram fornecidas pelo usuário. Os valores não são arredond
 ```
 ETc  = KC × ETP
 CAD  = 0,01 × (CC − PMP) × D × Z                  (CC e PMP em % gravimétrica, D em g/cm³, Z em mm)
-AFDi = CAD × F                                    no primeiro dia do primeiro plano
-     = AFDf do dia anterior                       nos demais dias, inclusive na troca de plano
-AFDf = AFDi + (P + IM − ETc)                      sem limitar à CAD
+AFDi = CAD × F                                    no primeiro dia de cada plano
+     = AFDf do dia anterior do mesmo plano        nos demais dias
+Op1  = (AFDi + P) − ETc
+Op2  = CAD × F
+Op3  = Op1 + LA do dia anterior                   (LA anterior = 0 no cycleDay = 1)
+AFDf = AFDi se Op1 > AFDi; senão Op1             no cycleDay = 1
+     = Op2 se Op3 > Op2; senão Op3               a partir do cycleDay = 2
+LA   = IM + DH                                    no dia recomendado; senão 0
 DH   = AFDi − AFDf                                no cycleDay = 1
      = (CAD × F) − AFDf                           a partir do cycleDay = 2
 Tempo de funcionamento = DH ÷ taxa do aspersor    (escala 10, HALF_EVEN), só no dia recomendado
 ```
 
-- **`cycleDay`** é `data − início do plano que cobre a data + 1`. Na troca de plano, volta a 1, e a AFDi continua igual à AFDf do dia anterior (sem reaplicar CAD × F).
-- **DH** (déficit hídrico) é sempre um resultado calculado, com sinal. Nunca é informado e não tem tabela nem rota. **IM** (irrigação manual) é a entrada do usuário, por área e data (0 a 1.000 mm, até 2 casas). Os dois entram no balanço de formas diferentes: o IM soma na AFDf, e o DH é o que sobra dela.
-- **Recomenda irrigar** quando DH > 0, o dia não é o primeiro dia do primeiro plano e `data − referência >= TR` (`minIrrigationIntervalDays` do plano). A **referência** é o último dia recomendado do mesmo plano ou, se não houver, o primeiro dia do plano. O dia limite já pode recomendar: com início no dia 15 e TR = 4, os dias 16, 17 e 18 não recomendam e o dia 19 recomenda.
-- **Só a recomendação conta como irrigação para o intervalo.** Um IM maior que zero soma na AFDf, mas não serve de referência.
-- Dia com DH > 0 dentro do intervalo: `irrigationRecommended = false`, tempo zero e `noRecommendationReason = MIN_IRRIGATION_INTERVAL_NOT_REACHED`. No primeiro dia do primeiro plano vale `FIRST_DAY_OF_FIRST_CYCLE`, que tem precedência. DH menor ou igual a zero não recomenda e não traz motivo.
-- Cada balanço grava o TR usado e os dias desde a referência (`inputs.minIrrigationIntervalDays` e `inputs.daysSinceReference`) e a metodologia `WATER_BALANCE_AFD` (versão vigente **"4.0"**). Alterar o TR do plano não muda balanços gravados.
+- **`cycleDay`** é `data − início do plano + 1`. Na troca de plano, volta a 1, e a AFDi volta a CAD × F do plano novo.
+- **DH** (déficit hídrico) é sempre um resultado calculado, com sinal. Nunca é informado e não tem tabela nem rota. **IM** (irrigação manual) é a entrada do usuário, por área e data (0 a 1.000 mm, até 2 casas). O IM não entra no Op1: entra pelo LA (`IM + DH` no dia recomendado), que soma no Op3 do dia seguinte.
+- **Recomenda irrigar** (metodologia "3.0" em diante) só pelo TR (`minIrrigationIntervalDays` do plano) e pelo DH, com `>=` inclusivo: TR = 1 e DH >= 2; TR = 2 e DH >= 5; TR >= 3 e DH >= 3 × TR. Não há bloqueio de primeiro dia nem referência de intervalo. `noRecommendationReason` é sempre nulo; `FIRST_DAY_OF_FIRST_CYCLE` e `MIN_IRRIGATION_INTERVAL_NOT_REACHED` só aparecem em balanços antigos.
+- Cada balanço grava o TR usado (`inputs.minIrrigationIntervalDays`) e a metodologia `WATER_BALANCE_AFD` (versão vigente **"5.0"**); `inputs.daysSinceReference` é sempre nulo nos balanços novos. Alterar o TR do plano não muda balanços gravados.
 - **Balanços anteriores à regra** (versão "1.0") continuam legíveis com os valores gravados, com `cycleDay`, `minIrrigationIntervalDays` e `daysSinceReference` nulos. Só o reprocessamento aplica a regra nova. Planos anteriores migraram com TR = 1.
 
 > **Mudança de contrato no módulo de balanço hídrico.** A irrigação real (IR) passou a se chamar irrigação manual (IM), e a irrigação ideal (I) passou a se chamar déficit hídrico (DH). Os conceitos não mudaram, mas rotas, campos e códigos sim, **sem período de convivência**: `/applied-irrigation` foi substituída por `/manual-irrigation` (a rota antiga responde 404), `appliedIrrigationMm` virou `manualIrrigationMm` (inclusive em `inputs`), `results.idealIrrigationMm` virou `results.waterDeficitMm` e o código de pré-condição `APPLIED_IRRIGATION_MISSING` virou `MANUAL_IRRIGATION_MISSING`. Além disso, `POST .../water-balance/calculate` não aceita mais `cycleDay` (400), e os planos exigem `minIrrigationIntervalDays` em `POST` e `PUT` (400 se ausente). Os dados existentes foram preservados pelas migrações V7 e V8, sem alterar linhas.
@@ -179,7 +182,7 @@ Todas as rotas ficam sob `/api/v1/areas/{areaId}`. Datas no formato `yyyy-MM-dd`
 | POST | `/management-plans` | 201 | Cria um plano de manejo |
 | GET | `/management-plans` | 200 | Lista os planos (início decrescente) |
 | GET | `/management-plans/{planId}` | 200 | Obtém um plano (404 se for de outra área) |
-| PUT | `/management-plans/{planId}` | 200 | Altera `fFactor`, `sprinklerRateMmPerHour`, `minIrrigationIntervalDays`, `irrigationSystem` e `endDate`. Cultura e solo só mudam se o plano não tiver balanços |
+| PUT | `/management-plans/{planId}` | 200 | Altera `fFactor`, `sprinklerRateMmPerHour`, `minIrrigationIntervalDays`, `irrigationSystem`, `endDate` e `active` (`endDate` e `active` obrigatórios). Cultura e solo só mudam se o plano não tiver balanços; ativar com outro plano ativo na área dá 422 |
 | POST | `/daily-weather` | 200 | Registra a meteorologia do dia (upsert) |
 | GET | `/daily-weather?from=&to=` | 200 | Lista um período inclusivo de até 366 dias |
 | POST | `/manual-irrigation` | 200 | Registra a irrigação manual do dia (upsert) |
@@ -211,7 +214,7 @@ curl -X POST http://localhost:8080/api/v1/areas -H 'Content-Type: application/js
 # 2. Plano de manejo (início em 2026-04-01, intervalo mínimo de rega de 1 dia)
 curl -X POST http://localhost:8080/api/v1/areas/$AREA/management-plans -H 'Content-Type: application/json' -d '{
   "cropId": "'$CROP'", "soilProfileId": "'$SOIL'", "startDate": "2026-04-01",
-  "fFactor": 0.50, "sprinklerRateMmPerHour": 6, "minIrrigationIntervalDays": 1,
+  "endDate": "2026-08-31", "active": true, "fFactor": 0.50, "sprinklerRateMmPerHour": 6, "minIrrigationIntervalDays": 1,
   "irrigationSystem": "SPRINKLER" }'
 
 # 3. Entradas dos dias 1 e 2
@@ -229,7 +232,7 @@ curl -X POST http://localhost:8080/api/v1/areas/$AREA/water-balance/calculate -H
   -d '{ "date": "2026-04-01" }'
 ```
 
-Resposta do dia 1 (`201`). O primeiro dia do plano tem DH = 4,00 mm (AFDi − AFDf), mas não há recomendação:
+Resposta do dia 1 (`201`). O primeiro dia do plano tem DH = 4,00 mm (AFDi − AFDf); com TR = 1, DH >= 2 recomenda, LA = IM + DH = 4,00 mm e o tempo é DH ÷ 6 mm/h:
 
 ```json
 {
@@ -239,24 +242,25 @@ Resposta do dia 1 (`201`). O primeiro dia do plano tem DH = 4,00 mm (AFDi − AF
     "etpMm": 5.00, "precipitationMm": 0.00, "manualIrrigationMm": 0.00,
     "fieldCapacityPct": 30.00, "wiltingPointPct": 15.00, "bulkDensityGCm3": 1.20,
     "rootDepthMm": 400.00, "kc": 0.80, "fFactor": 0.50, "sprinklerRateMmPerHour": 6.00,
-    "minIrrigationIntervalDays": 1, "daysSinceReference": 0
+    "minIrrigationIntervalDays": 1, "daysSinceReference": null, "irrigationSystem": "SPRINKLER"
   },
   "results": {
     "etcMm": 4.00, "cadMm": 72.00, "afdInitialMm": 36.00, "afdFinalMm": 32.00,
-    "waterDeficitMm": 4.00, "irrigationRecommended": false,
-    "noRecommendationReason": "FIRST_DAY_OF_FIRST_CYCLE",
-    "operatingTime": { "hours": 0.0000, "wholeHours": 0, "minutes": 0 }
+    "waterDeficitMm": 4.00, "appliedDepthMm": 4.00, "irrigationRecommended": true,
+    "noRecommendationReason": null,
+    "operatingTime": { "hours": 0.6667, "wholeHours": 0, "minutes": 40 },
+    "pivotTiming": null
   },
   "control": {
-    "calculatedAt": "2026-04-01T12:00:00Z", "methodologyId": "WATER_BALANCE_AFD", "methodologyVersion": "4.0",
+    "calculatedAt": "2026-04-01T12:00:00Z", "methodologyId": "WATER_BALANCE_AFD", "methodologyVersion": "5.0",
     "revision": 1, "current": true
   }
 }
 ```
 
-O mesmo `POST .../calculate` com `{ "date": "2026-04-02" }` devolve `cycleDay: 2`, `inputs.daysSinceReference: 1` e `results` com ETc = 5,00 mm, AFDi = 32,00 mm, AFDf = 27,00 mm, DH = 9,00 mm ((CAD × F) − AFDf = 36 − 27), `irrigationRecommended: true`, `noRecommendationReason: null` e `operatingTime` de `{ "hours": 1.5000, "wholeHours": 1, "minutes": 30 }` (9 ÷ 6 h). Os dias 3 a 7 do Cenário A estão no `requirements.md` do módulo (`.kiro/specs/irrigation-water-balance-module/`).
+O mesmo `POST .../calculate` com `{ "date": "2026-04-02" }` devolve `cycleDay: 2` e `results` com ETc = 5,00 mm, AFDi = 32,00 mm, Op1 = 27,00 mm, Op3 = 27 + LA do dia 1 (4) = 31,00 mm, AFDf = 31,00 mm, DH = 5,00 mm ((CAD × F) − AFDf = 36 − 31), `irrigationRecommended: true`, LA = 5,00 mm, `noRecommendationReason: null` e `operatingTime` de `{ "hours": 0.8333, "wholeHours": 0, "minutes": 50 }` (5 ÷ 6 h). Os dias 3 a 7 do Cenário A estão no `requirements.md` do módulo (`.kiro/specs/irrigation-water-balance-module/`).
 
-Com `minIrrigationIntervalDays: 4` no mesmo cenário (plano começando no dia 1), os dias 2, 3 e 4 têm DH positivo, mas saem com `irrigationRecommended: false`, tempo zero e `noRecommendationReason: "MIN_IRRIGATION_INTERVAL_NOT_REACHED"`, e só o dia 5 recomenda (4 dias depois da referência, o primeiro dia do plano). Enviar `cycleDay` no corpo é recusado:
+Com `minIrrigationIntervalDays: 4` no mesmo cenário, o limiar passa a DH >= 12 (3 × TR): os dias com DH positivo abaixo dele saem com `irrigationRecommended: false`, tempo zero e `noRecommendationReason: null`. Enviar `cycleDay` no corpo é recusado:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/areas/$AREA/water-balance/calculate -H 'Content-Type: application/json' \
@@ -282,11 +286,11 @@ curl -X POST http://localhost:8080/api/v1/areas/$AREA/water-balance/reprocess -H
   -d '{ "date": "2026-04-02" }'
 ```
 
-A resposta é a lista das novas revisões (`revision: 2`), em ordem cronológica. No dia 2, ETc = 6,00 mm, AFDf = 26,00 mm, DH = 10,00 mm e o tempo é 1,6667 h (1 h 40 min). O dia 3 passa a ter AFDi = 26,00 mm e AFDf = 27,00 mm. A referência do intervalo vem da cadeia nova, em ordem cronológica: uma recomendação criada ou removida em um dia muda o bloqueio dos dias seguintes. Corrigir a meteorologia ou o IM não altera balanços já calculados: só o reprocessamento gera novas revisões.
+A resposta é a lista das novas revisões (`revision: 2`), em ordem cronológica. No dia 2, ETc passa a 6,00 mm, e a AFDf nova de cada dia vira a AFDi do dia seguinte do mesmo plano. O LA já gravado de cada dia (metodologia "3.0" ou posterior) é preservado, porque registra o fato da irrigação. Os valores do Cenário E com TR = 4 estão em `WaterBalanceReprocessTest`. Corrigir a meteorologia ou o IM não altera balanços já calculados: só o reprocessamento gera novas revisões.
 
 ### Tempo de irrigação do pivô central
 
-O tipo de sistema de irrigação é uma informação do **plano de manejo** (`irrigationSystem`: `SPRINKLER` ou `CENTER_PIVOT`), e não da área. O balanço usa o plano que cobre a data, tanto no cálculo quanto no reprocessamento.
+O tipo de sistema de irrigação é uma informação do **plano de manejo** (`irrigationSystem`: `SPRINKLER` ou `CENTER_PIVOT`), e não da área. O cálculo usa o plano ativo da área, e o reprocessamento usa o plano gravado em cada balanço.
 
 - **Aspersor.** Nada muda: o tempo de funcionamento é `DH ÷ sprinklerRateMmPerHour`.
 - **Pivô central.** Em dia com irrigação recomendada, o sistema procura em uma tabela fixa de 19 configurações a primeira cuja lâmina por volta é maior ou igual ao DH. O DH e as lâminas são arredondados a 1 casa decimal (`HALF_UP`) só para essa comparação. A tabela vai de 100 % (2,2 mm por volta, 7,44 h) a 10 % (22,0 mm por volta, 74,40 h) e não tem endpoint próprio.
@@ -303,7 +307,7 @@ O tipo de sistema de irrigação é uma informação do **plano de manejo** (`ir
 
 - Cada cálculo grava uma linha em `daily_water_balance`. Uma linha nunca é alterada nem apagada. Um gatilho no banco rejeita `UPDATE` e `DELETE` diretos, com uma única exceção: passar `is_current` de `true` para `false`.
 - Cada data tem **uma** revisão corrente. O reprocessamento marca as correntes como não correntes e insere as revisões `n + 1`, na mesma transação. As revisões antigas continuam em `GET .../{date}/revisions`.
-- O reprocessamento é tudo-ou-nada. Ele recalcula, em memória, a data inicial e todas as posteriores que já têm balanço corrente, com os cadastros (inclusive o TR do plano), a meteorologia e o IM **atuais**, e as revisões novas saem com a metodologia "4.0". Se qualquer dia violar uma pré-condição, a resposta é 422 com a data violadora e nada é gravado. Dias nunca calculados não são calculados.
+- O reprocessamento é tudo-ou-nada. Ele recalcula, em memória, a data inicial e todas as posteriores que já têm balanço corrente, com os cadastros (inclusive o TR do plano), a meteorologia e o IM **atuais**, e as revisões novas saem com a metodologia "5.0". O plano de cada dia é o gravado no balanço, mesmo que esteja inativo, e cada plano é uma cadeia independente (o primeiro dia do plano parte de CAD × F). Se qualquer dia violar uma pré-condição, a resposta é 422 com a data violadora e nada é gravado. Dias nunca calculados não são calculados.
 - Cada balanço guarda um instantâneo das entradas (`inputs`). Alterar o F do plano, o solo ou a cultura depois do cálculo não muda balanços existentes.
 - Área, solo e cultura referenciados por um plano ou balanço não podem ser excluídos (422).
 
@@ -320,10 +324,10 @@ Respostas em `application/problem+json`, na ordem de verificação: 400, 404, 40
 
 | Status | Quando | Corpo |
 |---|---|---|
-| 400 | Campo ausente, fora da faixa ou com formato inválido (por exemplo, `precipitationMm` omitido ou data anterior ao início do primeiro plano) | `violations[]` com `field` e `message`, todas juntas |
+| 400 | Campo ausente, fora da faixa ou com formato inválido (por exemplo, `precipitationMm` omitido, ou `endDate` e `active` ausentes no plano) | `violations[]` com `field` e `message`, todas juntas |
 | 404 | Área, plano, solo ou cultura inexistente, ou balanço inexistente na data consultada | `title` e `detail` |
 | 409 | Já existe um cálculo ou reprocessamento em andamento para a área | `title` e `detail`; repetir a chamada em instantes |
-| 422 | Regra de negócio violada: data já calculada (use o reprocessamento), dia anterior sem balanço, área sem plano ou data fora dos planos, reprocesso de data não calculada, exclusão de registro referenciado | `title` e `detail` |
+| 422 | Regra de negócio violada: data já calculada (use o reprocessamento), dia anterior do plano sem balanço, área sem plano ativo ou data fora do período do plano ativo, segundo plano ativo na área, reprocesso de data não calculada, exclusão de registro referenciado | `title` e `detail` |
 | 422 | Dados do dia incompletos (cálculo e reprocessamento) | Além de `detail`, traz `date` e `preconditions[]` com `code`, `message` e `fields`, todas as faltas juntas |
 
 Códigos de `preconditions[]`:
@@ -453,6 +457,51 @@ COMMIT;
 ```
 
 Aviso: o rollback da V11 descarta o resultado do pivô e o sistema gravado dos balanços calculados depois dela (eles mantêm a metodologia "4.0" e os valores calculados), e o rollback da V10 descarta o tipo de sistema dos planos. Reverta sempre a V11 antes da V10.
+
+### Migração V12 e rollback manual
+
+| Migração | O que faz | Dados |
+|---|---|---|
+| `V12__management_plan_active_flag.sql` | Acrescenta `management_plans.active` (`BOOLEAN NOT NULL`, sem `DEFAULT` depois da migração), torna `end_date` `NOT NULL`, troca o CHECK das datas por `end_date >= start_date` e troca o índice único parcial `uq_management_plans_active_area` (`WHERE end_date IS NULL`) por `uq_management_plan_one_active_per_area` (`WHERE active`). | Planos sem data final recebem o último dia com balanço corrente do plano ou, sem balanço, a própria data de início. **Todos os planos ficam inativos:** até alguém ativar um plano por `PUT`, o cálculo da área responde 422. Nenhum balanço é alterado. |
+
+> **Mudança de contrato no plano de manejo (V12).** `POST` e `PUT` dos planos passam a **exigir** `endDate` e `active` (400 com `violations[]` se ausentes, sem valor padrão), e a resposta ganha `active`. A sobreposição de períodos deixa de ser recusada. O cálculo passa a usar só o plano ativo, e a data precisa estar no período dele. O reprocessamento usa o plano gravado em cada balanço, mesmo inativo. Decisões no [ADR-009](docs/adr/ADR-009-cadeia-independente-por-plano-e-plano-ativo-por-flag.md).
+
+A V12 e o código vão no mesmo release. Para reverter, pare a aplicação, faça backup e rode o script abaixo. A data final preenchida pela migração não é desfeita. Se houver mais de um plano sem data final por área depois do rollback, o índice antigo não é recriado: encerre os planos excedentes antes.
+
+```sql
+BEGIN;
+DROP INDEX uq_management_plan_one_active_per_area;
+ALTER TABLE management_plans DROP CONSTRAINT chk_management_plans_dates;
+ALTER TABLE management_plans ALTER COLUMN end_date DROP NOT NULL;
+ALTER TABLE management_plans
+    ADD CONSTRAINT chk_management_plans_dates CHECK (end_date IS NULL OR end_date >= start_date);
+ALTER TABLE management_plans DROP COLUMN active;
+CREATE UNIQUE INDEX uq_management_plans_active_area ON management_plans (area_id) WHERE end_date IS NULL;
+DELETE FROM flyway_schema_history WHERE version = '12';
+COMMIT;
+```
+
+Os balanços calculados depois da V12 mantêm a metodologia "5.0" e os valores calculados; o código antigo os lê normalmente.
+
+### Migração V13 e rollback manual
+
+| Migração | O que faz | Dados |
+|---|---|---|
+| `V13__sprinkler_rate_optional_for_center_pivot.sql` | Torna anuláveis `management_plans.sprinkler_rate_mm_h` e `daily_water_balance.sprinkler_rate_mm_h` e cria os CHECKs `chk_management_plans_sprinkler_rate_required` e `chk_daily_water_balance_sprinkler_rate_required` (nulo só com `irrigation_system = 'CENTER_PIVOT'`). | Só DDL. Nenhuma linha muda. |
+
+> **Mudança de contrato no plano de manejo (V13).** `sprinklerRateMmPerHour` passa a ser opcional em `POST` e `PUT` quando `irrigationSystem = CENTER_PIVOT`, porque o tempo do pivô vem da tabela. No aspersor, continua obrigatória (400). Se o sistema vier ausente ou inválido, a taxa também é exigida. Num PUT de pivô sem a taxa, ela é gravada como nula, e trocar para aspersor sem informar a taxa dá 400. Nos planos e balanços de pivô sem taxa, `sprinklerRateMmPerHour` vem nulo na resposta. Nenhum resultado do pivô muda, e a metodologia continua "5.0".
+
+Para reverter, pare a aplicação e faça backup. Antes do script, preencha a taxa dos planos que estiverem sem ela, porque o `SET NOT NULL` falha se houver nulos. Balanços não podem ser atualizados (trigger da V6): se existir balanço sem taxa, o rollback da V13 só é possível descartando esses balanços.
+
+```sql
+BEGIN;
+ALTER TABLE daily_water_balance DROP CONSTRAINT chk_daily_water_balance_sprinkler_rate_required;
+ALTER TABLE daily_water_balance ALTER COLUMN sprinkler_rate_mm_h SET NOT NULL;
+ALTER TABLE management_plans DROP CONSTRAINT chk_management_plans_sprinkler_rate_required;
+ALTER TABLE management_plans ALTER COLUMN sprinkler_rate_mm_h SET NOT NULL;
+DELETE FROM flyway_schema_history WHERE version = '13';
+COMMIT;
+```
 ## Estrutura do projeto
 
 ```
@@ -482,4 +531,4 @@ As camadas dependem apenas das camadas internas, o que é verificado por ArchUni
 
 ## Decisões de arquitetura
 
-As decisões principais estão em [`docs/adr`](docs/adr/README.md): separação entre os modelos de domínio e de persistência, motor de cálculo extensível, monólito modular, Problem Details, testes baseados em propriedades, balanço hídrico fora do motor, renomeação IR/IM e I/DH e tempo de irrigação do pivô por tabela (ADR-008). A especificação completa (requisitos, design e tarefas) está em `.kiro/specs/irrigation-management-backend/`.
+As decisões principais estão em [`docs/adr`](docs/adr/README.md): separação entre os modelos de domínio e de persistência, motor de cálculo extensível, monólito modular, Problem Details, testes baseados em propriedades, balanço hídrico fora do motor, renomeação IR/IM e I/DH, tempo de irrigação do pivô por tabela (ADR-008) e cadeia independente por plano com plano ativo por flag (ADR-009). A especificação completa (requisitos, design e tarefas) está em `.kiro/specs/irrigation-management-backend/`.
