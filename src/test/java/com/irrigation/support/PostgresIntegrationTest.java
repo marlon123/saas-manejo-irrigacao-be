@@ -44,7 +44,7 @@ public abstract class PostgresIntegrationTest {
     /** Cada teste começa com as tabelas de negócio vazias (o histórico do Flyway é preservado). */
     @BeforeEach
     void cleanDatabase() {
-        jdbc.execute("TRUNCATE TABLE recommendations, crop_stages, crops, soil_profiles, areas CASCADE");
+        jdbc.execute("TRUNCATE TABLE recommendations, crop_stages, crops, soil_profiles, areas, accounts CASCADE");
     }
 
     @TestConfiguration(proxyBeanMethods = false)

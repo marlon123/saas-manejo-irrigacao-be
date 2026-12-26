@@ -11,11 +11,11 @@ Trabalho por fases. Ao fim de cada fase: compilar, rodar os testes, relatar o fe
   - [x] 0.4 Fase 0 aprovada pelo usuário em 27/12/2026. A Fase 1 só começa por pedido explícito.
   - _Requirements: 1, 2, 4, 6_
 
-- [ ] 1. Modelar contas e solicitações
-  - [ ] 1.1 Criar o modelo de conta (status `PENDING`, `APPROVED`, `REJECTED`, papéis) com invariantes e validação, sem dependência de Spring (ArchUnit).
-  - [ ] 1.2 Criar a migração V14 (`accounts`, papéis, índice único de `username` e índice parcial de `email`) e os repositórios (porta e adaptador JPA).
-  - [ ] 1.3 Implementar a normalização de email e telefone e a geração do nome de usuário (acentos, conectores, nome de uma só palavra rejeitado, nome reservado `agrofluxo_adm`, menor sufixo livre a partir de 2, nova tentativa em corrida).
-  - [ ] 1.4 Testar regras de domínio (jqwik para o gerador), repositório e migração, incluindo unicidade e solicitação duplicada.
+- [x] 1. Modelar contas e solicitações
+  - [x] 1.1 Criar o modelo de conta (status `PENDING`, `APPROVED`, `REJECTED`, papéis) com invariantes e validação, sem dependência de Spring (ArchUnit).
+  - [x] 1.2 Criar a migração V14 (`accounts`, papéis, índice único de `username` e índice parcial de `email`) e os repositórios (porta e adaptador JPA).
+  - [x] 1.3 Implementar a normalização de email e telefone e a geração do nome de usuário (acentos, conectores, nome de uma só palavra rejeitado, nome reservado `agrofluxo_adm`, menor sufixo livre a partir de 2, nova tentativa em corrida).
+  - [x] 1.4 Testar regras de domínio (jqwik para o gerador), repositório e migração, incluindo unicidade e solicitação duplicada.
   - _Requirements: 2.1 a 2.5, 2.9, 7.2_
 
 - [ ] 2. Provisionar o primeiro administrador
