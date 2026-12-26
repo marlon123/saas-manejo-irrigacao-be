@@ -1,43 +1,61 @@
 # Implementation Plan
 
+Trabalho por fases. Ao fim de cada fase: compilar, rodar os testes, relatar o feito, as decisões e as pendências, e aguardar a aprovação do usuário antes da fase seguinte. Linha de base: 991 testes unitários, 297 de integração e 88,97% de cobertura de linha (25/12/2026). A próxima migração livre é a V14.
+
 ## Tasks
 
-- [ ] 1. Fechar contratos e decisões de implantação
-  - [ ] 1.1 Alinhar endpoints, DTOs e envelope de erro com o frontend.
-  - [ ] 1.2 Definir origens/HTTPS, política de cookie, CSRF e CORS por ambiente.
-  - [ ] 1.3 Definir aprovação, definição de senha, bootstrap do administrador e colisões do nome de usuário.
+- [x] 0. Checkpoint de decisões (sem código)
+  - [x] 0.1 Pendências respondidas em 27/12/2026 (ver `design.md`, Decisões fechadas). Redefinição da senha do administrador confirmada.
+  - [x] 0.2 Rotas, DTOs e uso do token CSRF revisados em 27/12/2026 (`design.md`, Contrato HTTP). Falta a aprovação do usuário.
+  - [x] 0.3 Registrar as decisões fechadas no `design.md` (feito em 27/12/2026).
+  - [x] 0.4 Fase 0 aprovada pelo usuário em 27/12/2026. A Fase 1 só começa por pedido explícito.
+  - _Requirements: 1, 2, 4, 6_
 
-- [ ] 2. Modelar contas e solicitações
-  - [ ] 2.1 Criar modelo de conta e status pendente/aprovado/rejeitado com invariantes e validação.
-  - [ ] 2.2 Criar migração Flyway, índices únicos e repositórios para conta e solicitação.
-  - [ ] 2.3 Implementar normalização de email e geração de username a partir do primeiro nome e último sobrenome, incluindo acentos, nomes incompletos e colisões conforme decisões fechadas.
-  - [ ] 2.4 Testar regras de domínio e repositório, incluindo unicidade e solicitação duplicada.
+- [ ] 1. Modelar contas e solicitações
+  - [ ] 1.1 Criar o modelo de conta (status `PENDING`, `APPROVED`, `REJECTED`, papéis) com invariantes e validação, sem dependência de Spring (ArchUnit).
+  - [ ] 1.2 Criar a migração V14 (`accounts`, papéis, índice único de `username` e índice parcial de `email`) e os repositórios (porta e adaptador JPA).
+  - [ ] 1.3 Implementar a normalização de email e telefone e a geração do nome de usuário (acentos, conectores, nome de uma só palavra rejeitado, nome reservado `agrofluxo_adm`, menor sufixo livre a partir de 2, nova tentativa em corrida).
+  - [ ] 1.4 Testar regras de domínio (jqwik para o gerador), repositório e migração, incluindo unicidade e solicitação duplicada.
+  - _Requirements: 2.1 a 2.5, 2.9, 7.2_
 
-- [ ] 3. Implementar Spring Security e sessão
-  - [ ] 3.1 Adicionar dependências/configuração Spring Security compatíveis com Spring Boot 3.3.5.
-  - [ ] 3.2 Configurar autenticação por email ou username com `PasswordEncoder` adaptativo.
-  - [ ] 3.3 Configurar timeout de 30 minutos, fixação de sessão, cookie seguro, CSRF e logout.
-  - [ ] 3.4 Configurar CORS por origens explicitamente permitidas, sem wildcard com credenciais.
-  - [ ] 3.5 Cobrir autenticação válida/inválida, timeout, logout, CSRF, CORS e respostas de erro.
+- [ ] 2. Provisionar o primeiro administrador
+  - [ ] 2.1 Criar o `AdminBootstrap` (variáveis `AGROFLUXO_ADMIN_EMAIL` e `AGROFLUXO_ADMIN_PASSWORD`, sem valor padrão, falha clara se faltarem).
+  - [ ] 2.2 Implementar a redefinição explícita `AGROFLUXO_ADMIN_PASSWORD_RESET` e o log sem a senha.
+  - [ ] 2.3 Testar bootstrap repetido (idempotente, sem sobrescrever conta existente), falta de variável e senha inválida.
+  - _Requirements: 2.10, 6.1 a 6.4_
 
-- [ ] 4. Criar APIs de conta
-  - [ ] 4.1 Implementar login e consulta de sessão atual.
-  - [ ] 4.2 Implementar solicitação pública com nome completo, email, sexo limitado a Masculino/Feminino e telefone.
-  - [ ] 4.3 Implementar operação controlada de aprovação/rejeição e fluxo definido de configuração de senha.
-  - [ ] 4.4 Implementar limitação configurável de tentativas sem enumeração de contas.
-  - [ ] 4.5 Documentar contratos no OpenAPI e testar integração HTTP.
+- [ ] 3. Implementar Spring Security, sessão e proteção das APIs
+  - [ ] 3.1 Adicionar as dependências (`spring-boot-starter-security`, `spring-security-test`) e a `SecurityFilterChain` com `denyAll` por padrão e as liberações explícitas (login, solicitação, CSRF, health, Actuator health, OpenAPI só em `dev`). Esta tarefa já protege todas as APIs de negócio.
+  - [ ] 3.2 Configurar `UserDetailsService`, `PasswordEncoder` adaptativo, login JSON com `changeSessionId`, resposta uniforme e comparação de hash fictícia.
+  - [ ] 3.3 Configurar timeout de 30 minutos, cookie (`HttpOnly`, `Secure`, `SameSite` por propriedade), logout 204 e consulta da sessão atual.
+  - [ ] 3.4 Configurar CSRF com token na sessão e entrega por `GET /auth/csrf` e pelo login, e CORS com origens explícitas, recusando `*`.
+  - [ ] 3.5 Configurar HTTPS e HSTS fora do `dev`, cabeçalhos de segurança, `forward-headers-strategy`, 401 e 403 e erro de CSRF no envelope Problem Details, e `show-details` do Actuator.
+  - [ ] 3.6 Implementar o limitador de tentativas configurável (par identificador + IP e IP), resposta 429 com `Retry-After`.
+  - [ ] 3.7 Criar a porta `CurrentUser` e sua implementação, e a regra de ArchUnit para `org.springframework.security`.
+  - [ ] 3.8 Adaptar os testes unitários e de integração existentes ao contexto autenticado (helper de login e CSRF), sem alterar valores esperados.
+  - [ ] 3.9 Cobrir login válido e inválido, timeout, logout, CSRF, CORS, 401, 403, 429 e a ausência de dados sensíveis nas respostas e nos logs.
+  - _Requirements: 1, 3.1, 4, 5, 7.1 a 7.4_
+
+- [ ] 4. Criar as APIs de conta e administração
+  - [ ] 4.1 Implementar `POST /auth/access-requests` (202 uniforme, validação por campo, senha em hash).
+  - [ ] 4.2 Implementar listagem, aprovação e rejeição para `ROLE_ADMIN` (422 se não estiver pendente, descarte do hash na rejeição).
+  - [ ] 4.3 Documentar os contratos no OpenAPI e testar a integração HTTP, incluindo que pendente e rejeitada não autenticam.
+  - _Requirements: 2, 5.2, 5.3_
 
 - [ ] 5. Isolar dados por usuário
-  - [ ] 5.1 Associar áreas ao proprietário e propagar propriedade aos recursos relacionados sem confiar no payload.
-  - [ ] 5.2 Aplicar filtros de proprietário em consultas e validar autorização em alterações e exclusões.
-  - [ ] 5.3 Cobrir com testes de integração dois usuários tentando listar, ler, criar, atualizar e excluir dados um do outro em todas as famílias de recurso.
-  - [ ] 5.4 Liberar somente endpoints públicos explicitamente definidos e manter todas as APIs de negócio autenticadas.
+  - [ ] 5.1 Criar a migração V15 (`owner_id` `NOT NULL` em `areas`, `crops` e `soil_profiles`, FK e índices; o README avisa que bancos locais com dados fictícios precisam ser recriados) e propagar o proprietário nos agregados, repositórios e serviços, sem aceitar proprietário do payload. Conferir no código como o plano trata hoje ID de cultura ou perfil inexistente.
+  - [ ] 5.2 Aplicar filtro de proprietário em consultas, alterações e exclusões; recursos alheios respondem 404. Validar área, cultura e perfil do plano de manejo, `/calculate`, cálculo e reprocessamento de balanço e recomendações.
+  - [ ] 5.3 Cobrir com testes de integração dois usuários tentando listar, ler, criar, atualizar e excluir dados um do outro em todas as famílias de recurso: áreas, culturas, perfis de solo, planos de manejo, dados climáticos, irrigação manual, balanços, recomendações e `/calculate`.
+  - [ ] 5.4 Conferir que as mensagens de integridade e os 404 não vazam dados de terceiros.
+  - _Requirements: 3.2 a 3.7_
 
-- [ ] 6. Provisionar primeiro administrador
-  - [ ] 6.1 Criar procedimento seguro de bootstrap para `agrofluxo_adm` sem credenciais padrão versionadas.
-  - [ ] 6.2 Documentar configuração de segredo, primeiro acesso e rotação/definição de senha.
-  - [ ] 6.3 Testar bootstrap repetido e garantir que não sobrescreve uma conta existente.
+- [ ] 6. Documentação e implantação
+  - [ ] 6.1 Escrever o ADR-010 e atualizar `docs/adr/README.md`.
+  - [ ] 6.2 Atualizar README (variáveis, bootstrap, redefinição de senha, CORS e `SameSite` por ambiente, rollback manual das migrações), `.env.example` e `docker-compose.yml`.
+  - [ ] 6.3 Verificar `docker compose up --build` com as variáveis novas.
+  - _Requirements: 4.3, 4.4, 6.6_
 
 - [ ] 7. Verificação final
-  - [ ] 7.1 Executar `test`, `integrationTest` e `jacocoTestCoverageVerification`, registrar contagens e cobertura.
-  - [ ] 7.2 Conferir migração, OpenAPI, logs sem dados sensíveis e cenários de origem cross-domain nos ambientes definidos.
+  - [ ] 7.1 Executar `clean test integrationTest jacocoTestCoverageVerification`, registrar as contagens e a cobertura, e compará-las com a linha de base.
+  - [ ] 7.2 Conferir migrações, OpenAPI, logs sem dados sensíveis e os cenários de origem cross-domain nos ambientes definidos.
+  - [ ] 7.3 Atualizar o `project-handoff.md`. A spec só é encerrada com a aprovação do usuário.
