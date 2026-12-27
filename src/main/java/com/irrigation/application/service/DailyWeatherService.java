@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.DailyWeatherInput;
 import com.irrigation.application.dto.DailyWeatherOutput;
 import com.irrigation.application.validation.ViolationCollector;
@@ -40,11 +41,14 @@ public class DailyWeatherService {
     private final DailyWeatherRepository weatherRepository;
     private final AreaRepository areas;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
-    public DailyWeatherService(DailyWeatherRepository weatherRepository, AreaRepository areas, Clock clock) {
+    public DailyWeatherService(DailyWeatherRepository weatherRepository, AreaRepository areas, Clock clock,
+                               CurrentUser currentUser) {
         this.weatherRepository = weatherRepository;
         this.areas = areas;
         this.clock = clock;
+        this.currentUser = currentUser;
     }
 
     /**
@@ -100,7 +104,7 @@ public class DailyWeatherService {
     }
 
     private void requireArea(UUID areaId) {
-        if (areaId == null || !areas.existsById(areaId)) {
+        if (areaId == null || !areas.existsByIdAndOwner(areaId, currentUser.ownerId())) {
             throw new EntityNotFoundException("Área", areaId);
         }
     }

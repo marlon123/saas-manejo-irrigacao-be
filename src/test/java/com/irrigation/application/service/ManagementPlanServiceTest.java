@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManagementPlanInput;
 import com.irrigation.application.dto.ManagementPlanOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -48,13 +50,13 @@ class ManagementPlanServiceTest {
         areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         crops = mock(CropRepository.class);
         soils = mock(SoilProfileRepository.class);
-        service = new ManagementPlanService(plans, areas, crops, soils);
+        service = new ManagementPlanService(plans, areas, crops, soils, TestUsers.currentUser());
 
-        areaId = areas.save(TestData.area()).getId();
+        areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
         cropId = UUID.randomUUID();
         soilId = UUID.randomUUID();
-        when(crops.existsById(cropId)).thenReturn(true);
-        when(soils.existsById(soilId)).thenReturn(true);
+        when(crops.existsByIdAndOwner(cropId, TestUsers.USER.getId())).thenReturn(true);
+        when(soils.existsByIdAndOwner(soilId, TestUsers.USER.getId())).thenReturn(true);
     }
 
     private static final LocalDate FAR_END = LocalDate.of(2999, 12, 31);
@@ -136,7 +138,7 @@ class ManagementPlanServiceTest {
     @Test
     void createAcceptsTrBoundariesAndZeroFractionDecimal() {
         for (String valid : new String[]{"1", "10", "4.0"}) {
-            UUID otherArea = areas.save(TestData.area()).getId();
+            UUID otherArea = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
             ManagementPlanOutput out = service.create(otherArea,
                     new ManagementPlanInput(cropId, soilId, START, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd(valid), "SPRINKLER", true));
 
@@ -307,7 +309,7 @@ class ManagementPlanServiceTest {
     @Test
     void updateWithUnknownPlanOrPlanOfAnotherAreaIs404() {
         ManagementPlanOutput plan = createActive();
-        UUID otherArea = areas.save(TestData.area()).getId();
+        UUID otherArea = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         assertThatThrownBy(() -> service.update(areaId, UUID.randomUUID(), input(null, null)))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -333,8 +335,8 @@ class ManagementPlanServiceTest {
         plans.registerBalance(plan.id(), START);
         UUID newCrop = UUID.randomUUID();
         UUID newSoil = UUID.randomUUID();
-        when(crops.existsById(newCrop)).thenReturn(true);
-        when(soils.existsById(newSoil)).thenReturn(true);
+        when(crops.existsByIdAndOwner(newCrop, TestUsers.USER.getId())).thenReturn(true);
+        when(soils.existsByIdAndOwner(newSoil, TestUsers.USER.getId())).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
                 new ManagementPlanInput(newCrop, null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true)))
@@ -352,8 +354,8 @@ class ManagementPlanServiceTest {
         ManagementPlanOutput plan = createActive();
         UUID newCrop = UUID.randomUUID();
         UUID newSoil = UUID.randomUUID();
-        when(crops.existsById(newCrop)).thenReturn(true);
-        when(soils.existsById(newSoil)).thenReturn(true);
+        when(crops.existsByIdAndOwner(newCrop, TestUsers.USER.getId())).thenReturn(true);
+        when(soils.existsByIdAndOwner(newSoil, TestUsers.USER.getId())).thenReturn(true);
 
         ManagementPlanOutput out = service.update(areaId, plan.id(),
                 new ManagementPlanInput(newCrop, newSoil, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "SPRINKLER", true));
@@ -483,7 +485,7 @@ class ManagementPlanServiceTest {
 
     @Test
     void createStoresAndReturnsTheIrrigationSystem() {
-        UUID otherArea = areas.save(TestData.area()).getId();
+        UUID otherArea = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         ManagementPlanOutput pivot = service.create(areaId, inputWithSystem(bd("4"), "CENTER_PIVOT"));
         ManagementPlanOutput sprinkler = service.create(otherArea, inputWithSystem(bd("4"), "SPRINKLER"));
@@ -562,8 +564,8 @@ class ManagementPlanServiceTest {
         plans.registerBalance(plan.id(), START);
         UUID newCrop = UUID.randomUUID();
         UUID newSoil = UUID.randomUUID();
-        when(crops.existsById(newCrop)).thenReturn(true);
-        when(soils.existsById(newSoil)).thenReturn(true);
+        when(crops.existsByIdAndOwner(newCrop, TestUsers.USER.getId())).thenReturn(true);
+        when(soils.existsByIdAndOwner(newSoil, TestUsers.USER.getId())).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(areaId, plan.id(),
                 new ManagementPlanInput(newCrop, null, null, java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), bd("4"), "CENTER_PIVOT", true)))
@@ -603,7 +605,7 @@ class ManagementPlanServiceTest {
     @Test
     void listByAreaDoesNotReturnPlansOfOtherAreas() {
         createActive();
-        UUID otherArea = areas.save(TestData.area()).getId();
+        UUID otherArea = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         assertThat(service.listByArea(otherArea)).isEmpty();
     }

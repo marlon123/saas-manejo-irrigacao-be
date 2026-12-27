@@ -22,6 +22,10 @@ public class AreaEntity {
     @Id
     private UUID id;
 
+    /** Conta proprietária (Req 3.4). Gravada na criação e nunca alterada. */
+    @Column(name = "owner_id", nullable = false, updatable = false)
+    private UUID ownerId;
+
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 
@@ -51,6 +55,8 @@ public class AreaEntity {
         // exigido pelo JPA
     }
 
+    public UUID getOwnerId() { return ownerId; }
+    public void setOwnerId(UUID ownerId) { this.ownerId = ownerId; }
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public String getName() { return name; }

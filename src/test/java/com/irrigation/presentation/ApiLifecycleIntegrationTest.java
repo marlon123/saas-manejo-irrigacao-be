@@ -241,7 +241,7 @@ class ApiLifecycleIntegrationTest extends PostgresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(calculateBody(UUID.randomUUID(), FAKE_METHODOLOGY)))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM));
-        assertThat(recommendations.count()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recommendations", Long.class)).isZero();
     }
 
     @Test
@@ -252,6 +252,6 @@ class ApiLifecycleIntegrationTest extends PostgresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(calculateBody(areaId, "inexistente")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.detail").value("Metodologia de cálculo não disponível: inexistente"));
-        assertThat(recommendations.count()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recommendations", Long.class)).isZero();
     }
 }

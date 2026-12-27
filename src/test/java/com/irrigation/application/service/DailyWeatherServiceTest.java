@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.DailyWeatherInput;
 import com.irrigation.application.dto.DailyWeatherOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -35,8 +37,8 @@ class DailyWeatherServiceTest {
     void setUp() {
         repository = new InMemoryDailyWeatherRepository();
         areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        service = new DailyWeatherService(repository, areas, TestData.fixedClock());
-        areaId = areas.save(TestData.area()).getId();
+        service = new DailyWeatherService(repository, areas, TestData.fixedClock(), TestUsers.currentUser());
+        areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
     }
 
     private static List<String> fields(ValidationFailedException e) {

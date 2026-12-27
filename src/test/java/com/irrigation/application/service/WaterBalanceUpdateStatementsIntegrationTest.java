@@ -1,5 +1,10 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.FixedCurrentUserConfig;
+import org.springframework.context.annotation.Import;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.ReprocessWaterBalanceInput;
 import com.irrigation.domain.model.Area;
@@ -36,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * revisões correntes que ele mesmo marca como não correntes. O trigger de imutabilidade do banco recusaria
  * qualquer outra alteração, então um UPDATE indevido também derrubaria a operação.
  */
+@Import(FixedCurrentUserConfig.class)
 class WaterBalanceUpdateStatementsIntegrationTest extends PostgresIntegrationTest {
 
     private static final int DAYS = 3;
@@ -61,9 +67,9 @@ class WaterBalanceUpdateStatementsIntegrationTest extends PostgresIntegrationTes
     EntityManager entityManager;
 
     private UUID newScenarioArea() {
-        Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"));
-        SoilProfile soil = soilProfiles.save(TestData.scenarioSoilProfile());
-        Crop crop = crops.save(TestData.scenarioCrop());
+        Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"), TestUsers.USER.getId());
+        SoilProfile soil = soilProfiles.save(TestData.scenarioSoilProfile(), TestUsers.USER.getId());
+        Crop crop = crops.save(TestData.scenarioCrop(), TestUsers.USER.getId());
         ManagementPlan plan = plans.save(TestData.scenarioPlan(area.getId(), crop.getId(), soil.getId()));
         assertThat(plan.getStartDate()).isEqualTo(TestData.scenarioDate(1));
         TestData.scenarioWeather(area.getId(), DAYS).forEach(weathers::upsert);

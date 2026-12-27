@@ -1,5 +1,11 @@
 package com.irrigation.application.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.application.auth.CurrentUser;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.CropInput;
 import com.irrigation.application.dto.CropOutput;
 import com.irrigation.application.dto.CropStageInput;
@@ -14,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
@@ -35,6 +42,11 @@ class CropServiceTest {
     @Mock
     CropRepository repository;
 
+    @Spy
+
+    CurrentUser currentUser = TestUsers.currentUser();
+
+
     @InjectMocks
     CropService service;
 
@@ -49,7 +61,7 @@ class CropServiceTest {
 
     @Test
     void createPersistsTheCropWithItsStages() {
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
 
         CropOutput output = service.create(TestData.cropInput());
 
@@ -61,7 +73,7 @@ class CropServiceTest {
     @Test
     void createAcceptsAnEmptyStageList() {
         // Revisão A-01 (Req 2.5): zero estágios passou a ser válido; antes a lista vazia era rejeitada.
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
 
         CropOutput output = service.create(crop("Milho", List.of()));
 
@@ -105,8 +117,8 @@ class CropServiceTest {
     @Test
     void updateReplacesTheStages() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
 
         CropOutput output = service.update(existing.getId(),
                 crop("Soja", List.of(new CropStageInput("Único", bd("1.0"), 1))));
@@ -119,47 +131,47 @@ class CropServiceTest {
     @Test
     void updateFailsWithNotFound() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(id, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.update(id, TestData.cropInput())).isInstanceOf(EntityNotFoundException.class);
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void updateRejectsInvalidData() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.update(existing.getId(), crop(" ", TestData.cropInput().stages())))
                 .isInstanceOf(ValidationFailedException.class);
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void deleteRemovesTheCrop() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
 
         service.delete(existing.getId());
 
-        verify(repository).deleteById(existing.getId());
+        verify(repository).deleteByIdAndOwner(existing.getId(), TestUsers.USER.getId());
     }
 
     @Test
     void deleteFailsWithNotFound() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(id, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.delete(id)).isInstanceOf(EntityNotFoundException.class);
-        verify(repository, never()).deleteById(any());
+        verify(repository, never()).deleteByIdAndOwner(any(), any());
     }
 
     @Test
     void getByIdReturnsOrFails() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         UUID unknown = UUID.randomUUID();
-        when(repository.findById(unknown)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(unknown, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThat(service.getById(existing.getId()).name()).isEqualTo("Milho");
         assertThatThrownBy(() -> service.getById(unknown)).isInstanceOf(EntityNotFoundException.class);
@@ -167,11 +179,11 @@ class CropServiceTest {
 
     @Test
     void listUsesDefaultsAndRejectsInvalidPagination() {
-        when(repository.findAll(any(PageRequest.class))).thenReturn(List.of(TestData.crop()));
-        when(repository.count()).thenReturn(1L);
+        when(repository.findAllByOwner(eq(TestUsers.USER.getId()), any(PageRequest.class))).thenReturn(List.of(TestData.crop()));
+        when(repository.countByOwner(TestUsers.USER.getId())).thenReturn(1L);
 
         assertThat(service.list(null, null).size()).isEqualTo(20);
-        verify(repository).findAll(PageRequest.of(0, 20));
+        verify(repository).findAllByOwner(TestUsers.USER.getId(), PageRequest.of(0, 20));
         assertThatThrownBy(() -> service.list(0, 0)).isInstanceOf(ValidationFailedException.class);
     }
 }

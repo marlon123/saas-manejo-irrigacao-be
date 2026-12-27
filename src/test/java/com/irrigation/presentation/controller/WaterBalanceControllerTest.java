@@ -1,5 +1,9 @@
 package com.irrigation.presentation.controller;
 
+import com.irrigation.support.TestCurrentUserConfig;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.WaterBalanceOutput;
 import com.irrigation.application.service.WaterBalanceQueryService;
 import com.irrigation.application.service.WaterBalanceService;
@@ -37,6 +41,7 @@ import com.irrigation.presentation.mapper.WaterBalanceDtoMapperImpl;
 import com.irrigation.support.TestData;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -73,8 +78,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Requisitos: 7.3, 10.3, 11.5, 13.8, 14.1, 14.4, 14.5, 14.6, 14.8, 15.7.
  */
+@AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(WaterBalanceController.class)
-@Import({WaterBalanceDtoMapperImpl.class, WaterBalanceQueryService.class})
+@Import({WaterBalanceDtoMapperImpl.class, WaterBalanceQueryService.class, TestCurrentUserConfig.class})
 class WaterBalanceControllerTest {
 
     private static final String PROBLEM = "application/problem+json";
@@ -270,7 +276,7 @@ class WaterBalanceControllerTest {
         DailyWaterBalance legacy = new DailyWaterBalance(current.id(), AREA_ID, DAY, current.managementPlanId(),
                 current.cropId(), current.soilProfileId(), legacyInputs, current.result(), current.calculatedAt(),
                 "water-balance", "1.0", 1, true);
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(legacy));
 
         mvc.perform(get(BASE + "/2026-04-10"))
@@ -425,7 +431,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void listReturns200PagedWithTheDefaultPagination() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of(
                 balance(DAY, 1, true), balance(DAY.plusDays(1), 1, true)));
         when(balances.countCurrentByPeriod(eq(AREA_ID), any(), any())).thenReturn(2L);
@@ -443,7 +449,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void listPassesPeriodAndPaginationToTheRepository() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of(balance(DAY, 1, true)));
         when(balances.countCurrentByPeriod(AREA_ID, DAY, DAY.plusDays(5))).thenReturn(7L);
 
@@ -460,7 +466,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void listReturnsAnEmptyPageWhenNothingMatches() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of());
         when(balances.countCurrentByPeriod(eq(AREA_ID), any(), any())).thenReturn(0L);
 
@@ -500,7 +506,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void listAcceptsTheMaximumSizeOf100() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of());
 
         mvc.perform(get(BASE).param("size", "100"))
@@ -533,7 +539,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void listReturns404ForAnUnknownArea() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(false);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(false);
 
         mvc.perform(get(BASE))
                 .andExpect(status().isNotFound())
@@ -544,7 +550,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void getReturns200WithTheCurrentBalance() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(balance(DAY, 1, true)));
 
         mvc.perform(get(BASE + "/2026-04-10"))
@@ -557,7 +563,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void getReturns404WhenTheDateWasNotCalculated() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.empty());
 
         mvc.perform(get(BASE + "/2026-04-10"))
@@ -567,7 +573,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void getReturns404ForAnUnknownArea() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(false);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(false);
 
         mvc.perform(get(BASE + "/2026-04-10"))
                 .andExpect(status().isNotFound());
@@ -587,7 +593,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void revisionsReturnsAllRevisionsFromNewestToOldest() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findRevisions(AREA_ID, DAY)).thenReturn(List.of(
                 balance(DAY, 3, true), balance(DAY, 2, false), balance(DAY, 1, false)));
 
@@ -603,7 +609,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void revisionsReturns404WhenTheDateWasNeverCalculated() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findRevisions(AREA_ID, DAY)).thenReturn(List.of());
 
         mvc.perform(get(BASE + "/2026-04-10/revisions"))
@@ -637,7 +643,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void roundingPolicyIsTheSameInList() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of(balance(DAY, 1, true)));
         when(balances.countCurrentByPeriod(eq(AREA_ID), any(), any())).thenReturn(1L);
 
@@ -646,7 +652,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void roundingPolicyIsTheSameInGetByDate() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(balance(DAY, 1, true)));
 
         assertRounding(mvc.perform(get(BASE + "/2026-04-10")), "$");
@@ -654,7 +660,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void roundingPolicyIsTheSameInRevisions() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findRevisions(AREA_ID, DAY)).thenReturn(List.of(balance(DAY, 1, true)));
 
         assertRounding(mvc.perform(get(BASE + "/2026-04-10/revisions")), "$[0]");
@@ -663,7 +669,7 @@ class WaterBalanceControllerTest {
     @Test
     void operatingTimeMinutesStayBetween0And59() throws Exception {
         // 2,5 h = 2 h 30 min; 0,0084 h = 0,504 min, arredonda para 1 min
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findRevisions(AREA_ID, DAY)).thenReturn(List.of(
                 balance(DAY, 2, true, "2.5000000000", true, null),
                 balance(DAY, 1, false, "0.0084000000", true, null)));
@@ -753,7 +759,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void getReturnsPivotTimingAndIrrigationSystem() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(pivotBalance(1)));
 
         ResultActions r = mvc.perform(get(BASE + "/2026-04-10"))
@@ -764,7 +770,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void getReturnsNullPivotTimingForSprinklerAndNullSystemForALegacyBalance() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrent(AREA_ID, DAY)).thenReturn(java.util.Optional.of(sprinklerBalance()));
         assertNoPivot(mvc.perform(get(BASE + "/2026-04-10")).andExpect(status().isOk()), "$", "SPRINKLER");
 
@@ -774,7 +780,7 @@ class WaterBalanceControllerTest {
 
     @Test
     void listReturnsPivotTimingAndIrrigationSystemPerItem() throws Exception {
-        when(areas.existsById(AREA_ID)).thenReturn(true);
+        when(areas.existsByIdAndOwner(AREA_ID, TestUsers.USER.getId())).thenReturn(true);
         when(balances.findCurrentByPeriod(eq(AREA_ID), any(), any(), any())).thenReturn(List.of(
                 pivotBalance(1), sprinklerBalance(), pivotNotRecommendedBalance(), balance(DAY, 1, true)));
         when(balances.countCurrentByPeriod(eq(AREA_ID), any(), any())).thenReturn(4L);

@@ -4,6 +4,8 @@ Backend de manejo de irrigação: cadastro de áreas de cultivo, culturas (com e
 
 > **Motor de cálculo sem metodologia registrada.** As fórmulas agronômicas ainda não foram definidas (Item em Aberto 1 da spec). Por isso, `POST /api/v1/recommendations/calculate` responde **422** depois de validar a requisição. Ver [ADR-002](docs/adr/ADR-002-strategy-registry-motor-de-calculo.md).
 
+> **Acesso por login.** Todas as rotas de negócio exigem sessão (cookie) e, nas requisições que alteram dados, o token CSRF. As contas são aprovadas por um administrador. Veja [Autenticação e acesso](#autenticação-e-acesso) e o [ADR-010](docs/adr/ADR-010-autenticacao-por-sessao-e-isolamento-por-usuario.md).
+
 ## Stack
 
 Java 21, Spring Boot 3.3.5, Gradle 8.10.2 (Kotlin DSL, via wrapper), PostgreSQL 16, Flyway, Spring Data JPA/Hibernate, Bean Validation, MapStruct, Springdoc OpenAPI e logs JSON (logstash-logback-encoder). Testes com JUnit 5, Mockito, jqwik, ArchUnit, Testcontainers e JaCoCo.
@@ -33,6 +35,14 @@ Se essas variáveis faltarem, o Spring Boot repassa o texto literal ao driver, e
 | `POSTGRES_PORT` / `APP_PORT` | não | `5432` / `8080` | Portas publicadas no host pelo compose |
 | `SPRING_PROFILES_ACTIVE` | não | — | `dev` ativa logs legíveis e o SQL do Hibernate. Sem perfil, os logs saem em JSON |
 | `JAVA_OPTS` | não | `-XX:MaxRAMPercentage=75.0` | Opções da JVM no contêiner |
+| `AGROFLUXO_ADMIN_EMAIL` | sim, até a conta `agrofluxo_adm` existir | — | Email do primeiro administrador ([bootstrap](#primeiro-administrador-e-redefinição-de-senha)) |
+| `AGROFLUXO_ADMIN_PASSWORD` | sim, até a conta `agrofluxo_adm` existir | — | Senha do primeiro administrador (8 a 72 bytes em UTF-8), sem valor padrão |
+| `AGROFLUXO_ADMIN_PASSWORD_RESET` | não | `false` | `true` redefine a senha do administrador em **uma** inicialização |
+| `AGROFLUXO_CORS_ALLOWED_ORIGINS` | não | vazio (no perfil `dev`: `http://localhost:5173`) | Origens do frontend permitidas, separadas por vírgula. Curinga é recusado |
+| `AGROFLUXO_SESSION_SAMESITE` | não | `lax` | `SameSite` do cookie de sessão (`lax`, `strict` ou `none`) |
+| `AGROFLUXO_SESSION_COOKIE_NAME` | não | `AGROFLUXO_SESSION` | Nome do cookie de sessão |
+| `AGROFLUXO_FORWARD_HEADERS_STRATEGY` | não | `none` | `framework` atrás de proxy reverso confiável (respeita `X-Forwarded-Proto`) |
+| `AGROFLUXO_TRUSTED_PROXY` | não | `false` | `true` faz o limitador de tentativas ler `X-Forwarded-For` (só atrás de proxy confiável) |
 
 Para começar, copie o modelo e troque a senha:
 
@@ -52,7 +62,9 @@ docker compose up --build -d
 - O backend só inicia depois que o PostgreSQL passa no healthcheck, ou seja, quando aceita conexões TCP. Na inicialização, o Flyway aplica as migrações.
 - As portas são publicadas apenas em `127.0.0.1`, para que banco e API não fiquem acessíveis pela rede local.
 - O build da imagem roda `gradlew build`, que inclui os testes unitários e a meta de cobertura. Os testes de integração ficam fora do build da imagem.
-- Sem `SPRING_DATASOURCE_USERNAME` ou `SPRING_DATASOURCE_PASSWORD` no `.env`, o compose recusa iniciar e diz qual variável falta.
+- Sem `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `AGROFLUXO_ADMIN_EMAIL` ou `AGROFLUXO_ADMIN_PASSWORD` no `.env`, o compose recusa iniciar e diz qual variável falta.
+- O compose ativa o perfil `dev` (`SPRING_PROFILES_ACTIVE: dev`): HTTP, cookie sem `Secure`, CORS para `http://localhost:5173` e documentação OpenAPI pública. **Não use o perfil `dev` em implantação.**
+- **Banco local com dados antigos:** a migração V16 exige proprietário em áreas, culturas e perfis de solo e **falha** se essas tabelas já tiverem linhas. Os dados locais são fictícios: recrie o banco com `docker compose down -v` antes de subir.
 
 Para verificar:
 
@@ -76,6 +88,8 @@ Depois, defina as variáveis e rode a aplicação. No PowerShell:
 ```powershell
 $env:SPRING_DATASOURCE_USERNAME = "irrigation"
 $env:SPRING_DATASOURCE_PASSWORD = "<a senha do seu .env>"
+$env:AGROFLUXO_ADMIN_EMAIL = "<email do administrador>"
+$env:AGROFLUXO_ADMIN_PASSWORD = "<senha do administrador>"
 $env:SPRING_PROFILES_ACTIVE = "dev"
 .\gradlew.bat bootRun
 ```
@@ -84,6 +98,7 @@ No Linux ou macOS:
 
 ```bash
 export SPRING_DATASOURCE_USERNAME=irrigation SPRING_DATASOURCE_PASSWORD='<a senha do seu .env>' SPRING_PROFILES_ACTIVE=dev
+export AGROFLUXO_ADMIN_EMAIL='<email do administrador>' AGROFLUXO_ADMIN_PASSWORD='<senha do administrador>'
 ./gradlew bootRun
 ```
 
@@ -104,10 +119,19 @@ A cobertura é medida apenas com a tarefa `test`, para que `check` e `build` fun
 
 ## API
 
-Documentação interativa: <http://localhost:8080/swagger-ui.html>. Especificação OpenAPI em JSON: <http://localhost:8080/v3/api-docs>.
+Documentação interativa: <http://localhost:8080/swagger-ui.html>. Especificação OpenAPI em JSON: <http://localhost:8080/v3/api-docs>. Ambas só existem no perfil `dev`; nos demais ficam desativadas.
+
+Todas as rotas abaixo, exceto as públicas de autenticação e as de saúde, exigem sessão e `ROLE_USER`. Cada usuário vê e altera só os próprios dados: recurso de outro usuário responde 404, como se não existisse.
 
 | Método | Rota | Descrição |
 |---|---|---|
+| GET | `/api/v1/auth/csrf` | Público. Devolve `{headerName, token}` e cria a sessão |
+| POST | `/api/v1/auth/login` | Público, com CSRF. Corpo `{identifier, password}` (email ou nome de usuário). 200 com o usuário e o novo token CSRF |
+| GET | `/api/v1/auth/me` | Sessão atual (401 sem sessão) |
+| POST | `/api/v1/auth/logout` | Com CSRF. 204, invalida a sessão e expira o cookie |
+| POST | `/api/v1/auth/access-requests` | Público, com CSRF. Pede acesso (202, sem corpo, igual para email novo e já cadastrado) |
+| GET | `/api/v1/admin/access-requests` | `ROLE_ADMIN`. Lista solicitações (`status`, `page`, `size`) |
+| POST | `/api/v1/admin/access-requests/{id}/approve` e `/reject` | `ROLE_ADMIN`. Aprova ou rejeita (422 se não estiver pendente) |
 | POST / GET | `/api/v1/areas` | Criar / listar áreas (paginação e `sortBy=name\|areaHectares`, `direction=asc\|desc`) |
 | GET / PUT / DELETE | `/api/v1/areas/{id}` | Obter / substituir / excluir (422 se houver recomendações) |
 | POST / GET | `/api/v1/crops` | Criar / listar culturas com estágios (`kc` e `rootDepthMm` obrigatórios; ver [Módulo de balanço hídrico](#módulo-de-balanço-hídrico)) |
@@ -118,10 +142,10 @@ Documentação interativa: <http://localhost:8080/swagger-ui.html>. Especificaç
 | GET | `/api/v1/recommendations` | Listar, com filtros `areaId`, `dateFrom` e `dateTo` (ISO, por exemplo `2025-01-01T00:00:00`) |
 | GET | `/api/v1/recommendations/{id}` | Obter uma recomendação |
 | GET | `/api/v1/health` | Sempre 200, com `healthy`/`degraded` e o estado do banco |
-| GET | `/actuator/health` | Para sondas de orquestração: 503 quando o banco está inacessível |
+| GET | `/actuator/health` | Público, para sondas de orquestração: só o status, e 503 quando o banco está inacessível. Os componentes aparecem só para `ROLE_ADMIN` |
 
 - **Paginação:** `page` começa em 0, `size` vai de 1 a 100 (padrão 20). Valores fora disso retornam 400.
-- **Erros:** respostas em `application/problem+json`. Erros de validação trazem `violations[]` com `field` e `message`.
+- **Erros:** respostas em `application/problem+json`. Erros de validação trazem `violations[]` com `field` e `message`. Sem sessão: 401. Papel insuficiente ou token CSRF ausente/inválido: 403. Tentativas de login demais: 429 com `Retry-After`.
 - **Datas:** em UTC.
 
 ## Módulo de balanço hídrico
@@ -502,6 +526,67 @@ ALTER TABLE management_plans ALTER COLUMN sprinkler_rate_mm_h SET NOT NULL;
 DELETE FROM flyway_schema_history WHERE version = '13';
 COMMIT;
 ```
+
+## Autenticação e acesso
+
+Decisões, alternativas e consequências no [ADR-010](docs/adr/ADR-010-autenticacao-por-sessao-e-isolamento-por-usuario.md).
+
+### Fluxo do frontend
+
+1. Ao abrir o app, `GET /api/v1/auth/me`: 200 mostra o app, 401 mostra o login.
+2. Antes do login ou do pedido de acesso, `GET /api/v1/auth/csrf` e guardar o token **em memória** (nunca em `localStorage`).
+3. `POST /api/v1/auth/login` com `{identifier, password}`. Guardar o **token novo** da resposta: ele muda no login. A resposta traz `roles`, que decide se a tela de administração aparece.
+4. Em todo `POST`, `PUT`, `PATCH` e `DELETE`, enviar o cabeçalho `X-CSRF-TOKEN`. Todas as chamadas usam credenciais (`fetch` com `credentials: 'include'`, ou `axios` com `withCredentials: true`).
+5. Em 401, voltar ao login. Em 403 por CSRF, repetir `GET /api/v1/auth/csrf` e tentar uma vez.
+6. Logout: `POST /api/v1/auth/logout`, descartar o token e voltar ao login.
+
+A sessão dura 30 minutos de inatividade e não há "manter conectado". Quem não tem conta pede acesso em `POST /api/v1/auth/access-requests` (nome completo, email, sexo `Masculino` ou `Feminino`, telefone brasileiro com DDD e senha de 8 a 72 bytes). Um administrador aprova ou rejeita, e **avisa a pessoa por fora do sistema** (não há envio de email), usando o telefone da lista. O nome de usuário é gerado (`primeiro.ultimo`, com sufixo numérico se já existir) e aparece em `me` e na lista do administrador. A pessoa entra com o email.
+
+### Primeiro administrador e redefinição de senha
+
+Na inicialização, se a conta `agrofluxo_adm` não existe, a aplicação a cria como administrador com `AGROFLUXO_ADMIN_EMAIL` e `AGROFLUXO_ADMIN_PASSWORD`. Sem valor padrão: faltando uma das variáveis, ou com valor inválido, a aplicação **não inicia** e a mensagem cita a variável (nunca a senha). Se a conta já existe, nada é alterado e as variáveis são ignoradas, então reiniciar é seguro.
+
+Para **redefinir a senha** do administrador, inicie **uma vez** com `AGROFLUXO_ADMIN_PASSWORD_RESET=true` e a nova senha em `AGROFLUXO_ADMIN_PASSWORD`, e depois remova a variável. Isso troca só a senha (email, situação e papéis não mudam) e deixa um aviso no log, sem a senha. Não há troca de senha para usuários comuns nesta etapa. Não grave email nem senha no repositório: o `.env` está no `.gitignore`.
+
+### CORS, cookie e `SameSite` por ambiente
+
+| Ambiente | Frontend e API | `SameSite` | `Secure` | Origens (CORS) |
+|---|---|---|---|---|
+| Local (`dev`) | `localhost:5173` e `localhost:8080` (mesmo site) | `Lax` | não (HTTP) | `http://localhost:5173` (padrão do perfil) |
+| Implantação, mesmo site (`app.exemplo.com` e `api.exemplo.com`) | HTTPS | `Lax` (preferido) | sim | `AGROFLUXO_CORS_ALLOWED_ORIGINS=https://app.exemplo.com` |
+| Implantação, sites diferentes | HTTPS | `None` (`AGROFLUXO_SESSION_SAMESITE=none`) | sim | a origem do frontend |
+
+Em sites diferentes, navegadores que bloqueiam cookies de terceiros (Safari, Firefox em modo estrito, Chrome com bloqueio ativado) podem impedir a sessão. Isso só vale com decisão explícita. Fora do perfil `dev`, a aplicação exige HTTPS e envia `Strict-Transport-Security`. Atrás de proxy reverso confiável, defina `AGROFLUXO_FORWARD_HEADERS_STRATEGY=framework` (e `AGROFLUXO_TRUSTED_PROXY=true` para o limitador ler `X-Forwarded-For`). O limite de tentativas de login (padrão: 5 falhas por par identificador + IP e 20 por IP em 15 minutos, bloqueio de 15 minutos) se ajusta em `app.security.login-throttle.*`. A sessão e o limitador ficam em memória: valem para **uma** instância.
+
+### Migrações V14, V15 e V16 e rollback manual
+
+| Migração | O que faz | Dados |
+|---|---|---|
+| `V14__accounts.sql` | Cria `accounts` e `account_roles`, o índice único de `username` e o índice parcial de `email` (só pendentes e aprovadas). | Só DDL. |
+| `V15__accounts_admin_without_contact.sql` | Torna `phone` e `gender` anuláveis (o administrador não os tem). | Só DDL. |
+| `V16__owner_id_on_business_entities.sql` | Cria `owner_id` `NOT NULL` com chave estrangeira e índice em `areas`, `crops` e `soil_profiles`. | **Falha se as tabelas tiverem linhas**, pois não há adoção de registros antigos. |
+
+Se a V16 falhar por causa de dados locais fictícios, recrie o banco (`docker compose down -v`). Para reverter, pare a aplicação, faça backup e aplique **na ordem inversa** (V16, V15, V14). As migrações não têm undo.
+
+```sql
+BEGIN;
+-- V16 (as chaves estrangeiras e os índices saem junto com as colunas)
+ALTER TABLE areas DROP COLUMN owner_id;
+ALTER TABLE crops DROP COLUMN owner_id;
+ALTER TABLE soil_profiles DROP COLUMN owner_id;
+DELETE FROM flyway_schema_history WHERE version = '16';
+-- V15: só funciona se nenhuma conta tiver telefone ou sexo nulos (o administrador inicial tem)
+ALTER TABLE accounts ALTER COLUMN phone SET NOT NULL, ALTER COLUMN gender SET NOT NULL;
+DELETE FROM flyway_schema_history WHERE version = '15';
+-- V14
+DROP TABLE account_roles;
+DROP TABLE accounts;
+DELETE FROM flyway_schema_history WHERE version = '14';
+COMMIT;
+```
+
+Se o administrador inicial já foi criado, apague a conta dele (`DELETE FROM accounts WHERE username = 'agrofluxo_adm'`, depois de `DELETE FROM account_roles`) antes do passo da V15, ou pule a V15 e a V14 e reverta só a V16.
+
 ## Estrutura do projeto
 
 ```
@@ -515,11 +600,12 @@ src/main/java/com/irrigation
 ├── infrastructure    # adaptadores
 │   ├── persistence   #   entidades JPA, repositórios e mappers manuais
 │   ├── health        #   verificação do banco
-│   └── config        #   JPA, motor de cálculo, Clock
-└── presentation      # controllers REST, DTOs de transporte (MapStruct) e tratamento de erros
+│   ├── security      #   usuário e conta autenticados, `CurrentUser`, provedor de autenticação
+│   └── config        #   JPA, motor de cálculo, Clock, senha e administrador inicial
+└── presentation      # controllers REST, DTOs de transporte (MapStruct), segurança web e tratamento de erros
 
 src/main/resources
-├── db/migration      # migrações Flyway (V1 a V3 base, V4 a V6 balanço hídrico, V7 intervalo mínimo de rega, V8 renomeação IM e DH)
+├── db/migration      # migrações Flyway (V1 a V3 base, V4 a V6 balanço hídrico, V7 intervalo mínimo de rega, V8 renomeação IM e DH, V9 a V13 pivô e planos, V14 a V16 contas e proprietário)
 ├── application.yml   # configuração base (lê as variáveis de ambiente)
 └── logback-*.xml     # log JSON (padrão) e legível (perfil dev)
 
@@ -531,4 +617,4 @@ As camadas dependem apenas das camadas internas, o que é verificado por ArchUni
 
 ## Decisões de arquitetura
 
-As decisões principais estão em [`docs/adr`](docs/adr/README.md): separação entre os modelos de domínio e de persistência, motor de cálculo extensível, monólito modular, Problem Details, testes baseados em propriedades, balanço hídrico fora do motor, renomeação IR/IM e I/DH, tempo de irrigação do pivô por tabela (ADR-008) e cadeia independente por plano com plano ativo por flag (ADR-009). A especificação completa (requisitos, design e tarefas) está em `.kiro/specs/irrigation-management-backend/`.
+As decisões principais estão em [`docs/adr`](docs/adr/README.md): separação entre os modelos de domínio e de persistência, motor de cálculo extensível, monólito modular, Problem Details, testes baseados em propriedades, balanço hídrico fora do motor, renomeação IR/IM e I/DH, tempo de irrigação do pivô por tabela (ADR-008) cadeia independente por plano com plano ativo por flag (ADR-009) e autenticação por sessão com isolamento de dados por usuário (ADR-010). A especificação completa (requisitos, design e tarefas) está em `.kiro/specs/irrigation-management-backend/`.

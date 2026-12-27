@@ -3,6 +3,7 @@ package com.irrigation.infrastructure.persistence.repository;
 import com.irrigation.domain.model.SoilProfile;
 import com.irrigation.domain.repository.PageRequest;
 import com.irrigation.domain.repository.SoilProfileRepository;
+import com.irrigation.infrastructure.persistence.entity.SoilProfileEntity;
 import com.irrigation.infrastructure.persistence.mapper.SoilProfilePersistenceMapper;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
@@ -28,20 +29,22 @@ public class SoilProfileRepositoryAdapter implements SoilProfileRepository {
     }
 
     @Override
-    public SoilProfile save(SoilProfile soilProfile) {
-        return mapper.toDomain(jpa.save(mapper.toEntity(soilProfile)));
+    public SoilProfile save(SoilProfile soilProfile, UUID ownerId) {
+        SoilProfileEntity entity = mapper.toEntity(soilProfile);
+        entity.setOwnerId(ownerId);
+        return mapper.toDomain(jpa.save(entity));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SoilProfile> findById(UUID id) {
-        return jpa.findById(id).map(mapper::toDomain);
+    public Optional<SoilProfile> findByIdAndOwner(UUID id, UUID ownerId) {
+        return jpa.findByIdAndOwnerId(id, ownerId).map(mapper::toDomain);
     }
 
     @Override
-    public void deleteById(UUID id) {
+    public void deleteByIdAndOwner(UUID id, UUID ownerId) {
         try {
-            jpa.deleteById(id);
+            jpa.findByIdAndOwnerId(id, ownerId).ifPresent(jpa::delete);
             jpa.flush();
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             RuntimeException translated = ForeignKeyViolationTranslator.translate(e, "o perfil de solo", id);
@@ -51,21 +54,22 @@ public class SoilProfileRepositoryAdapter implements SoilProfileRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsById(UUID id) {
-        return jpa.existsById(id);
+    public boolean existsByIdAndOwner(UUID id, UUID ownerId) {
+        return jpa.existsByIdAndOwnerId(id, ownerId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<SoilProfile> findAll(PageRequest pageRequest) {
+    public List<SoilProfile> findAllByOwner(UUID ownerId, PageRequest pageRequest) {
         Sort sort = Sort.by(Sort.Direction.ASC, "soilType").and(Sort.by(Sort.Direction.ASC, "id"));
-        return jpa.findAll(org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(), sort))
+        return jpa.findByOwnerId(ownerId,
+                        org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(), sort))
                 .getContent().stream().map(mapper::toDomain).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public long count() {
-        return jpa.count();
+    public long countByOwner(UUID ownerId) {
+        return jpa.countByOwnerId(ownerId);
     }
 }

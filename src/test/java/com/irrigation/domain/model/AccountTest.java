@@ -153,4 +153,39 @@ class AccountTest {
         assertThat(admin.hasRole(AccountRole.ADMIN)).isTrue();
         assertThat(admin.hasRole(AccountRole.USER)).isTrue();
     }
-}
+
+    @Test
+    void administratorFactoryCreatesApprovedAccountWithoutPhoneAndGender() {
+        Account admin = Account.administrator(UUID.randomUUID(), "Administrador Agrofluxo",
+                EmailAddress.of("adm@example.com"), "{bcrypt}hash", NOW);
+
+        assertThat(admin.getUsername().value()).isEqualTo("agrofluxo_adm");
+        assertThat(admin.canAuthenticate()).isTrue();
+        assertThat(admin.hasRole(AccountRole.ADMIN)).isTrue();
+        assertThat(admin.hasRole(AccountRole.USER)).isTrue();
+        assertThat(admin.getPhone()).isNull();
+        assertThat(admin.getGender()).isNull();
+    }
+
+    @Test
+    void phoneAndGenderAreRequiredForNonAdminAccounts() {
+        assertThatThrownBy(() -> new Account(UUID.randomUUID(), "Luiz Campos", EmailAddress.of("l@example.com"), null,
+                Gender.MALE, Username.of("luiz.campos"), "h", AccountStatus.PENDING, Set.of(AccountRole.USER), null,
+                null, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Account(UUID.randomUUID(), "Luiz Campos", EmailAddress.of("l@example.com"),
+                PhoneNumber.of("11912345678"), null, Username.of("luiz.campos"), "h", AccountStatus.PENDING,
+                Set.of(AccountRole.USER), null, null, null)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void replacePasswordHashOnlyForApprovedAccountsAndKeepsTheOldHashOnError() {
+        Account admin = Account.administrator(UUID.randomUUID(), "Administrador Agrofluxo",
+                EmailAddress.of("adm@example.com"), "{bcrypt}antigo", NOW);
+
+        admin.replacePasswordHash("{bcrypt}novo");
+        assertThat(admin.getPasswordHash()).isEqualTo("{bcrypt}novo");
+
+        assertThatThrownBy(() -> admin.replacePasswordHash(" ")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(admin.getPasswordHash()).isEqualTo("{bcrypt}novo");
+        assertThatThrownBy(() -> pending().replacePasswordHash("{bcrypt}x")).isInstanceOf(BusinessRuleException.class);
+    }}

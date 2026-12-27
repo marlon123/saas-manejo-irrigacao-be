@@ -1,5 +1,7 @@
 package com.irrigation.application;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.AreaOutput;
 import com.irrigation.application.dto.CalculateRecommendationInput;
 import com.irrigation.application.dto.CalculationParameters;
@@ -75,10 +77,10 @@ class ServicePropertiesTest {
     void recommendationIsACompleteSnapshotThatLaterMethodologiesDoNotChange(@ForAll("etoValues") BigDecimal eto) {
         InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
-        Area area = areas.save(TestData.area());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         CalculationEngine engine = new CalculationEngine();
         engine.register(new FakeCalculationMethod("m1", "1.0", new CalculationResult(bd("10"), bd("100"), bd("1"))));
-        RecommendationService service = new RecommendationService(engine, recommendations, areas, CLOCK);
+        RecommendationService service = new RecommendationService(engine, recommendations, areas, CLOCK, TestUsers.currentUser());
 
         CalculationParameters base = TestData.calculationParameters();
         CalculationParameters params = new CalculationParameters(eto, base.kc(), base.etc(),
@@ -131,7 +133,11 @@ class ServicePropertiesTest {
     void filtersReturnOnlyMatchingRecommendationsOrAnEmptyPage(@ForAll("scenarios") Scenario scenario) {
         InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
-        RecommendationService service = new RecommendationService(new CalculationEngine(), recommendations, areas, CLOCK);
+        RecommendationService service = new RecommendationService(new CalculationEngine(), recommendations, areas, CLOCK, TestUsers.currentUser());
+        // a recomendação herda o proprietário pela área: as áreas do cenário pertencem ao usuário do serviço
+        for (UUID areaId : AREA_IDS) {
+            areas.save(TestData.area(areaId, "Talhão", "10.50"), TestUsers.USER.getId());
+        }
         Set<UUID> allIds = new HashSet<>();
         for (int[] r : scenario.recommendations()) {
             Recommendation saved = recommendations.save(
@@ -190,19 +196,19 @@ class ServicePropertiesTest {
     void anAreaReferencedByARecommendationCannotBeDeleted(@ForAll boolean referenced) {
         InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
-        AreaService service = new AreaService(areas);
-        Area area = areas.save(TestData.area());
+        AreaService service = new AreaService(areas, TestUsers.currentUser());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         if (referenced) {
             recommendations.save(TestData.recommendation(area.getId(), BASE));
         }
 
         if (referenced) {
             assertThatThrownBy(() -> service.delete(area.getId())).isInstanceOf(BusinessRuleException.class);
-            assertThat(areas.existsById(area.getId())).isTrue();
+            assertThat(areas.existsByIdAndOwner(area.getId(), TestUsers.USER.getId())).isTrue();
             assertThat(recommendations.count()).isEqualTo(1);
         } else {
             service.delete(area.getId());
-            assertThat(areas.existsById(area.getId())).isFalse();
+            assertThat(areas.existsByIdAndOwner(area.getId(), TestUsers.USER.getId())).isFalse();
         }
     }
 
@@ -247,9 +253,9 @@ class ServicePropertiesTest {
         InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
         for (int i = 0; i < areaCount; i++) {
-            areas.save(TestData.area(UUID.randomUUID(), "Área " + i, "1.00"));
+            areas.save(TestData.area(UUID.randomUUID(), "Área " + i, "1.00"), TestUsers.USER.getId());
         }
-        AreaService service = new AreaService(areas);
+        AreaService service = new AreaService(areas, TestUsers.currentUser());
 
         var result = service.list(page, size, null, null);
 
@@ -284,9 +290,9 @@ class ServicePropertiesTest {
         InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
         for (int i = 0; i < sizes.size(); i++) {
-            areas.save(TestData.area(UUID.randomUUID(), "Área " + (char) ('A' + i), sizes.get(i).toPlainString()));
+            areas.save(TestData.area(UUID.randomUUID(), "Área " + (char) ('A' + i), sizes.get(i).toPlainString()), TestUsers.USER.getId());
         }
-        AreaService service = new AreaService(areas);
+        AreaService service = new AreaService(areas, TestUsers.currentUser());
         String direction = descending ? "desc" : "asc";
 
         if (sortBy.equals("name") || sortBy.equals("areaHectares")) {

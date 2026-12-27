@@ -1,5 +1,9 @@
 package com.irrigation.application.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManagementPlanInput;
 import com.irrigation.application.dto.ManagementPlanOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -106,9 +110,9 @@ class ManagementPlanIrrigationSystemPropertyTest {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
             CropRepository crops = mock(CropRepository.class);
             SoilProfileRepository soils = mock(SoilProfileRepository.class);
-            when(crops.existsById(any())).thenReturn(true);
-            when(soils.existsById(any())).thenReturn(true);
-            return new Fixture(plans, areas, new ManagementPlanService(plans, areas, crops, soils));
+            when(crops.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+            when(soils.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+            return new Fixture(plans, areas, new ManagementPlanService(plans, areas, crops, soils, TestUsers.currentUser()));
         }
     }
 
@@ -134,7 +138,7 @@ class ManagementPlanIrrigationSystemPropertyTest {
     void createReportsIrrigationSystemViolationIffInvalidAlongsideOtherViolations(@ForAll("cases") Case c) {
         Fixture fx = Fixture.create();
         UUID areaId = UUID.randomUUID();
-        fx.areas().save(TestData.area(areaId, "TalhÃ£o", "10.50"));
+        fx.areas().save(TestData.area(areaId, "TalhÃ£o", "10.50"), TestUsers.USER.getId());
         Set<String> expected = c.expected();
 
         if (expected.isEmpty()) {
@@ -158,7 +162,7 @@ class ManagementPlanIrrigationSystemPropertyTest {
     void updateReportsIrrigationSystemViolationIffInvalidAndKeepsStoredPlan(@ForAll("cases") Case c) {
         Fixture fx = Fixture.create();
         UUID areaId = UUID.randomUUID();
-        fx.areas().save(TestData.area(areaId, "TalhÃ£o", "10.50"));
+        fx.areas().save(TestData.area(areaId, "TalhÃ£o", "10.50"), TestUsers.USER.getId());
         ManagementPlanOutput seeded = fx.service().create(areaId,
                 TestData.managementPlanInput(UUID.randomUUID(), UUID.randomUUID(), START));
         ManagementPlan before = fx.plans().findById(seeded.id()).orElseThrow();

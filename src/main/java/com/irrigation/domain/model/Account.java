@@ -43,8 +43,9 @@ public class Account {
     private Instant decidedAt;
     private UUID decidedBy;
     private String rejectionReason;
+    private final Instant createdAt;
 
-    /** Construtor completo, usado também para reconstituir a conta do banco. */
+    /** Construtor completo sem a data de criação (conta nova: o banco a preenche). */
     public Account(
             UUID id,
             String fullName,
@@ -58,15 +59,37 @@ public class Account {
             Instant decidedAt,
             UUID decidedBy,
             String rejectionReason) {
+        this(id, fullName, email, phone, gender, username, passwordHash, status, roles, decidedAt, decidedBy,
+                rejectionReason, null);
+    }
+
+    /** Construtor completo, usado para reconstituir a conta do banco. {@code createdAt} é nulo numa conta nova. */
+    public Account(
+            UUID id,
+            String fullName,
+            EmailAddress email,
+            PhoneNumber phone,
+            Gender gender,
+            Username username,
+            String passwordHash,
+            AccountStatus status,
+            Set<AccountRole> roles,
+            Instant decidedAt,
+            UUID decidedBy,
+            String rejectionReason,
+            Instant createdAt) {
 
         this.id = Objects.requireNonNull(id, "id não pode ser nulo");
-        this.fullName = requireFullName(fullName);
+        this.createdAt = createdAt;
+        this.fullName = normalizeFullName(fullName);
         this.email = Objects.requireNonNull(email, "email é obrigatório");
-        this.phone = Objects.requireNonNull(phone, "telefone é obrigatório");
-        this.gender = Objects.requireNonNull(gender, "sexo é obrigatório");
         this.username = Objects.requireNonNull(username, "nome de usuário é obrigatório");
         this.status = Objects.requireNonNull(status, "situação é obrigatória");
         this.roles = requireRoles(roles);
+        // Só o administrador provisionado na inicialização pode não ter telefone e sexo (Req 6.1)
+        boolean administrator = this.roles.contains(AccountRole.ADMIN);
+        this.phone = administrator ? phone : Objects.requireNonNull(phone, "telefone é obrigatório");
+        this.gender = administrator ? gender : Objects.requireNonNull(gender, "sexo é obrigatório");
         this.passwordHash = passwordHash;
         this.decidedAt = decidedAt;
         this.decidedBy = decidedBy;
@@ -85,6 +108,31 @@ public class Account {
             String passwordHash) {
         return new Account(id, fullName, email, phone, gender, username, passwordHash,
                 AccountStatus.PENDING, Set.of(AccountRole.USER), null, null, null);
+    }
+
+    /**
+     * Conta do primeiro administrador (Req 6.1): {@code APPROVED}, papéis {@code ADMIN} e {@code USER}, sem
+     * telefone nem sexo. O nome de usuário é o reservado {@link Username#RESERVED_ADMIN}.
+     */
+    public static Account administrator(UUID id, String fullName, EmailAddress email, String passwordHash,
+                                        Instant approvedAt) {
+        return new Account(id, fullName, email, null, null, Username.of(Username.RESERVED_ADMIN), passwordHash,
+                AccountStatus.APPROVED, Set.of(AccountRole.USER, AccountRole.ADMIN), approvedAt, null, null);
+    }
+
+    /** Troca o hash da senha de uma conta aprovada (redefinição explícita do administrador, Req 6.4). */
+    public void replacePasswordHash(String newPasswordHash) {
+        if (status != AccountStatus.APPROVED) {
+            throw new BusinessRuleException("Só a senha de uma conta aprovada pode ser trocada");
+        }
+        String previous = this.passwordHash;
+        this.passwordHash = newPasswordHash;
+        try {
+            checkConsistency();
+        } catch (IllegalArgumentException e) {
+            this.passwordHash = previous;
+            throw e;
+        }
     }
 
     /** Aprova uma solicitação pendente. Qualquer outra situação é regra de negócio violada (422, Req 2.8). */
@@ -155,7 +203,8 @@ public class Account {
         }
     }
 
-    private static String requireFullName(String fullName) {
+    /** Tira espaços sobrando e confere tamanho e a presença de nome e sobrenome (Req 2.3). */
+    public static String normalizeFullName(String fullName) {
         Objects.requireNonNull(fullName, "nome completo é obrigatório");
         String normalized = fullName.strip().replaceAll("\\s+", " ");
         if (normalized.isEmpty()) {
@@ -197,4 +246,6 @@ public class Account {
     public Instant getDecidedAt() { return decidedAt; }
     public UUID getDecidedBy() { return decidedBy; }
     public String getRejectionReason() { return rejectionReason; }
+    /** Data de criação gravada pelo banco; nula numa conta que ainda não foi lida de lá. */
+    public Instant getCreatedAt() { return createdAt; }
 }

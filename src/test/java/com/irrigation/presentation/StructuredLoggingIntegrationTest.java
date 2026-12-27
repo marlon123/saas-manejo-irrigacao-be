@@ -1,5 +1,7 @@
 package com.irrigation.presentation;
 
+import com.irrigation.support.TestUsers;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.irrigation.domain.repository.AreaRepository;
@@ -70,7 +72,7 @@ class StructuredLoggingIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void rejectedRequestsLogAWarnWithTheExceptionDetails(CapturedOutput output) throws Exception {
-        UUID areaId = areas.save(TestData.area()).getId();
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
         recommendations.save(TestData.recommendation(areaId, LocalDateTime.of(2025, 1, 1, 0, 0)));
 
         mvc.perform(delete("/api/v1/areas/" + areaId)).andExpect(status().isUnprocessableEntity());

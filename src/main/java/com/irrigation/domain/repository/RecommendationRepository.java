@@ -10,33 +10,36 @@ import java.util.UUID;
 /**
  * Porta de repositório para agregados {@link Recommendation}.
  * Implementada pela camada de infraestrutura com Spring Data JPA.
+ *
+ * <p>A recomendação herda o proprietário pela área (Req 3.4). Toda consulta recebe o proprietário e devolve só
+ * recomendações de áreas dele (Req 3.3).
  */
 public interface RecommendationRepository {
 
+    /** Grava a recomendação. Quem chama já confirmou que a área é do usuário. */
     Recommendation save(Recommendation recommendation);
 
-    Optional<Recommendation> findById(UUID id);
+    Optional<Recommendation> findByIdAndOwner(UUID id, UUID ownerId);
 
     /**
      * Filtra recomendações por área. (Req 5.2)
      */
-    List<Recommendation> findByArea(UUID areaId, PageRequest pageRequest);
+    List<Recommendation> findByArea(UUID ownerId, UUID areaId, PageRequest pageRequest);
 
-    long countByArea(UUID areaId);
+    long countByArea(UUID ownerId, UUID areaId);
 
     /**
      * Filtra recomendações por intervalo de datas. (Req 5.3)
      */
-    List<Recommendation> findByDateRange(LocalDateTime from, LocalDateTime to, PageRequest pageRequest);
+    List<Recommendation> findByDateRange(UUID ownerId, LocalDateTime from, LocalDateTime to, PageRequest pageRequest);
 
-    long countByDateRange(LocalDateTime from, LocalDateTime to);
+    long countByDateRange(UUID ownerId, LocalDateTime from, LocalDateTime to);
 
     /**
      * Filtra recomendações por área e intervalo de datas. (Req 5.4)
      */
-    List<Recommendation> findByAreaAndDateRange(UUID areaId, LocalDateTime from, LocalDateTime to, PageRequest pageRequest);
+    List<Recommendation> findByAreaAndDateRange(
+            UUID ownerId, UUID areaId, LocalDateTime from, LocalDateTime to, PageRequest pageRequest);
 
-    long countByAreaAndDateRange(UUID areaId, LocalDateTime from, LocalDateTime to);
-
-    long count();
+    long countByAreaAndDateRange(UUID ownerId, UUID areaId, LocalDateTime from, LocalDateTime to);
 }

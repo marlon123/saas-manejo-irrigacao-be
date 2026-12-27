@@ -1,6 +1,8 @@
 package com.irrigation.presentation.advice;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
+import com.irrigation.application.auth.NotAuthenticatedException;
+import com.irrigation.application.auth.TooManyLoginAttemptsException;
 import com.irrigation.application.validation.FieldViolation;
 import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.calculation.exception.DuplicateMethodologyException;
@@ -23,6 +25,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -54,6 +58,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     static final String TITLE_NOT_FOUND = "Recurso não encontrado";
     static final String TITLE_BUSINESS_RULE = "Violação de regra de negócio";
     static final String TITLE_CONFLICT = "Conflito";
+    static final String TITLE_UNAUTHENTICATED = "Não autenticado";
+    static final String DETAIL_UNAUTHENTICATED = "Credenciais inválidas ou autenticação necessária.";
+    static final String TITLE_FORBIDDEN = "Acesso negado";
+    static final String DETAIL_FORBIDDEN = "Você não tem permissão para esta operação.";
+    static final String TITLE_TOO_MANY_REQUESTS = "Muitas tentativas";
     static final String TITLE_UNEXPECTED = "Erro interno do servidor";
     static final String DETAIL_UNEXPECTED = "Ocorreu um erro inesperado. Tente novamente mais tarde.";
 
@@ -166,6 +175,45 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Object> handleConflict(ConflictException ex) {
         return problem(ex, HttpStatus.CONFLICT, TITLE_CONFLICT, ex.getMessage(), null);
+    }
+
+    // ------------------------------------------------------------ 401, 403 e 429 (Req 1.6, 5)
+
+    /**
+     * Falha de autenticação (login inválido ou exceção de segurança que chegou ao MVC). Mensagem genérica e
+     * igual para todos os casos, para não revelar se a conta existe. Sem stack trace no log.
+     */
+    @ExceptionHandler({AuthenticationException.class, NotAuthenticatedException.class})
+    public ResponseEntity<Object> handleUnauthenticated(RuntimeException ex) {
+        log.warn("Autenticação recusada [{}]", ex.getClass().getSimpleName());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, DETAIL_UNAUTHENTICATED);
+        problem.setTitle(TITLE_UNAUTHENTICATED);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    }
+
+    /** Papel insuficiente que chegou ao MVC. Sem isso, o handler de {@code Exception} responderia 500. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex) {
+        log.warn("Acesso negado [{}]", ex.getClass().getSimpleName());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, DETAIL_FORBIDDEN);
+        problem.setTitle(TITLE_FORBIDDEN);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    }
+
+    /** Login bloqueado por tentativas demais, com {@code Retry-After} em segundos. */
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    public ResponseEntity<Object> handleTooManyLoginAttempts(TooManyLoginAttemptsException ex) {
+        log.warn("Login bloqueado por tentativas demais; nova tentativa em {} s", seconds(ex));
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        problem.setTitle(TITLE_TOO_MANY_REQUESTS);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds(ex)))
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    }
+
+    private static long seconds(TooManyLoginAttemptsException ex) {
+        long seconds = ex.getRetryAfter().toSeconds();
+        return ex.getRetryAfter().minusSeconds(seconds).isZero() ? Math.max(seconds, 1) : seconds + 1;
     }
 
     // ------------------------------------------------------------------ 500

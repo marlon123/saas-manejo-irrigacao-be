@@ -22,7 +22,7 @@ public class AccountPersistenceMapper {
                 entity.getId(),
                 entity.getFullName(),
                 new EmailAddress(entity.getEmail()),
-                new PhoneNumber(entity.getPhone()),
+                entity.getPhone() != null ? new PhoneNumber(entity.getPhone()) : null,
                 entity.getGender(),
                 new Username(entity.getUsername()),
                 entity.getPasswordHash(),
@@ -30,7 +30,8 @@ public class AccountPersistenceMapper {
                 entity.getRoles(),
                 entity.getDecidedAt() != null ? entity.getDecidedAt().toInstant(ZoneOffset.UTC) : null,
                 entity.getDecidedBy(),
-                entity.getRejectionReason());
+                entity.getRejectionReason(),
+                entity.getCreatedAt() != null ? entity.getCreatedAt().toInstant(ZoneOffset.UTC) : null);
     }
 
     public AccountEntity toEntity(Account account) {
@@ -38,7 +39,7 @@ public class AccountPersistenceMapper {
         entity.setId(account.getId());
         entity.setFullName(account.getFullName());
         entity.setEmail(account.getEmail().value());
-        entity.setPhone(account.getPhone().digits());
+        entity.setPhone(account.getPhone() != null ? account.getPhone().digits() : null);
         entity.setGender(account.getGender());
         entity.setUsername(account.getUsername().value());
         entity.setPasswordHash(account.getPasswordHash());

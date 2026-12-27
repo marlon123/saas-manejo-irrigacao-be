@@ -1,5 +1,10 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.FixedCurrentUserConfig;
+import org.springframework.context.annotation.Import;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.ReprocessWaterBalanceInput;
 import com.irrigation.application.dto.WaterBalanceOutput;
@@ -56,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * (b) falhar no N-ésimo insert, com um erro qualquer ou com uma violação real de constraint do banco,
  * depois que {@code markNotCurrent} e os inserts anteriores já foram executados na mesma transação.
  */
+@Import(FixedCurrentUserConfig.class)
 class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
 
     private static final int DAYS = 3;
@@ -232,9 +238,9 @@ class WaterBalanceConcurrencyIntegrationTest extends PostgresIntegrationTest {
 
     /** Área do Cenário A com meteorologia e Irrigação Manual (inclusive zero) dos {@link #DAYS} primeiros dias. */
     private UUID newScenarioArea() {
-        Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"));
-        SoilProfile soil = soilProfiles.save(TestData.scenarioSoilProfile());
-        Crop crop = crops.save(TestData.scenarioCrop());
+        Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"), TestUsers.USER.getId());
+        SoilProfile soil = soilProfiles.save(TestData.scenarioSoilProfile(), TestUsers.USER.getId());
+        Crop crop = crops.save(TestData.scenarioCrop(), TestUsers.USER.getId());
         ManagementPlan plan = plans.save(TestData.scenarioPlan(area.getId(), crop.getId(), soil.getId()));
         assertThat(plan.getStartDate()).isEqualTo(TestData.scenarioDate(1));
         TestData.scenarioWeather(area.getId(), DAYS).forEach(weathers::upsert);

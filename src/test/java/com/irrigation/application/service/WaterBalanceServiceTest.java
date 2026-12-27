@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.CENTER_PIVOT;
 import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
 
@@ -178,7 +180,7 @@ class WaterBalanceServiceTest {
     @DisplayName("Req 7.6: área sem plano de manejo é 422, sem gravar")
     void areaWithoutPlanIsUnprocessable() {
         UUID otherArea = UUID.randomUUID();
-        h.areas.save(TestData.area(otherArea, "Sem plano", "5.00"));
+        h.areas.save(TestData.area(otherArea, "Sem plano", "5.00"), TestUsers.USER.getId());
 
         assertThatThrownBy(() -> h.service.calculate(otherArea, request(1)))
                 .isInstanceOf(BusinessRuleException.class)
@@ -762,11 +764,11 @@ class WaterBalanceServiceTest {
             types.add(null);
             for (IrrigationSystemType type : types) {
                 WaterBalanceServiceHarness other = WaterBalanceServiceHarness.scenarioA(7, system);
-                Area area = other.areas.findById(other.areaId).orElseThrow();
+                Area area = other.areas.findByIdAndOwner(other.areaId, TestUsers.USER.getId()).orElseThrow();
                 area.update(area.getName(), area.getAreaHectares(), area.getGeographicLocation(),
                         area.getGeneralCharacteristics(), type, area.getSystemFlowRate(),
                         area.getIrrigationEfficiency());
-                other.areas.save(area);
+                other.areas.save(area, TestUsers.USER.getId());
                 other.calculateDays(7);
                 for (int day = 1; day <= 7; day++) {
                     assertThat(other.current(day).result())
@@ -786,15 +788,15 @@ class WaterBalanceServiceTest {
         }
 
         @Override
-        public Optional<Area> findById(UUID id) {
+        public Optional<Area> findByIdAndOwner(UUID id, UUID ownerId) {
             findByIdCalls++;
-            return super.findById(id);
+            return super.findByIdAndOwner(id, ownerId);
         }
     }
 
     private WaterBalanceService serviceWith(CountingAreaRepository areas) {
         return new WaterBalanceService(areas, h.plans, h.soils, h.crops, h.weather, h.irrigation, h.balances,
-                h.lock, TestData.fixedClock());
+                h.lock, TestData.fixedClock(), TestUsers.currentUser());
     }
 
     @Test
@@ -802,7 +804,7 @@ class WaterBalanceServiceTest {
     void calculateAndReprocessNeverReadTheArea() {
         h = WaterBalanceServiceHarness.scenarioA(3, CENTER_PIVOT);
         CountingAreaRepository counting = new CountingAreaRepository(h.recommendations);
-        counting.save(h.areas.findById(h.areaId).orElseThrow());
+        counting.save(h.areas.findByIdAndOwner(h.areaId, TestUsers.USER.getId()).orElseThrow(), TestUsers.USER.getId());
         WaterBalanceService service = serviceWith(counting);
 
         for (int d = 1; d <= 3; d++) {

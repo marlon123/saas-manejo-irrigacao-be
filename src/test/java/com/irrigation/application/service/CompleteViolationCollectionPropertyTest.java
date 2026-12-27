@@ -1,5 +1,9 @@
 package com.irrigation.application.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.CropInput;
@@ -163,9 +167,9 @@ class CompleteViolationCollectionPropertyTest {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
             CropRepository crops = mock(CropRepository.class);
             SoilProfileRepository soils = mock(SoilProfileRepository.class);
-            when(crops.existsById(any())).thenReturn(true);
-            when(soils.existsById(any())).thenReturn(true);
-            return new PlanFixture(plans, areas, new ManagementPlanService(plans, areas, crops, soils));
+            when(crops.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+            when(soils.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+            return new PlanFixture(plans, areas, new ManagementPlanService(plans, areas, crops, soils, TestUsers.currentUser()));
         }
     }
 
@@ -230,7 +234,7 @@ class CompleteViolationCollectionPropertyTest {
         PlanFixture f = PlanFixture.create();
         UUID areaId = c.input().areaId();
         if (areaId != null) {
-            f.areas().save(TestData.area(areaId, "Talhão", "10.50"));
+            f.areas().save(TestData.area(areaId, "Talhão", "10.50"), TestUsers.USER.getId());
         }
 
         assertExactViolations(() -> f.service().create(areaId, c.input().input()), expected);
@@ -263,7 +267,7 @@ class CompleteViolationCollectionPropertyTest {
         net.jqwik.api.Assume.that(!c.expected().isEmpty());
         PlanFixture f = PlanFixture.create();
         UUID realArea = UUID.randomUUID();
-        f.areas().save(TestData.area(realArea, "Talhão", "10.50"));
+        f.areas().save(TestData.area(realArea, "Talhão", "10.50"), TestUsers.USER.getId());
         ManagementPlanOutput seeded = f.service().create(realArea,
                 TestData.managementPlanInput(UUID.randomUUID(), UUID.randomUUID(), BASE));
         ManagementPlan before = f.plans().findById(seeded.id()).orElseThrow();
@@ -305,8 +309,8 @@ class CompleteViolationCollectionPropertyTest {
         net.jqwik.api.Assume.that(!c.expected().isEmpty());
         InMemoryDailyWeatherRepository repository = new InMemoryDailyWeatherRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        DailyWeatherService service = new DailyWeatherService(repository, areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+        DailyWeatherService service = new DailyWeatherService(repository, areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         assertExactViolations(() -> service.upsert(areaId, c.input()), c.expected());
 
@@ -336,8 +340,8 @@ class CompleteViolationCollectionPropertyTest {
         net.jqwik.api.Assume.that(!c.expected().isEmpty());
         InMemoryManualIrrigationRepository repository = new InMemoryManualIrrigationRepository();
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        ManualIrrigationService service = new ManualIrrigationService(repository, areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+        ManualIrrigationService service = new ManualIrrigationService(repository, areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         assertExactViolations(() -> service.upsert(areaId, c.input()), c.expected());
 
@@ -385,7 +389,7 @@ class CompleteViolationCollectionPropertyTest {
                     new InMemoryManagementPlanRepository().connectBalances(balances),
                     mock(SoilProfileRepository.class), mock(CropRepository.class),
                     new InMemoryDailyWeatherRepository(), new InMemoryManualIrrigationRepository(),
-                    balances, lock, TestData.fixedClock());
+                    balances, lock, TestData.fixedClock(), TestUsers.currentUser());
             return new CalculationFixture(balances, lock, service);
         }
     }
@@ -436,11 +440,11 @@ class CompleteViolationCollectionPropertyTest {
     void soilProfileReportsExactlyTheInvalidFields(@ForAll("soilInputs") Case<SoilProfileInput> c) {
         net.jqwik.api.Assume.that(!c.expected().isEmpty());
         SoilProfileRepository repository = mock(SoilProfileRepository.class);
-        SoilProfileService service = new SoilProfileService(repository);
+        SoilProfileService service = new SoilProfileService(repository, TestUsers.currentUser());
 
         assertExactViolations(() -> service.create(c.input()), c.expected());
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
         verifyNoMoreInteractions(repository);
     }
 
@@ -498,11 +502,11 @@ class CompleteViolationCollectionPropertyTest {
     void cropReportsExactlyTheInvalidFields(@ForAll("cropInputs") Case<CropInput> c) {
         net.jqwik.api.Assume.that(!c.expected().isEmpty());
         CropRepository repository = mock(CropRepository.class);
-        CropService service = new CropService(repository);
+        CropService service = new CropService(repository, TestUsers.currentUser());
 
         assertExactViolations(() -> service.create(c.input()), c.expected());
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
         verifyNoMoreInteractions(repository);
     }
 }

@@ -1,5 +1,7 @@
 package com.irrigation.infrastructure.persistence.repository;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.domain.exception.BusinessRuleException;
 import com.irrigation.domain.exception.ConflictException;
 import com.irrigation.domain.model.Area;
@@ -75,9 +77,9 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
     }
 
     private Fixture fixture() {
-        Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"));
-        Crop crop = crops.save(TestData.crop());
-        SoilProfile soil = soilProfiles.save(TestData.soilProfile());
+        Area area = areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"), TestUsers.USER.getId());
+        Crop crop = crops.save(TestData.crop(), TestUsers.USER.getId());
+        SoilProfile soil = soilProfiles.save(TestData.soilProfile(), TestUsers.USER.getId());
         ManagementPlan plan = plans.save(TestData.managementPlan(area.getId(), crop.getId(), soil.getId(), DAY));
         return new Fixture(area.getId(), crop.getId(), soil.getId(), plan.getId());
     }
@@ -351,12 +353,12 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         Fixture f = fixture();
         balances.insert(balance(f, DAY, 1, true));
 
-        Throwable error = catchThrowable(() -> areas.deleteById(f.areaId()));
+        Throwable error = catchThrowable(() -> areas.deleteByIdAndOwner(f.areaId(), TestUsers.USER.getId()));
 
         assertThat(error).isInstanceOf(BusinessRuleException.class);
         assertThat(error.getMessage()).contains(f.areaId().toString());
         assertThat(error.getMessage()).containsPattern("balanços hídricos|planos de manejo");
-        assertThat(areas.existsById(f.areaId())).isTrue();
+        assertThat(areas.existsByIdAndOwner(f.areaId(), TestUsers.USER.getId())).isTrue();
         assertThat(count("daily_water_balance")).isEqualTo(1);
     }
 
@@ -365,12 +367,12 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         Fixture f = fixture();
         balances.insert(balance(f, DAY, 1, true));
 
-        Throwable error = catchThrowable(() -> soilProfiles.deleteById(f.soilId()));
+        Throwable error = catchThrowable(() -> soilProfiles.deleteByIdAndOwner(f.soilId(), TestUsers.USER.getId()));
 
         assertThat(error).isInstanceOf(BusinessRuleException.class);
         assertThat(error.getMessage()).contains(f.soilId().toString());
         assertThat(error.getMessage()).containsPattern("balanços hídricos|planos de manejo");
-        assertThat(soilProfiles.findById(f.soilId())).isPresent();
+        assertThat(soilProfiles.findByIdAndOwner(f.soilId(), TestUsers.USER.getId())).isPresent();
     }
 
     @Test
@@ -378,12 +380,12 @@ class DailyWaterBalancePersistenceIntegrationTest extends PostgresIntegrationTes
         Fixture f = fixture();
         balances.insert(balance(f, DAY, 1, true));
 
-        Throwable error = catchThrowable(() -> crops.deleteById(f.cropId()));
+        Throwable error = catchThrowable(() -> crops.deleteByIdAndOwner(f.cropId(), TestUsers.USER.getId()));
 
         assertThat(error).isInstanceOf(BusinessRuleException.class);
         assertThat(error.getMessage()).contains(f.cropId().toString());
         assertThat(error.getMessage()).containsPattern("balanços hídricos|planos de manejo");
-        assertThat(crops.findById(f.cropId())).isPresent();
+        assertThat(crops.findByIdAndOwner(f.cropId(), TestUsers.USER.getId())).isPresent();
     }
 
     /**

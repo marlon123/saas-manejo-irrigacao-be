@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
 
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
@@ -76,8 +78,8 @@ final class WaterBalanceServiceHarness {
         this.balances = balances;
         this.plans = new InMemoryManagementPlanRepository().connectBalances(balances);
         service = new WaterBalanceService(areas, plans, soils, crops, weather, irrigation, balances, lock,
-                TestData.fixedClock());
-        query = new WaterBalanceQueryService(balances, areas);
+                TestData.fixedClock(), TestUsers.currentUser());
+        query = new WaterBalanceQueryService(balances, areas, TestUsers.currentUser());
     }
 
     /** Cenário A: área, solo, cultura e plano (F = 0,50, 6 mm/h), com meteorologia e IM dos {@code days} dias. */
@@ -102,12 +104,12 @@ final class WaterBalanceServiceHarness {
     /** Idem, com o sistema de irrigacao do plano explicito. */
     void registerBase(com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem system) {
         Area area = TestData.area();
-        areas.save(area);
+        areas.save(area, TestUsers.USER.getId());
         areaId = area.getId();
         soil = TestData.scenarioSoilProfile();
-        soils.save(soil);
+        soils.save(soil, TestUsers.USER.getId());
         crop = TestData.scenarioCrop();
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
         plan = TestData.scenarioPlan(areaId, crop.getId(), soil.getId(), system);
         plans.save(plan);
     }
@@ -155,7 +157,7 @@ final class WaterBalanceServiceHarness {
                 wiltingPoint == null ? null : new GravimetricWaterContent(bd(wiltingPoint)),
                 bulkDensity == null ? null : new BulkDensity(bd(bulkDensity)),
                 null, null, null, null, null, null);
-        soils.save(soil);
+        soils.save(soil, TestUsers.USER.getId());
     }
 
     /** Cultura do plano substituída por uma com os campos informados (nulos = ausentes); mesmo id. */
@@ -163,7 +165,7 @@ final class WaterBalanceServiceHarness {
         crop = new Crop(crop.getId(), "Cultura editada", null, 120, List.of(),
                 kc == null ? null : new Kc(bd(kc)),
                 rootDepth == null ? null : new RootDepth(bd(rootDepth)));
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
     }
 
     /** Corrige a ETP e a precipitação do dia (upsert). */
@@ -220,33 +222,33 @@ final class WaterBalanceServiceHarness {
         private final Map<UUID, SoilProfile> store = new LinkedHashMap<>();
 
         @Override
-        public SoilProfile save(SoilProfile soilProfile) {
+        public SoilProfile save(SoilProfile soilProfile, UUID ownerId) {
             store.put(soilProfile.getId(), soilProfile);
             return soilProfile;
         }
 
         @Override
-        public Optional<SoilProfile> findById(UUID id) {
+        public Optional<SoilProfile> findByIdAndOwner(UUID id, UUID ownerId) {
             return Optional.ofNullable(store.get(id));
         }
 
         @Override
-        public void deleteById(UUID id) {
+        public void deleteByIdAndOwner(UUID id, UUID ownerId) {
             store.remove(id);
         }
 
         @Override
-        public boolean existsById(UUID id) {
+        public boolean existsByIdAndOwner(UUID id, UUID ownerId) {
             return store.containsKey(id);
         }
 
         @Override
-        public List<SoilProfile> findAll(PageRequest pageRequest) {
+        public List<SoilProfile> findAllByOwner(UUID ownerId, PageRequest pageRequest) {
             return new ArrayList<>(store.values());
         }
 
         @Override
-        public long count() {
+        public long countByOwner(UUID ownerId) {
             return store.size();
         }
     }
@@ -256,33 +258,33 @@ final class WaterBalanceServiceHarness {
         private final Map<UUID, Crop> store = new LinkedHashMap<>();
 
         @Override
-        public Crop save(Crop crop) {
+        public Crop save(Crop crop, UUID ownerId) {
             store.put(crop.getId(), crop);
             return crop;
         }
 
         @Override
-        public Optional<Crop> findById(UUID id) {
+        public Optional<Crop> findByIdAndOwner(UUID id, UUID ownerId) {
             return Optional.ofNullable(store.get(id));
         }
 
         @Override
-        public void deleteById(UUID id) {
+        public void deleteByIdAndOwner(UUID id, UUID ownerId) {
             store.remove(id);
         }
 
         @Override
-        public boolean existsById(UUID id) {
+        public boolean existsByIdAndOwner(UUID id, UUID ownerId) {
             return store.containsKey(id);
         }
 
         @Override
-        public List<Crop> findAll(PageRequest pageRequest) {
+        public List<Crop> findAllByOwner(UUID ownerId, PageRequest pageRequest) {
             return new ArrayList<>(store.values());
         }
 
         @Override
-        public long count() {
+        public long countByOwner(UUID ownerId) {
             return store.size();
         }
     }

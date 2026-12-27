@@ -1,5 +1,9 @@
 package com.irrigation.application;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.CropInput;
@@ -271,7 +275,7 @@ class RangeLimitsPropertyTest {
             @ForAll("minIrrigationIntervalValues") BigDecimal value) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         InMemoryManagementPlanRepository plans = new InMemoryManagementPlanRepository();
-        Area area = areas.save(TestData.area());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         ManagementPlanService service = planService(plans, areas);
         ManagementPlanInput input = new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(),
                 TestData.TODAY.minusDays(10), java.time.LocalDate.of(2999, 12, 31), bd("0.5"), bd("10"), value, "SPRINKLER", true);
@@ -400,9 +404,9 @@ class RangeLimitsPropertyTest {
         return new Scenario("Área." + field, field, spec(specName), null, ALWAYS, value -> {
             InMemoryRecommendationRepository recommendations = new InMemoryRecommendationRepository();
             InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
-            AreaService service = new AreaService(areas);
+            AreaService service = new AreaService(areas, TestUsers.currentUser());
             AreaInput input = withValue.apply(TestData.areaInput(), value);
-            return attempt(areas::count, () -> service.create(input));
+            return attempt(() -> areas.countByOwner(TestUsers.USER.getId()), () -> service.create(input));
         });
     }
 
@@ -412,8 +416,8 @@ class RangeLimitsPropertyTest {
                                          java.util.function.BiFunction<CropInput, BigDecimal, CropInput> withValue) {
         return new Scenario("Cultura." + field, field, spec(specName), maxScale, ALWAYS, value -> {
             CropRepository repository = mock(CropRepository.class);
-            when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
-            CropService service = new CropService(repository);
+            when(repository.save(any(), any())).thenAnswer(i -> i.getArgument(0));
+            CropService service = new CropService(repository, TestUsers.currentUser());
             CropInput input = withValue.apply(TestData.cropInput(), value);
             return attempt(() -> writes(repository), () -> service.create(input));
         });
@@ -427,8 +431,8 @@ class RangeLimitsPropertyTest {
                                                  SoilProfileInput> withValue) {
         return new Scenario("Solo." + field, field, spec(specName), maxScale, checkable, value -> {
             SoilProfileRepository repository = mock(SoilProfileRepository.class);
-            when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
-            SoilProfileService service = new SoilProfileService(repository);
+            when(repository.save(any(), any())).thenAnswer(i -> i.getArgument(0));
+            SoilProfileService service = new SoilProfileService(repository, TestUsers.currentUser());
             SoilProfileInput input = withValue.apply(TestData.soilProfileInput(), value);
             return attempt(() -> writes(repository), () -> service.create(input));
         });
@@ -458,9 +462,9 @@ class RangeLimitsPropertyTest {
                                                      InMemoryAreaRepository areas) {
         CropRepository crops = mock(CropRepository.class);
         SoilProfileRepository soils = mock(SoilProfileRepository.class);
-        when(crops.existsById(any())).thenReturn(true);
-        when(soils.existsById(any())).thenReturn(true);
-        return new ManagementPlanService(plans, areas, crops, soils);
+        when(crops.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+        when(soils.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+        return new ManagementPlanService(plans, areas, crops, soils, TestUsers.currentUser());
     }
 
     private static Scenario planCreateScenario(String field, String specName, Integer maxScale,
@@ -468,7 +472,7 @@ class RangeLimitsPropertyTest {
         return new Scenario("Plano.criar." + field, field, spec(specName), maxScale, ALWAYS, value -> {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
             InMemoryManagementPlanRepository plans = new InMemoryManagementPlanRepository();
-            Area area = areas.save(TestData.area());
+            Area area = areas.save(TestData.area(), TestUsers.USER.getId());
             ManagementPlanService service = planService(plans, areas);
             PlanValues pv = values.apply(value);
             ManagementPlanInput input = new ManagementPlanInput(UUID.randomUUID(), UUID.randomUUID(),
@@ -482,7 +486,7 @@ class RangeLimitsPropertyTest {
         return new Scenario("Plano.atualizar." + field, field, spec(specName), maxScale, ALWAYS, value -> {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
             InMemoryManagementPlanRepository plans = new InMemoryManagementPlanRepository();
-            Area area = areas.save(TestData.area());
+            Area area = areas.save(TestData.area(), TestUsers.USER.getId());
             ManagementPlan plan = plans.save(TestData.managementPlan(
                     area.getId(), UUID.randomUUID(), UUID.randomUUID(), TestData.TODAY.minusDays(10)));
             ManagementPlanService service = planService(plans, areas);
@@ -503,8 +507,8 @@ class RangeLimitsPropertyTest {
         return new Scenario("Meteorologia." + field, field, spec(specName), 2, ALWAYS, value -> {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
             InMemoryDailyWeatherRepository weather = new InMemoryDailyWeatherRepository();
-            Area area = areas.save(TestData.area());
-            DailyWeatherService service = new DailyWeatherService(weather, areas, TestData.fixedClock());
+            Area area = areas.save(TestData.area(), TestUsers.USER.getId());
+            DailyWeatherService service = new DailyWeatherService(weather, areas, TestData.fixedClock(), TestUsers.currentUser());
             DailyWeatherInput input = inputFactory.apply(value, bd("5.00"));
             return attempt(weather::count, () -> service.upsert(area.getId(), input));
         });
@@ -517,9 +521,9 @@ class RangeLimitsPropertyTest {
                 spec("ManualIrrigationDepth"), 2, ALWAYS, value -> {
             InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
             InMemoryManualIrrigationRepository irrigations = new InMemoryManualIrrigationRepository();
-            Area area = areas.save(TestData.area());
+            Area area = areas.save(TestData.area(), TestUsers.USER.getId());
             ManualIrrigationService service =
-                    new ManualIrrigationService(irrigations, areas, TestData.fixedClock());
+                    new ManualIrrigationService(irrigations, areas, TestData.fixedClock(), TestUsers.currentUser());
             ManualIrrigationInput input = new ManualIrrigationInput(TestData.TODAY.minusDays(1), value);
             return attempt(irrigations::count, () -> service.upsert(area.getId(), input));
         });

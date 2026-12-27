@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.ManagementPlanInput;
 import com.irrigation.application.dto.ManagementPlanOutput;
 import com.irrigation.application.validation.ViolationCollector;
@@ -50,9 +51,12 @@ public class ManagementPlanService {
     private final AreaRepository areas;
     private final CropRepository crops;
     private final SoilProfileRepository soilProfiles;
+    private final CurrentUser currentUser;
 
     public ManagementPlanService(ManagementPlanRepository plans, AreaRepository areas,
-                                 CropRepository crops, SoilProfileRepository soilProfiles) {
+                                 CropRepository crops, SoilProfileRepository soilProfiles,
+                                 CurrentUser currentUser) {
+        this.currentUser = currentUser;
         this.plans = plans;
         this.areas = areas;
         this.crops = crops;
@@ -184,19 +188,19 @@ public class ManagementPlanService {
     }
 
     private void requireArea(UUID id) {
-        if (!areas.existsById(id)) {
+        if (!areas.existsByIdAndOwner(id, currentUser.ownerId())) {
             throw new EntityNotFoundException(AREA, id);
         }
     }
 
     private void requireCrop(UUID id) {
-        if (!crops.existsById(id)) {
+        if (!crops.existsByIdAndOwner(id, currentUser.ownerId())) {
             throw new EntityNotFoundException(CROP, id);
         }
     }
 
     private void requireSoil(UUID id) {
-        if (!soilProfiles.existsById(id)) {
+        if (!soilProfiles.existsByIdAndOwner(id, currentUser.ownerId())) {
             throw new EntityNotFoundException(SOIL, id);
         }
     }

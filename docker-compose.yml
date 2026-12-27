@@ -40,6 +40,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgresql:5432/${POSTGRES_DB:-irrigation_db}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?defina SPRING_DATASOURCE_USERNAME no .env}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?defina SPRING_DATASOURCE_PASSWORD no .env}
+      # Perfil local: HTTP, cookie sem Secure e CORS para http://localhost:5173. Em implantacao real, nao use "dev".
+      SPRING_PROFILES_ACTIVE: dev
+      # Administrador inicial: sem valor padrao. Redefinicao da senha: AGROFLUXO_ADMIN_PASSWORD_RESET=true.
+      AGROFLUXO_ADMIN_EMAIL: ${AGROFLUXO_ADMIN_EMAIL:?defina AGROFLUXO_ADMIN_EMAIL no .env}
+      AGROFLUXO_ADMIN_PASSWORD: ${AGROFLUXO_ADMIN_PASSWORD:?defina AGROFLUXO_ADMIN_PASSWORD no .env}
+      AGROFLUXO_ADMIN_PASSWORD_RESET: ${AGROFLUXO_ADMIN_PASSWORD_RESET:-false}
     ports:
       # Loopback IPv4: sem listener IPv6, "localhost" (::1) é recusado na hora e o cliente
       # cai para 127.0.0.1. Com a porta em todas as interfaces, o Docker Desktop abria um

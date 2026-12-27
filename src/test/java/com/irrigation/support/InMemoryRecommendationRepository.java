@@ -21,6 +21,12 @@ import java.util.stream.Collectors;
 public class InMemoryRecommendationRepository implements RecommendationRepository {
 
     private final List<Recommendation> store = new ArrayList<>();
+    private InMemoryAreaRepository areas;
+
+    /** Liga as áreas, que dizem de quem é cada uma (a recomendação herda o proprietário pela área). */
+    void attachAreas(InMemoryAreaRepository areas) {
+        this.areas = areas;
+    }
 
     @Override
     public Recommendation save(Recommendation recommendation) {
@@ -29,42 +35,47 @@ public class InMemoryRecommendationRepository implements RecommendationRepositor
     }
 
     @Override
-    public Optional<Recommendation> findById(UUID id) {
-        return store.stream().filter(r -> r.getId().equals(id)).findFirst();
+    public Optional<Recommendation> findByIdAndOwner(UUID id, UUID ownerId) {
+        return store.stream().filter(r -> r.getId().equals(id)).filter(ownedBy(ownerId)).findFirst();
     }
 
     @Override
-    public List<Recommendation> findByArea(UUID areaId, PageRequest pageRequest) {
-        return page(r -> r.getAreaId().equals(areaId), pageRequest);
+    public List<Recommendation> findByArea(UUID ownerId, UUID areaId, PageRequest pageRequest) {
+        return page(ownedBy(ownerId).and(r -> r.getAreaId().equals(areaId)), pageRequest);
     }
 
     @Override
-    public long countByArea(UUID areaId) {
-        return count(r -> r.getAreaId().equals(areaId));
+    public long countByArea(UUID ownerId, UUID areaId) {
+        return count(ownedBy(ownerId).and(r -> r.getAreaId().equals(areaId)));
     }
 
     @Override
-    public List<Recommendation> findByDateRange(LocalDateTime from, LocalDateTime to, PageRequest pageRequest) {
-        return page(inRange(from, to), pageRequest);
+    public List<Recommendation> findByDateRange(UUID ownerId, LocalDateTime from, LocalDateTime to,
+                                                PageRequest pageRequest) {
+        return page(ownedBy(ownerId).and(inRange(from, to)), pageRequest);
     }
 
     @Override
-    public long countByDateRange(LocalDateTime from, LocalDateTime to) {
-        return count(inRange(from, to));
+    public long countByDateRange(UUID ownerId, LocalDateTime from, LocalDateTime to) {
+        return count(ownedBy(ownerId).and(inRange(from, to)));
     }
 
     @Override
     public List<Recommendation> findByAreaAndDateRange(
-            UUID areaId, LocalDateTime from, LocalDateTime to, PageRequest pageRequest) {
-        return page(r -> r.getAreaId().equals(areaId) && inRange(from, to).test(r), pageRequest);
+            UUID ownerId, UUID areaId, LocalDateTime from, LocalDateTime to, PageRequest pageRequest) {
+        return page(ownedBy(ownerId).and(r -> r.getAreaId().equals(areaId)).and(inRange(from, to)), pageRequest);
     }
 
     @Override
-    public long countByAreaAndDateRange(UUID areaId, LocalDateTime from, LocalDateTime to) {
-        return count(r -> r.getAreaId().equals(areaId) && inRange(from, to).test(r));
+    public long countByAreaAndDateRange(UUID ownerId, UUID areaId, LocalDateTime from, LocalDateTime to) {
+        return count(ownedBy(ownerId).and(r -> r.getAreaId().equals(areaId)).and(inRange(from, to)));
     }
 
-    @Override
+    private Predicate<Recommendation> ownedBy(UUID ownerId) {
+        return r -> areas != null && ownerId.equals(areas.ownerOf(r.getAreaId()));
+    }
+
+    /** Total de recomendações gravadas, de qualquer proprietário (só para asserções de teste). */
     public long count() {
         return store.size();
     }

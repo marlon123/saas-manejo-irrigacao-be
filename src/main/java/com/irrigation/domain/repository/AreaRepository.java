@@ -9,28 +9,33 @@ import java.util.UUID;
 /**
  * Porta de repositório para agregados {@link Area}.
  * Implementada pela camada de infraestrutura com Spring Data JPA.
+ *
+ * <p>Toda operação é limitada ao proprietário (Req 3.2): uma área de outro usuário se comporta como inexistente.
+ * O proprietário vem sempre da sessão (porta {@code CurrentUser}), nunca do payload.
  */
 public interface AreaRepository {
 
-    Area save(Area area);
+    /**
+     * Grava a área para o proprietário. Na atualização o proprietário gravado não muda.
+     */
+    Area save(Area area, UUID ownerId);
 
-    Optional<Area> findById(UUID id);
+    Optional<Area> findByIdAndOwner(UUID id, UUID ownerId);
 
-    void deleteById(UUID id);
+    /** Exclui a área do proprietário; não faz nada se ela não for dele. */
+    void deleteByIdAndOwner(UUID id, UUID ownerId);
 
-    boolean existsById(UUID id);
+    boolean existsByIdAndOwner(UUID id, UUID ownerId);
 
     /**
-     * Verifica se a área é referenciada por recomendações.
-     * (Req 1.19 — bloqueia exclusão se houver referências)
+     * Indica se alguma recomendação referencia a área (Req 1.19). Chamar só depois de confirmar o proprietário.
      */
     boolean isReferencedByRecommendations(UUID areaId);
 
     /**
-     * Lista áreas paginadas e ordenadas.
-     * (Req 1.3–1.5) — sortable fields: name, areaHectares
+     * Lista as áreas do proprietário, paginadas, com ordenação e direção opcionais (Req 1.3-1.5).
      */
-    List<Area> findAll(PageRequest pageRequest, String sortBy, String sortDirection);
+    List<Area> findAllByOwner(UUID ownerId, PageRequest pageRequest, String sortBy, String sortDirection);
 
-    long count();
+    long countByOwner(UUID ownerId);
 }

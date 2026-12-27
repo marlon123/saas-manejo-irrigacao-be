@@ -1,5 +1,7 @@
 package com.irrigation.application;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.dto.DailyWeatherInput;
@@ -78,13 +80,13 @@ class DailyInputsUniquenessPropertyTest {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(recommendations);
         InMemoryDailyWeatherRepository weatherRepo = new InMemoryDailyWeatherRepository();
         InMemoryManualIrrigationRepository irrigationRepo = new InMemoryManualIrrigationRepository();
-        DailyWeatherService weatherService = new DailyWeatherService(weatherRepo, areas, CLOCK);
-        ManualIrrigationService irrigationService = new ManualIrrigationService(irrigationRepo, areas, CLOCK);
+        DailyWeatherService weatherService = new DailyWeatherService(weatherRepo, areas, CLOCK, TestUsers.currentUser());
+        ManualIrrigationService irrigationService = new ManualIrrigationService(irrigationRepo, areas, CLOCK, TestUsers.currentUser());
 
         List<UUID> areaIds = new ArrayList<>();
         for (int i = 0; i < AREA_COUNT; i++) {
             UUID id = UUID.randomUUID();
-            areas.save(TestData.area(id, "Talhão " + i, "10.50"));
+            areas.save(TestData.area(id, "Talhão " + i, "10.50"), TestUsers.USER.getId());
             areaIds.add(id);
         }
 

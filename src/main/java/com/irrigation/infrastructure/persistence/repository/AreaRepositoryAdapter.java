@@ -3,6 +3,7 @@ package com.irrigation.infrastructure.persistence.repository;
 import com.irrigation.domain.model.Area;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.PageRequest;
+import com.irrigation.infrastructure.persistence.entity.AreaEntity;
 import com.irrigation.infrastructure.persistence.mapper.AreaPersistenceMapper;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
@@ -34,20 +35,22 @@ public class AreaRepositoryAdapter implements AreaRepository {
     }
 
     @Override
-    public Area save(Area area) {
-        return mapper.toDomain(jpa.save(mapper.toEntity(area)));
+    public Area save(Area area, UUID ownerId) {
+        AreaEntity entity = mapper.toEntity(area);
+        entity.setOwnerId(ownerId);
+        return mapper.toDomain(jpa.save(entity));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Area> findById(UUID id) {
-        return jpa.findById(id).map(mapper::toDomain);
+    public Optional<Area> findByIdAndOwner(UUID id, UUID ownerId) {
+        return jpa.findByIdAndOwnerId(id, ownerId).map(mapper::toDomain);
     }
 
     @Override
-    public void deleteById(UUID id) {
+    public void deleteByIdAndOwner(UUID id, UUID ownerId) {
         try {
-            jpa.deleteById(id);
+            jpa.findByIdAndOwnerId(id, ownerId).ifPresent(jpa::delete);
             jpa.flush();
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             throw translateOrRethrow(e, id);
@@ -61,8 +64,8 @@ public class AreaRepositoryAdapter implements AreaRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsById(UUID id) {
-        return jpa.existsById(id);
+    public boolean existsByIdAndOwner(UUID id, UUID ownerId) {
+        return jpa.existsByIdAndOwnerId(id, ownerId);
     }
 
     @Override
@@ -73,7 +76,7 @@ public class AreaRepositoryAdapter implements AreaRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Area> findAll(PageRequest pageRequest, String sortBy, String sortDirection) {
+    public List<Area> findAllByOwner(UUID ownerId, PageRequest pageRequest, String sortBy, String sortDirection) {
         String property = sortBy == null ? "name" : SORTABLE_FIELDS.get(sortBy);
         if (property == null) {
             throw new IllegalArgumentException(
@@ -86,20 +89,21 @@ public class AreaRepositoryAdapter implements AreaRepository {
             org.springframework.data.domain.Pageable unsorted =
                     org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size());
             var page = direction == Sort.Direction.DESC
-                    ? jpa.findAllOrderByAreaHectaresDescNullsLast(unsorted)
-                    : jpa.findAllOrderByAreaHectaresAscNullsLast(unsorted);
+                    ? jpa.findAllOrderByAreaHectaresDescNullsLast(ownerId, unsorted)
+                    : jpa.findAllOrderByAreaHectaresAscNullsLast(ownerId, unsorted);
             return page.getContent().stream().map(mapper::toDomain).toList();
         }
         // "id" como desempate garante paginação estável
         Sort sort = Sort.by(new Sort.Order(direction, property))
                 .and(Sort.by(Sort.Direction.ASC, "id"));
-        return jpa.findAll(org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(), sort))
+        return jpa.findByOwnerId(ownerId,
+                        org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(), sort))
                 .getContent().stream().map(mapper::toDomain).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public long count() {
-        return jpa.count();
+    public long countByOwner(UUID ownerId) {
+        return jpa.countByOwnerId(ownerId);
     }
 }

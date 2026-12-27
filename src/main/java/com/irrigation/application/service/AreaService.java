@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.AreaOutput;
 import com.irrigation.application.pagination.PageParams;
@@ -37,14 +38,16 @@ public class AreaService {
     static final Set<String> SORTABLE_FIELDS = Set.of("name", "areaHectares");
 
     private final AreaRepository areas;
+    private final CurrentUser currentUser;
 
-    public AreaService(AreaRepository areas) {
+    public AreaService(AreaRepository areas, CurrentUser currentUser) {
         this.areas = areas;
+        this.currentUser = currentUser;
     }
 
     @Transactional
     public AreaOutput create(AreaInput input) {
-        Area area = areas.save(buildArea(UUID.randomUUID(), input));
+        Area area = areas.save(buildArea(UUID.randomUUID(), input), currentUser.ownerId());
         log.info("Área criada: id={}", area.getId());
         return AreaOutput.from(area);
     }
@@ -52,7 +55,7 @@ public class AreaService {
     @Transactional
     public AreaOutput update(UUID id, AreaInput input) {
         Area existing = findOrThrow(id);
-        Area area = areas.save(buildArea(existing.getId(), input));
+        Area area = areas.save(buildArea(existing.getId(), input), currentUser.ownerId());
         log.info("Área atualizada: id={}", area.getId());
         return AreaOutput.from(area);
     }
@@ -64,7 +67,7 @@ public class AreaService {
             throw new BusinessRuleException(
                     "A área " + id + " não pode ser excluída porque é referenciada por recomendações de irrigação");
         }
-        areas.deleteById(id);
+        areas.deleteByIdAndOwner(id, currentUser.ownerId());
         log.info("Área excluída: id={}", id);
     }
 
@@ -77,12 +80,12 @@ public class AreaService {
     public PagedResult<AreaOutput> list(Integer page, Integer size, String sortBy, String sortDirection) {
         PageRequest pageRequest = PageParams.resolve(page, size);
         validateSort(sortBy, sortDirection);
-        var content = areas.findAll(pageRequest, sortBy, sortDirection).stream().map(AreaOutput::from).toList();
-        return PagedResult.of(content, pageRequest.page(), pageRequest.size(), areas.count());
+        var content = areas.findAllByOwner(currentUser.ownerId(), pageRequest, sortBy, sortDirection).stream().map(AreaOutput::from).toList();
+        return PagedResult.of(content, pageRequest.page(), pageRequest.size(), areas.countByOwner(currentUser.ownerId()));
     }
 
     private Area findOrThrow(UUID id) {
-        return areas.findById(id).orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
+        return areas.findByIdAndOwner(id, currentUser.ownerId()).orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
     }
 
     private void validateSort(String sortBy, String sortDirection) {

@@ -1,5 +1,7 @@
 package com.irrigation.presentation;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.domain.model.Recommendation;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.RecommendationRepository;
@@ -47,8 +49,8 @@ class RecommendationFilterIntegrationTest extends PostgresIntegrationTest {
 
     @BeforeEach
     void scenario() {
-        areaA = areas.save(TestData.area(UUID.randomUUID(), "Área A", "10")).getId();
-        areaB = areas.save(TestData.area(UUID.randomUUID(), "Área B", "20")).getId();
+        areaA = areas.save(TestData.area(UUID.randomUUID(), "Área A", "10"), TestUsers.USER.getId()).getId();
+        areaB = areas.save(TestData.area(UUID.randomUUID(), "Área B", "20"), TestUsers.USER.getId()).getId();
         aJan = save(areaA, LocalDateTime.of(2025, 1, 10, 6, 0));
         aFeb = save(areaA, LocalDateTime.of(2025, 2, 10, 6, 0));
         aMar = save(areaA, LocalDateTime.of(2025, 3, 10, 6, 0));

@@ -29,7 +29,7 @@ class MigrationIntegrationTest extends PostgresIntegrationTest {
                 "SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
         assertThat(history).extracting(row -> row.get("version"))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         assertThat(history).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
     }
 
@@ -97,7 +97,7 @@ class MigrationIntegrationTest extends PostgresIntegrationTest {
                 .queryForList("SELECT version, success FROM flyway_schema_history WHERE version IS NOT NULL "
                         + "ORDER BY installed_rank");
         assertThat(history).filteredOn(row -> Boolean.TRUE.equals(row.get("success")))
-                .extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+                .extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
     }
 
     /** Junta as mensagens de toda a cadeia de causas. */

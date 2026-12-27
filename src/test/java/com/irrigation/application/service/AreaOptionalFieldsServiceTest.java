@@ -1,5 +1,9 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.AreaOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -14,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -38,6 +43,11 @@ class AreaOptionalFieldsServiceTest {
     @Mock
     AreaRepository repository;
 
+    @Spy
+
+    CurrentUser currentUser = TestUsers.currentUser();
+
+
     @InjectMocks
     AreaService service;
 
@@ -51,7 +61,7 @@ class AreaOptionalFieldsServiceTest {
 
     @Test
     void createWithOnlyANameStoresEveryOtherFieldAsAbsent() {
-        when(repository.save(any(Area.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Area.class), any())).thenAnswer(i -> i.getArgument(0));
 
         AreaOutput output = service.create(onlyName("Talhão 2"));
 
@@ -68,8 +78,8 @@ class AreaOptionalFieldsServiceTest {
     @Test
     void updateWithOnlyANameClearsTheOptionalFieldsAndKeepsTheId() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        when(repository.save(any(Area.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
+        when(repository.save(any(Area.class), any())).thenAnswer(i -> i.getArgument(0));
 
         AreaOutput output = service.update(existing.getId(), onlyName("Só o nome"));
 
@@ -85,7 +95,7 @@ class AreaOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(onlyName("   ")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("name"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -98,7 +108,7 @@ class AreaOptionalFieldsServiceTest {
     @ParameterizedTest
     @CsvSource({"0.01, 0.01", "1000000.00, 1000000.00"})
     void createAcceptsPresentValuesOnTheBoundaries(String hectares, String flow) {
-        when(repository.save(any(Area.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Area.class), any())).thenAnswer(i -> i.getArgument(0));
         AreaInput in = new AreaInput("A", bd(hectares), null, null, null, IrrigationSystemType.CENTER_PIVOT, bd(flow), null);
 
         AreaOutput output = service.create(in);
@@ -120,20 +130,20 @@ class AreaOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly(field));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void updateRejectingAPresentValueOutOfRangeDoesNotSave() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         AreaInput in = new AreaInput("A", bd("-1"), null, null, null, null, null, null);
 
         assertThatThrownBy(() -> service.update(existing.getId(), in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("areaHectares"));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
         assertThat(existing.getAreaHectares().value()).isEqualByComparingTo("10.50");
     }
 
@@ -142,7 +152,7 @@ class AreaOptionalFieldsServiceTest {
     @Test
     void getByIdOfAnAreaWithEveryFieldFilledKeepsTheStoredValues() {
         Area stored = TestData.area();
-        when(repository.findById(stored.getId())).thenReturn(Optional.of(stored));
+        when(repository.findByIdAndOwner(stored.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(stored));
 
         AreaOutput output = service.getById(stored.getId());
 
@@ -157,7 +167,7 @@ class AreaOptionalFieldsServiceTest {
     @Test
     void getByIdOfAnAreaWithAbsentFieldsReturnsNulls() {
         Area stored = new Area(UUID.randomUUID(), "Sem dados", null, null, null, null, null, null);
-        when(repository.findById(stored.getId())).thenReturn(Optional.of(stored));
+        when(repository.findByIdAndOwner(stored.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(stored));
 
         AreaOutput output = service.getById(stored.getId());
 

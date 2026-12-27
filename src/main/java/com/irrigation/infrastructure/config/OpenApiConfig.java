@@ -1,7 +1,11 @@
 package com.irrigation.infrastructure.config;
 
 import com.irrigation.presentation.dto.DailyWaterBalanceResponse;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.media.ComposedSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.info.Info;
@@ -16,9 +20,48 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class OpenApiConfig {
 
+    static final String SESSION_COOKIE = "sessionCookie";
+    static final String CSRF_HEADER = "csrfHeader";
+
+    /**
+     * Toda operação protegida (sem {@code @SecurityRequirements} vazio) ganha as respostas 401 e 403 do envelope
+     * Problem Details, para o contrato refletir a autenticação por sessão e o CSRF.
+     */
+    @Bean
+    public OpenApiCustomizer securityResponsesCustomizer() {
+        return openApi -> {
+            if (openApi.getPaths() == null) {
+                return;
+            }
+            openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
+                boolean publicOperation = operation.getSecurity() != null && operation.getSecurity().isEmpty();
+                if (publicOperation || operation.getResponses() == null) {
+                    return;
+                }
+                operation.getResponses().putIfAbsent("401",
+                        new ApiResponse().description("Sem sessão válida ou sessão expirada"));
+                operation.getResponses().putIfAbsent("403",
+                        new ApiResponse().description("Papel insuficiente ou token CSRF ausente/inválido"));
+            }));
+        };
+    }
+
     @Bean
     public OpenAPI irrigationOpenApi() {
-        return new OpenAPI().info(new Info()
+        return new OpenAPI()
+                .components(new Components()
+                        .addSecuritySchemes(SESSION_COOKIE, new SecurityScheme()
+                                .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE)
+                                .name("AGROFLUXO_SESSION")
+                                .description("Cookie de sessão HttpOnly criado por POST /api/v1/auth/login. "
+                                        + "O navegador o envia sozinho (use credentials: include)."))
+                        .addSecuritySchemes(CSRF_HEADER, new SecurityScheme()
+                                .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.HEADER)
+                                .name("X-CSRF-TOKEN")
+                                .description("Token CSRF de GET /api/v1/auth/csrf ou da resposta do login. "
+                                        + "Obrigatório em POST, PUT, PATCH e DELETE.")))
+                .addSecurityItem(new SecurityRequirement().addList(SESSION_COOKIE).addList(CSRF_HEADER))
+                .info(new Info()
                 .title("Irrigation Management API")
                 .version("v1")
                 .description("API de manejo de irrigação agrícola: áreas, culturas, perfis de solo "

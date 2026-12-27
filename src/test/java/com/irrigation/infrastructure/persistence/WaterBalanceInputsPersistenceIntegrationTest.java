@@ -1,5 +1,7 @@
 package com.irrigation.infrastructure.persistence;
 
+import com.irrigation.support.TestUsers;
+
 import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
 
 import com.irrigation.domain.exception.BusinessRuleException;
@@ -65,15 +67,15 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
     ManualIrrigationRepository irrigations;
 
     private Area newArea() {
-        return areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"));
+        return areas.save(TestData.area(UUID.randomUUID(), "Talhão " + UUID.randomUUID(), "10.50"), TestUsers.USER.getId());
     }
 
     private Crop newCrop() {
-        return crops.save(TestData.crop());
+        return crops.save(TestData.crop(), TestUsers.USER.getId());
     }
 
     private SoilProfile newSoil() {
-        return soilProfiles.save(TestData.soilProfile());
+        return soilProfiles.save(TestData.soilProfile(), TestUsers.USER.getId());
     }
 
     private static <T> void assertSameAggregate(T actual, T expected) {
@@ -341,11 +343,11 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         Area area = newArea();
         plans.save(TestData.managementPlan(area.getId(), newCrop().getId(), newSoil().getId(), DAY));
 
-        assertThatThrownBy(() -> areas.deleteById(area.getId()))
+        assertThatThrownBy(() -> areas.deleteByIdAndOwner(area.getId(), TestUsers.USER.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining(area.getId().toString())
                 .hasMessageContaining("planos de manejo");
-        assertThat(areas.existsById(area.getId())).isTrue();
+        assertThat(areas.existsByIdAndOwner(area.getId(), TestUsers.USER.getId())).isTrue();
         assertThat(count("management_plans")).isEqualTo(1);
     }
 
@@ -354,10 +356,10 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         Area area = newArea();
         weathers.upsert(TestData.dailyWeather(area.getId(), DAY, "5", "0"));
 
-        assertThatThrownBy(() -> areas.deleteById(area.getId()))
+        assertThatThrownBy(() -> areas.deleteByIdAndOwner(area.getId(), TestUsers.USER.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("dados meteorológicos diários");
-        assertThat(areas.existsById(area.getId())).isTrue();
+        assertThat(areas.existsByIdAndOwner(area.getId(), TestUsers.USER.getId())).isTrue();
         assertThat(count("daily_weather")).isEqualTo(1);
     }
 
@@ -366,10 +368,10 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         Area area = newArea();
         irrigations.upsert(TestData.manualIrrigation(area.getId(), DAY, "0"));
 
-        assertThatThrownBy(() -> areas.deleteById(area.getId()))
+        assertThatThrownBy(() -> areas.deleteByIdAndOwner(area.getId(), TestUsers.USER.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("irrigações manuais");
-        assertThat(areas.existsById(area.getId())).isTrue();
+        assertThat(areas.existsByIdAndOwner(area.getId(), TestUsers.USER.getId())).isTrue();
         assertThat(count("manual_irrigation")).isEqualTo(1);
     }
 
@@ -378,11 +380,11 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         SoilProfile soil = newSoil();
         plans.save(TestData.managementPlan(newArea().getId(), newCrop().getId(), soil.getId(), DAY));
 
-        assertThatThrownBy(() -> soilProfiles.deleteById(soil.getId()))
+        assertThatThrownBy(() -> soilProfiles.deleteByIdAndOwner(soil.getId(), TestUsers.USER.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining(soil.getId().toString())
                 .hasMessageContaining("planos de manejo");
-        assertThat(soilProfiles.findById(soil.getId())).isPresent();
+        assertThat(soilProfiles.findByIdAndOwner(soil.getId(), TestUsers.USER.getId())).isPresent();
     }
 
     @Test
@@ -390,11 +392,11 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         Crop crop = newCrop();
         plans.save(TestData.managementPlan(newArea().getId(), crop.getId(), newSoil().getId(), DAY));
 
-        assertThatThrownBy(() -> crops.deleteById(crop.getId()))
+        assertThatThrownBy(() -> crops.deleteByIdAndOwner(crop.getId(), TestUsers.USER.getId()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining(crop.getId().toString())
                 .hasMessageContaining("planos de manejo");
-        assertThat(crops.findById(crop.getId()).orElseThrow().getStages()).hasSize(crop.getStages().size());
+        assertThat(crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow().getStages()).hasSize(crop.getStages().size());
     }
 
     @Test
@@ -403,12 +405,12 @@ class WaterBalanceInputsPersistenceIntegrationTest extends PostgresIntegrationTe
         Crop crop = newCrop();
         SoilProfile soil = newSoil();
 
-        areas.deleteById(area.getId());
-        crops.deleteById(crop.getId());
-        soilProfiles.deleteById(soil.getId());
+        areas.deleteByIdAndOwner(area.getId(), TestUsers.USER.getId());
+        crops.deleteByIdAndOwner(crop.getId(), TestUsers.USER.getId());
+        soilProfiles.deleteByIdAndOwner(soil.getId(), TestUsers.USER.getId());
 
-        assertThat(areas.existsById(area.getId())).isFalse();
-        assertThat(crops.existsById(crop.getId())).isFalse();
-        assertThat(soilProfiles.findById(soil.getId())).isEmpty();
+        assertThat(areas.existsByIdAndOwner(area.getId(), TestUsers.USER.getId())).isFalse();
+        assertThat(crops.existsByIdAndOwner(crop.getId(), TestUsers.USER.getId())).isFalse();
+        assertThat(soilProfiles.findByIdAndOwner(soil.getId(), TestUsers.USER.getId())).isEmpty();
     }
 }

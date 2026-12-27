@@ -2,11 +2,14 @@ package com.irrigation.presentation;
 
 import com.jayway.jsonpath.JsonPath;
 import org.flywaydb.core.Flyway;
+import com.irrigation.support.AuthenticatedMockMvcConfig;
+import com.irrigation.support.TestUsers;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -34,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(AuthenticatedMockMvcConfig.class)
 class LegacyBalanceBeforeV8ApiIntegrationTest {
 
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -53,8 +57,18 @@ class LegacyBalanceBeforeV8ApiIntegrationTest {
         url = POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/" + name);
         Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration").target("7").load().migrate();
-        insertV7Balance(new JdbcTemplate(new DriverManagerDataSource(url, POSTGRES.getUsername(),
-                POSTGRES.getPassword())));
+        JdbcTemplate legacy = new JdbcTemplate(new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                POSTGRES.getPassword()));
+        insertV7Balance(legacy);
+        // A V16 exige proprietário nas linhas existentes. Aplica até a V15, grava a conta do usuário simulado e
+        // preenche owner_id (a V16 usa ADD COLUMN IF NOT EXISTS), como um operador faria ao adotar dados antigos.
+        Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
+                .locations("classpath:db/migration").target("15").load().migrate();
+        TestUsers.insertAccounts(legacy);
+        for (String table : new String[] {"areas", "crops", "soil_profiles"}) {
+            legacy.execute("ALTER TABLE " + table + " ADD COLUMN IF NOT EXISTS owner_id UUID");
+            legacy.update("UPDATE " + table + " SET owner_id = ?", TestUsers.USER.getId());
+        }
 
         registry.add("spring.datasource.url", () -> url);
         registry.add("spring.datasource.username", POSTGRES::getUsername);

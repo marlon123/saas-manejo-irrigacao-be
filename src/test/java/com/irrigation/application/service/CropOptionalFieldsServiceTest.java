@@ -1,5 +1,9 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.CropInput;
 import com.irrigation.application.dto.CropOutput;
 import com.irrigation.application.dto.CropStageInput;
@@ -14,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -38,6 +43,11 @@ class CropOptionalFieldsServiceTest {
 
     @Mock
     CropRepository repository;
+
+    @Spy
+
+    CurrentUser currentUser = TestUsers.currentUser();
+
 
     @InjectMocks
     CropService service;
@@ -66,7 +76,7 @@ class CropOptionalFieldsServiceTest {
 
     @Test
     void createAcceptsOnlyNameKcAndRootDepthWithZeroStages() {
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
 
         CropOutput output = service.create(onlyNameKcAndDepth("1.15", "450.50"));
 
@@ -82,8 +92,8 @@ class CropOptionalFieldsServiceTest {
     @Test
     void updateAcceptsOnlyNameKcAndRootDepthAndDropsTheStoredStages() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
 
         CropOutput output = service.update(existing.getId(), onlyNameKcAndDepth("0.9", "300"));
 
@@ -96,7 +106,7 @@ class CropOptionalFieldsServiceTest {
     @ParameterizedTest
     @CsvSource({"0.01, 0.01", "2.0, 5000", "2.00, 5000.00"})
     void createAcceptsKcAndRootDepthOnTheBoundaries(String kc, String depth) {
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
 
         CropOutput output = service.create(onlyNameKcAndDepth(kc, depth));
 
@@ -111,7 +121,7 @@ class CropOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(onlyNameKcAndDepth(null, null)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactlyInAnyOrder("kc", "rootDepthMm"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -142,7 +152,7 @@ class CropOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(onlyNameKcAndDepth(kc, depth)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly(field));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -157,13 +167,13 @@ class CropOptionalFieldsServiceTest {
     @Test
     void updateWithAMissingKcKeepsTheStoredCropUnchanged() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.update(existing.getId(), onlyNameKcAndDepth(null, "300")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("kc"));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
         assertThat(existing.getName()).isEqualTo("Milho");
         assertThat(existing.getStages()).hasSize(2);
     }
@@ -172,7 +182,7 @@ class CropOptionalFieldsServiceTest {
 
     @Test
     void createAcceptsExactlyTwentyStages() {
-        when(repository.save(any(Crop.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Crop.class), any())).thenAnswer(i -> i.getArgument(0));
         CropInput in = new CropInput("Milho", null, null, stages(20), bd("1.0"), bd("400"));
 
         assertThat(service.create(in).stages()).hasSize(20);
@@ -187,20 +197,20 @@ class CropOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactlyInAnyOrder("stages[0].name", "stages"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void updateRejectsTwentyOneStagesWithoutChangingTheStoredCrop() {
         Crop existing = TestData.crop();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         CropInput in = new CropInput("Milho", null, null, stages(21), bd("1.0"), bd("400"));
 
         assertThatThrownBy(() -> service.update(existing.getId(), in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("stages"));
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
         assertThat(existing.getStages()).hasSize(2);
     }
 
@@ -210,7 +220,7 @@ class CropOptionalFieldsServiceTest {
     void getByIdOfALegacyCropReturnsNullKcAndRootDepthAndKeepsTheOtherValues() {
         // TestData.crop() usa o construtor anterior ao módulo, como um registro antigo (sem KC e Z).
         Crop legacy = TestData.crop();
-        when(repository.findById(legacy.getId())).thenReturn(Optional.of(legacy));
+        when(repository.findByIdAndOwner(legacy.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(legacy));
 
         CropOutput output = service.getById(legacy.getId());
 

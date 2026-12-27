@@ -15,3 +15,24 @@ logging:
     com.irrigation: DEBUG
     org.hibernate.SQL: DEBUG
     org.flywaydb: INFO
+
+# --- Segurança local (Req 4.4) ---
+# Frontend em Vite (http://localhost:5173) e API em localhost:8080 são o mesmo site: SameSite=Lax.
+# HTTP e cookie sem Secure são permitidos só aqui. A documentação OpenAPI fica pública só aqui (Req 3.1).
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+app:
+  security:
+    require-https: false
+    cors:
+      allowed-origins: ${AGROFLUXO_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

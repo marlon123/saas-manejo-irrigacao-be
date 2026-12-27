@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.CalculateRecommendationInput;
 import com.irrigation.application.dto.CalculationParameters;
 import com.irrigation.application.dto.RecommendationOutput;
@@ -47,16 +48,19 @@ public class RecommendationService {
     private final RecommendationRepository recommendations;
     private final AreaRepository areas;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     public RecommendationService(
             CalculationEngine engine,
             RecommendationRepository recommendations,
             AreaRepository areas,
-            Clock clock) {
+            Clock clock,
+            CurrentUser currentUser) {
         this.engine = engine;
         this.recommendations = recommendations;
         this.areas = areas;
         this.clock = clock;
+        this.currentUser = currentUser;
     }
 
     /**
@@ -71,7 +75,7 @@ public class RecommendationService {
         CalculationInput calculationInput = buildCalculationInput(v, input.parameters());
         v.throwIfAny();
 
-        if (!areas.existsById(areaId)) {
+        if (!areas.existsByIdAndOwner(areaId, currentUser.ownerId())) {
             throw new EntityNotFoundException("Área", areaId);
         }
 
@@ -94,7 +98,7 @@ public class RecommendationService {
 
     @Transactional(readOnly = true)
     public RecommendationOutput getById(UUID id) {
-        return recommendations.findById(id)
+        return recommendations.findByIdAndOwner(id, currentUser.ownerId())
                 .map(RecommendationOutput::from)
                 .orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
     }
@@ -117,17 +121,18 @@ public class RecommendationService {
         LocalDateTime from = dateFrom != null ? dateFrom : MIN_DATE_TIME;
         LocalDateTime to = dateTo != null ? dateTo : MAX_DATE_TIME;
 
+        UUID owner = currentUser.ownerId();
         List<Recommendation> content;
         long total;
         if (areaId != null && hasDateFilter) {
-            content = recommendations.findByAreaAndDateRange(areaId, from, to, pageRequest);
-            total = recommendations.countByAreaAndDateRange(areaId, from, to);
+            content = recommendations.findByAreaAndDateRange(owner, areaId, from, to, pageRequest);
+            total = recommendations.countByAreaAndDateRange(owner, areaId, from, to);
         } else if (areaId != null) {
-            content = recommendations.findByArea(areaId, pageRequest);
-            total = recommendations.countByArea(areaId);
+            content = recommendations.findByArea(owner, areaId, pageRequest);
+            total = recommendations.countByArea(owner, areaId);
         } else {
-            content = recommendations.findByDateRange(from, to, pageRequest);
-            total = recommendations.countByDateRange(from, to);
+            content = recommendations.findByDateRange(owner, from, to, pageRequest);
+            total = recommendations.countByDateRange(owner, from, to);
         }
         return PagedResult.of(
                 content.stream().map(RecommendationOutput::from).toList(),

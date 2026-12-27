@@ -1,5 +1,11 @@
 package com.irrigation.application.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.application.auth.CurrentUser;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.SoilProfileInput;
 import com.irrigation.application.dto.SoilProfileOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -14,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -34,6 +41,11 @@ class SoilProfileServiceTest {
     @Mock
     SoilProfileRepository repository;
 
+    @Spy
+
+    CurrentUser currentUser = TestUsers.currentUser();
+
+
     @InjectMocks
     SoilProfileService service;
 
@@ -43,7 +55,7 @@ class SoilProfileServiceTest {
 
     @Test
     void createPersistsTheProfileWithItsUnits() {
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
 
         SoilProfileOutput output = service.create(TestData.soilProfileInput());
 
@@ -61,7 +73,7 @@ class SoilProfileServiceTest {
         assertThatThrownBy(() -> service.create(in))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("fieldCapacity"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -79,7 +91,7 @@ class SoilProfileServiceTest {
     @Test
     void createAcceptsMissingUnits() {
         // Revisão A-01 (Req 1.6): as quatro unidades deixaram de ser obrigatórias; antes eram rejeitadas.
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
         SoilProfileInput in = new SoilProfileInput("Argiloso", bd("0.35"), bd("0.18"), bd("1.3"), bd("500"),
                 bd("90"), null, null, null, null);
 
@@ -94,8 +106,8 @@ class SoilProfileServiceTest {
     @Test
     void updateReplacesTheProfile() {
         SoilProfile existing = TestData.soilProfile();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
 
         SoilProfileOutput output = service.update(existing.getId(), new SoilProfileInput("Arenoso", bd("0.30"),
                 bd("0.10"), bd("1.5"), bd("400"), bd("70"), MeasurementUnit.PERCENT,
@@ -109,33 +121,33 @@ class SoilProfileServiceTest {
     @Test
     void updateFailsWithNotFound() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(id, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.update(id, TestData.soilProfileInput()))
                 .isInstanceOf(EntityNotFoundException.class);
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void deleteRemovesOrFailsWithNotFound() {
         SoilProfile existing = TestData.soilProfile();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         UUID unknown = UUID.randomUUID();
-        when(repository.findById(unknown)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(unknown, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         service.delete(existing.getId());
 
-        verify(repository).deleteById(existing.getId());
+        verify(repository).deleteByIdAndOwner(existing.getId(), TestUsers.USER.getId());
         assertThatThrownBy(() -> service.delete(unknown)).isInstanceOf(EntityNotFoundException.class);
-        verify(repository, never()).deleteById(unknown);
+        verify(repository, never()).deleteByIdAndOwner(unknown, TestUsers.USER.getId());
     }
 
     @Test
     void getByIdReturnsOrFails() {
         SoilProfile existing = TestData.soilProfile();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         UUID unknown = UUID.randomUUID();
-        when(repository.findById(unknown)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(unknown, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThat(service.getById(existing.getId()).soilType()).isEqualTo("Argiloso");
         assertThatThrownBy(() -> service.getById(unknown)).isInstanceOf(EntityNotFoundException.class);
@@ -143,11 +155,11 @@ class SoilProfileServiceTest {
 
     @Test
     void listUsesDefaultsAndRejectsInvalidPagination() {
-        when(repository.findAll(any(PageRequest.class))).thenReturn(List.of(TestData.soilProfile()));
-        when(repository.count()).thenReturn(1L);
+        when(repository.findAllByOwner(eq(TestUsers.USER.getId()), any(PageRequest.class))).thenReturn(List.of(TestData.soilProfile()));
+        when(repository.countByOwner(TestUsers.USER.getId())).thenReturn(1L);
 
         assertThat(service.list(null, null).content()).hasSize(1);
-        verify(repository).findAll(PageRequest.of(0, 20));
+        verify(repository).findAllByOwner(TestUsers.USER.getId(), PageRequest.of(0, 20));
         assertThatThrownBy(() -> service.list(-1, 20)).isInstanceOf(ValidationFailedException.class);
     }
 }

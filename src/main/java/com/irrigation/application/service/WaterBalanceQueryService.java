@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.WaterBalanceOutput;
 import com.irrigation.application.pagination.PageParams;
 import com.irrigation.application.pagination.PagedResult;
@@ -29,10 +30,13 @@ public class WaterBalanceQueryService {
 
     private final DailyWaterBalanceRepository balances;
     private final AreaRepository areas;
+    private final CurrentUser currentUser;
 
-    public WaterBalanceQueryService(DailyWaterBalanceRepository balances, AreaRepository areas) {
+    public WaterBalanceQueryService(DailyWaterBalanceRepository balances, AreaRepository areas,
+                                    CurrentUser currentUser) {
         this.balances = balances;
         this.areas = areas;
+        this.currentUser = currentUser;
     }
 
     /**
@@ -101,7 +105,7 @@ public class WaterBalanceQueryService {
     }
 
     private void requireArea(UUID areaId) {
-        if (areaId == null || !areas.existsById(areaId)) {
+        if (areaId == null || !areas.existsByIdAndOwner(areaId, currentUser.ownerId())) {
             throw new EntityNotFoundException("Área", areaId);
         }
     }

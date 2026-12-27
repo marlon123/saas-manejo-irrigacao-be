@@ -9,6 +9,7 @@ import com.irrigation.presentation.mapper.SoilProfileDtoMapperImpl;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * API de solo com campos opcionais e umidade gravimétrica (Req 1.4, 1.5, 1.8, 1.9 e 1.11 do módulo de
  * balanço hídrico). Complementa o {@link SoilProfileControllerTest}.
  */
+@AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(SoilProfileController.class)
 @Import(SoilProfileDtoMapperImpl.class)
 class SoilProfileOptionalFieldsControllerTest {

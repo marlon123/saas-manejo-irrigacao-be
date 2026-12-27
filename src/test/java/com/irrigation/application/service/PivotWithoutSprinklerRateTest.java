@@ -1,5 +1,9 @@
 package com.irrigation.application.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManagementPlanInput;
 import com.irrigation.application.dto.ManagementPlanOutput;
 import com.irrigation.application.dto.WaterBalanceOutput;
@@ -57,10 +61,10 @@ class PivotWithoutSprinklerRateTest {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         CropRepository crops = mock(CropRepository.class);
         SoilProfileRepository soils = mock(SoilProfileRepository.class);
-        when(crops.existsById(any())).thenReturn(true);
-        when(soils.existsById(any())).thenReturn(true);
-        service = new ManagementPlanService(plans, areas, crops, soils);
-        areaId = areas.save(TestData.area()).getId();
+        when(crops.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+        when(soils.existsByIdAndOwner(any(), eq(TestUsers.USER.getId()))).thenReturn(true);
+        service = new ManagementPlanService(plans, areas, crops, soils, TestUsers.currentUser());
+        areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
     }
 
     private static ManagementPlanInput input(BigDecimal rate, String system) {

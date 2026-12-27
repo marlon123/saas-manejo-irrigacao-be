@@ -1,5 +1,7 @@
 package com.irrigation.infrastructure.persistence;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.domain.model.Area;
 import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.model.CropStage;
@@ -64,9 +66,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
                 new GeographicLocation(bd("-15.793889"), bd("-47.882778")), "latossolo vermelho",
                 IrrigationSystemType.CENTER_PIVOT, new FlowRate(bd("310.40")), new IrrigationEfficiency(bd("0.9")));
 
-        areas.save(area);
+        areas.save(area, TestUsers.USER.getId());
 
-        assertSameAggregate(areas.findById(area.getId()).orElseThrow(), area);
+        assertSameAggregate(areas.findByIdAndOwner(area.getId(), TestUsers.USER.getId()).orElseThrow(), area);
     }
 
     @Test
@@ -74,18 +76,18 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
         Area area = new Area(UUID.randomUUID(), "Talhão sem coordenadas", new AreaInHectares(bd("3")),
                 null, null, IrrigationSystemType.FURROW, new FlowRate(bd("15")), null);
 
-        areas.save(area);
+        areas.save(area, TestUsers.USER.getId());
 
-        assertSameAggregate(areas.findById(area.getId()).orElseThrow(), area);
+        assertSameAggregate(areas.findByIdAndOwner(area.getId(), TestUsers.USER.getId()).orElseThrow(), area);
     }
 
     @Test
     void cropWithStagesRoundTripsInStageOrder() {
         Crop crop = TestData.crop();
 
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
 
-        Crop found = crops.findById(crop.getId()).orElseThrow();
+        Crop found = crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow();
         assertSameAggregate(found, crop);
         assertThat(found.getStages()).extracting(CropStage::getStageOrder).containsExactly(1, 2);
     }
@@ -97,15 +99,15 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
     @Test
     void replacingStagesWithTheSameOrdersSucceeds() {
         Crop crop = TestData.crop();
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
 
         crop.update("Milho safrinha", "Híbrido", 110, List.of(
                 new CropStage("Vegetativo", new Kc(bd("0.70")), 1),
                 new CropStage("Reprodutivo", new Kc(bd("1.20")), 2),
                 new CropStage("Maturação", new Kc(bd("0.60")), 3)));
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
 
-        Crop found = crops.findById(crop.getId()).orElseThrow();
+        Crop found = crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow();
         assertSameAggregate(found, crop);
         Integer stageRows = jdbc.queryForObject(
                 "SELECT count(*) FROM crop_stages WHERE crop_id = ?", Integer.class, crop.getId());
@@ -116,9 +118,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
     void soilProfileRoundTripsIncludingUnits() {
         SoilProfile soil = TestData.soilProfile();
 
-        soilProfiles.save(soil);
+        soilProfiles.save(soil, TestUsers.USER.getId());
 
-        assertSameAggregate(soilProfiles.findById(soil.getId()).orElseThrow(), soil);
+        assertSameAggregate(soilProfiles.findByIdAndOwner(soil.getId(), TestUsers.USER.getId()).orElseThrow(), soil);
     }
 
     // =====================================================================================
@@ -129,9 +131,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
     void areaWithOnlyTheNameRoundTripsWithNullColumns() {
         Area area = new Area(UUID.randomUUID(), "Só o nome", null, null, null, null, null, null);
 
-        areas.save(area);
+        areas.save(area, TestUsers.USER.getId());
 
-        assertSameAggregate(areas.findById(area.getId()).orElseThrow(), area);
+        assertSameAggregate(areas.findByIdAndOwner(area.getId(), TestUsers.USER.getId()).orElseThrow(), area);
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT area_ha, irrigation_system_type, system_flow_rate FROM areas WHERE id = ?", area.getId());
         assertThat(row.values()).containsOnlyNulls();
@@ -142,9 +144,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
         Crop crop = new Crop(UUID.randomUUID(), "Milho", "Híbrido", 120,
                 List.of(new CropStage("Inicial", new Kc(bd("0.40")), 1)), new Kc(bd("1.15")), new RootDepth(bd("450.50")));
 
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
 
-        assertSameAggregate(crops.findById(crop.getId()).orElseThrow(), crop);
+        assertSameAggregate(crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow(), crop);
         Map<String, Object> row = jdbc.queryForMap("SELECT kc, root_depth_mm FROM crops WHERE id = ?", crop.getId());
         assertThat((BigDecimal) row.get("kc")).isEqualByComparingTo("1.15");
         assertThat((BigDecimal) row.get("root_depth_mm")).isEqualByComparingTo("450.50");
@@ -155,9 +157,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
         Crop crop = new Crop(UUID.randomUUID(), "Sem estágios", null, null, List.of(),
                 new Kc(bd("1.00")), new RootDepth(bd("400")));
 
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
 
-        Crop found = crops.findById(crop.getId()).orElseThrow();
+        Crop found = crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow();
         assertThat(found.getStages()).isEmpty();
         assertSameAggregate(found, crop);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crop_stages WHERE crop_id = ?", Integer.class,
@@ -167,18 +169,18 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
     @Test
     void replacingAllStagesByNoneAndBackSucceeds() {
         Crop crop = TestData.crop();
-        crops.save(crop);
+        crops.save(crop, TestUsers.USER.getId());
 
         crop.update("Milho", "Híbrido", 120, List.of(), new Kc(bd("1.00")), new RootDepth(bd("400")));
-        crops.save(crop);
-        assertThat(crops.findById(crop.getId()).orElseThrow().getStages()).isEmpty();
+        crops.save(crop, TestUsers.USER.getId());
+        assertThat(crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow().getStages()).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crop_stages WHERE crop_id = ?", Integer.class,
                 crop.getId())).isZero();
 
         crop.update("Milho", "Híbrido", 120, List.of(new CropStage("Pleno", new Kc(bd("1.15")), 1)),
                 new Kc(bd("1.00")), new RootDepth(bd("400")));
-        crops.save(crop);
-        assertSameAggregate(crops.findById(crop.getId()).orElseThrow(), crop);
+        crops.save(crop, TestUsers.USER.getId());
+        assertSameAggregate(crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId()).orElseThrow(), crop);
     }
 
     @Test
@@ -190,9 +192,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
                 MeasurementUnit.VOLUMETRIC_WATER_CONTENT, MeasurementUnit.GRAMS_PER_CUBIC_CENTIMETER,
                 MeasurementUnit.MILLIMETERS, MeasurementUnit.MILLIMETERS);
 
-        soilProfiles.save(soil);
+        soilProfiles.save(soil, TestUsers.USER.getId());
 
-        assertSameAggregate(soilProfiles.findById(soil.getId()).orElseThrow(), soil);
+        assertSameAggregate(soilProfiles.findByIdAndOwner(soil.getId(), TestUsers.USER.getId()).orElseThrow(), soil);
         Map<String, Object> row = jdbc.queryForMap("SELECT field_capacity_gravimetric_pct AS fc, "
                 + "permanent_wilting_point_gravimetric_pct AS pwp FROM soil_profiles WHERE id = ?", soil.getId());
         assertThat((BigDecimal) row.get("fc")).isEqualByComparingTo("28.50");
@@ -204,9 +206,9 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
         SoilProfile soil = new SoilProfile(UUID.randomUUID(), "Mínimo", null, null, null, null,
                 new BulkDensity(bd("1.30")), null, null, null, null, null, null);
 
-        soilProfiles.save(soil);
+        soilProfiles.save(soil, TestUsers.USER.getId());
 
-        SoilProfile found = soilProfiles.findById(soil.getId()).orElseThrow();
+        SoilProfile found = soilProfiles.findByIdAndOwner(soil.getId(), TestUsers.USER.getId()).orElseThrow();
         assertSameAggregate(found, soil);
         assertThat(found.getFieldCapacity()).isNull();
         assertThat(found.getFieldCapacityGravimetric()).isNull();
@@ -216,12 +218,12 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
     @Test
     void updatingASoilProfileToDropTheOptionalFieldsPersistsNulls() {
         SoilProfile soil = TestData.soilProfile();
-        soilProfiles.save(soil);
+        soilProfiles.save(soil, TestUsers.USER.getId());
 
         soil.update("Argiloso", null, null, null, null, new BulkDensity(bd("1.30")), null, null, null, null, null, null);
-        soilProfiles.save(soil);
+        soilProfiles.save(soil, TestUsers.USER.getId());
 
-        assertSameAggregate(soilProfiles.findById(soil.getId()).orElseThrow(), soil);
+        assertSameAggregate(soilProfiles.findByIdAndOwner(soil.getId(), TestUsers.USER.getId()).orElseThrow(), soil);
     }
 
     /** Req 3.1 e 16.1: nulos no fim nas duas direções, e o desempate por id mantém a paginação estável. */
@@ -231,10 +233,10 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
         Area large = TestData.area(UUID.randomUUID(), "Grande", "50.00");
         Area unknownA = new Area(UUID.randomUUID(), "Sem área A", null, null, null, null, null, null);
         Area unknownB = new Area(UUID.randomUUID(), "Sem área B", null, null, null, null, null, null);
-        List.of(unknownA, large, unknownB, small).forEach(areas::save);
+        List.of(unknownA, large, unknownB, small).forEach(a -> areas.save(a, TestUsers.USER.getId()));
 
-        List<Area> ascending = areas.findAll(PageRequest.of(0, 10), "areaHectares", "asc");
-        List<Area> descending = areas.findAll(PageRequest.of(0, 10), "areaHectares", "desc");
+        List<Area> ascending = areas.findAllByOwner(TestUsers.USER.getId(), PageRequest.of(0, 10), "areaHectares", "asc");
+        List<Area> descending = areas.findAllByOwner(TestUsers.USER.getId(), PageRequest.of(0, 10), "areaHectares", "desc");
 
         assertThat(ascending).extracting(Area::getName).startsWith("Pequena", "Grande");
         assertThat(ascending.subList(2, 4)).extracting(Area::getName)
@@ -243,25 +245,25 @@ class RepositoryRoundTripIntegrationTest extends PostgresIntegrationTest {
         assertThat(descending.subList(2, 4)).extracting(Area::getName)
                 .containsExactlyInAnyOrder("Sem área A", "Sem área B");
         // paginação: a segunda página (tamanho 2) só traz as áreas sem valor, nas duas direções
-        assertThat(areas.findAll(PageRequest.of(1, 2), "areaHectares", "asc")).extracting(Area::getName)
+        assertThat(areas.findAllByOwner(TestUsers.USER.getId(), PageRequest.of(1, 2), "areaHectares", "asc")).extracting(Area::getName)
                 .containsExactlyInAnyOrder("Sem área A", "Sem área B");
-        assertThat(areas.findAll(PageRequest.of(1, 2), "areaHectares", "desc")).extracting(Area::getName)
+        assertThat(areas.findAllByOwner(TestUsers.USER.getId(), PageRequest.of(1, 2), "areaHectares", "desc")).extracting(Area::getName)
                 .containsExactlyInAnyOrder("Sem área A", "Sem área B");
     }
 
     @Test
     void recommendationRoundTripsThroughJsonbColumns() {
-        Area area = areas.save(TestData.area());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         Recommendation recommendation = TestData.recommendation(area.getId(), LocalDateTime.of(2025, 3, 10, 8, 30));
 
         recommendations.save(recommendation);
 
-        assertSameAggregate(recommendations.findById(recommendation.getId()).orElseThrow(), recommendation);
+        assertSameAggregate(recommendations.findByIdAndOwner(recommendation.getId(), TestUsers.USER.getId()).orElseThrow(), recommendation);
     }
 
     @Test
     void recommendationSnapshotIsStoredAsJsonbObjects() {
-        Area area = areas.save(TestData.area());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         Recommendation recommendation = recommendations.save(
                 TestData.recommendation(area.getId(), LocalDateTime.of(2025, 3, 10, 8, 30)));
 

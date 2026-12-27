@@ -9,21 +9,28 @@ import java.util.UUID;
 /**
  * Porta de repositório para agregados {@link SoilProfile}.
  * Implementada pela camada de infraestrutura com Spring Data JPA.
+ *
+ * <p>Toda operação é limitada ao proprietário (Req 3.2): um perfil de solo de outro usuário se comporta como
+ * inexistente.
  */
 public interface SoilProfileRepository {
 
-    SoilProfile save(SoilProfile soilProfile);
+    /**
+     * Grava o perfil para o proprietário. Na atualização o proprietário gravado não muda.
+     */
+    SoilProfile save(SoilProfile soilProfile, UUID ownerId);
 
-    Optional<SoilProfile> findById(UUID id);
+    Optional<SoilProfile> findByIdAndOwner(UUID id, UUID ownerId);
 
-    void deleteById(UUID id);
+    /** Exclui o perfil do proprietário; não faz nada se ele não for dele. */
+    void deleteByIdAndOwner(UUID id, UUID ownerId);
 
-    boolean existsById(UUID id);
+    boolean existsByIdAndOwner(UUID id, UUID ownerId);
 
     /**
-     * Lista perfis de solo paginados. (Req 3.3)
+     * Lista os perfis de solo do proprietário, paginados. (Req 3.3)
      */
-    List<SoilProfile> findAll(PageRequest pageRequest);
+    List<SoilProfile> findAllByOwner(UUID ownerId, PageRequest pageRequest);
 
-    long count();
+    long countByOwner(UUID ownerId);
 }

@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import static com.irrigation.domain.model.enums.ManagementPlanIrrigationSystem.SPRINKLER;
 
 import com.irrigation.domain.model.DailyWaterBalance;
@@ -112,7 +114,7 @@ class HistoryImmutabilityPropertyTest {
             case 2 -> h.replaceSoil(String.valueOf(20 + c.a() % 21), String.valueOf(5 + c.b() % 15),
                     "1." + (c.c() % 6));
             case 3 -> h.replaceCrop(tenths(c.a() % 15 + 1), String.valueOf(100 + c.b() % 901));
-            case 4 -> h.areas.findById(h.areaId).orElseThrow().update("Área " + c.a(),
+            case 4 -> h.areas.findByIdAndOwner(h.areaId, TestUsers.USER.getId()).orElseThrow().update("Área " + c.a(),
                     new AreaInHectares(bd(String.valueOf(c.a()))), null, "alterada",
                     IrrigationSystemType.DRIP, new FlowRate(bd(String.valueOf(c.b()))),
                     new IrrigationEfficiency(bd("0." + (c.c() % 9 + 1))));

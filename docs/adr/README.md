@@ -13,5 +13,6 @@ Registro das principais decisões arquiteturais do irrigation-management-backend
 | [ADR-007](ADR-007-renomeacao-ir-im-i-dh-em-migracao-separada.md) | Renomeação IR → IM e I → DH em migração separada (V8) | Aceito |
 | [ADR-008](ADR-008-tempo-de-irrigacao-do-pivo-por-tabela.md) | Tempo de irrigação do pivô central por tabela, com o tipo de sistema no plano de manejo (V10 e V11) | Aceito |
 | [ADR-009](ADR-009-cadeia-independente-por-plano-e-plano-ativo-por-flag.md) | Cadeia independente por plano de manejo e plano ativo definido por flag (V12) | Aceito |
+| [ADR-010](ADR-010-autenticacao-por-sessao-e-isolamento-por-usuario.md) | Autenticação por sessão, aprovação manual de acesso e isolamento de dados por usuário (V14 a V16) | Aceito |
 
 Modelo usado: Título, Status, Data, Contexto, Decisão, Alternativas consideradas e Consequências.

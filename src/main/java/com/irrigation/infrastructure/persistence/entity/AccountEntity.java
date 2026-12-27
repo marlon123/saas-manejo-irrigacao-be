@@ -36,11 +36,11 @@ public class AccountEntity {
     @Column(name = "email", nullable = false, length = 254)
     private String email;
 
-    @Column(name = "phone", nullable = false, length = 11)
+    @Column(name = "phone", length = 11)
     private String phone;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "gender", nullable = false, length = 10)
+    @Column(name = "gender", length = 10)
     private Gender gender;
 
     @Column(name = "username", nullable = false, length = 255)
@@ -68,6 +68,10 @@ public class AccountEntity {
 
     @Column(name = "rejection_reason", length = 500)
     private String rejectionReason;
+
+    /** Preenchida pelo banco (UTC); só leitura. */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private LocalDateTime createdAt;
 
     protected AccountEntity() {
         // exigido pelo JPA
@@ -97,6 +101,8 @@ public class AccountEntity {
     public void setDecidedBy(UUID decidedBy) { this.decidedBy = decidedBy; }
     public String getRejectionReason() { return rejectionReason; }
     public void setRejectionReason(String rejectionReason) { this.rejectionReason = rejectionReason; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
 
     public static AccountEntity newInstance() {
         return new AccountEntity();

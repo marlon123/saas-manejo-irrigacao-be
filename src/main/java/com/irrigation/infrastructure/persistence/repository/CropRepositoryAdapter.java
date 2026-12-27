@@ -3,6 +3,7 @@ package com.irrigation.infrastructure.persistence.repository;
 import com.irrigation.domain.model.Crop;
 import com.irrigation.domain.repository.CropRepository;
 import com.irrigation.domain.repository.PageRequest;
+import com.irrigation.infrastructure.persistence.entity.CropEntity;
 import com.irrigation.infrastructure.persistence.mapper.CropPersistenceMapper;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
@@ -28,20 +29,22 @@ public class CropRepositoryAdapter implements CropRepository {
     }
 
     @Override
-    public Crop save(Crop crop) {
-        return mapper.toDomain(jpa.save(mapper.toEntity(crop)));
+    public Crop save(Crop crop, UUID ownerId) {
+        CropEntity entity = mapper.toEntity(crop);
+        entity.setOwnerId(ownerId);
+        return mapper.toDomain(jpa.save(entity));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Crop> findById(UUID id) {
-        return jpa.findById(id).map(mapper::toDomain);
+    public Optional<Crop> findByIdAndOwner(UUID id, UUID ownerId) {
+        return jpa.findByIdAndOwnerId(id, ownerId).map(mapper::toDomain);
     }
 
     @Override
-    public void deleteById(UUID id) {
+    public void deleteByIdAndOwner(UUID id, UUID ownerId) {
         try {
-            jpa.deleteById(id);
+            jpa.findByIdAndOwnerId(id, ownerId).ifPresent(jpa::delete);
             jpa.flush();
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             RuntimeException translated = ForeignKeyViolationTranslator.translate(e, "a cultura", id);
@@ -51,21 +54,22 @@ public class CropRepositoryAdapter implements CropRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsById(UUID id) {
-        return jpa.existsById(id);
+    public boolean existsByIdAndOwner(UUID id, UUID ownerId) {
+        return jpa.existsByIdAndOwnerId(id, ownerId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Crop> findAll(PageRequest pageRequest) {
+    public List<Crop> findAllByOwner(UUID ownerId, PageRequest pageRequest) {
         Sort sort = Sort.by(Sort.Direction.ASC, "name").and(Sort.by(Sort.Direction.ASC, "id"));
-        return jpa.findAll(org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(), sort))
+        return jpa.findByOwnerId(ownerId,
+                        org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(), sort))
                 .getContent().stream().map(mapper::toDomain).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public long count() {
-        return jpa.count();
+    public long countByOwner(UUID ownerId) {
+        return jpa.countByOwnerId(ownerId);
     }
 }

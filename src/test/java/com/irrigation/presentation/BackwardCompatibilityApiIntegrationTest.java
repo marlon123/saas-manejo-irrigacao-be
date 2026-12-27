@@ -3,6 +3,7 @@ package com.irrigation.presentation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.irrigation.support.PostgresIntegrationTest;
+import com.irrigation.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -268,7 +270,7 @@ class BackwardCompatibilityApiIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.status").value("healthy"))
                 .andExpect(jsonPath("$.application").value("healthy"))
                 .andExpect(jsonPath("$.database").value("connected"));
-        mvc.perform(get("/actuator/health"))
+        mvc.perform(get("/actuator/health").with(user(TestUsers.ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components.db.status").value("UP"));

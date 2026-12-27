@@ -1,5 +1,6 @@
 package com.irrigation.support;
 
+import com.irrigation.application.auth.LoginAttemptLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +26,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresIntegrationTest.FakeMethodologyConfig.class)
+@Import({PostgresIntegrationTest.FakeMethodologyConfig.class, AuthenticatedMockMvcConfig.class})
 public abstract class PostgresIntegrationTest {
 
     /** Metodologia falsa registrada no motor, só para permitir o cálculo nos testes. */
@@ -41,10 +42,27 @@ public abstract class PostgresIntegrationTest {
     @Autowired
     protected JdbcTemplate jdbc;
 
+    @Autowired
+    private LoginAttemptLimiter loginAttemptLimiter;
+
     /** Cada teste começa com as tabelas de negócio vazias (o histórico do Flyway é preservado). */
     @BeforeEach
     void cleanDatabase() {
+        loginAttemptLimiter.clear();
         jdbc.execute("TRUNCATE TABLE recommendations, crop_stages, crops, soil_profiles, areas, accounts CASCADE");
+        if (seedTestAccounts()) {
+            TestUsers.insertAccounts(jdbc);
+            TestUsers.defaultOwnerToUser(jdbc);
+        }
+    }
+
+    /**
+     * Indica se cada teste começa com as contas dos {@link TestUsers} gravadas (necessário para criar áreas,
+     * culturas e perfis de solo, que têm proprietário). Os testes de conta e de segurança, que contam contas e
+     * criam as próprias, devolvem {@code false}.
+     */
+    protected boolean seedTestAccounts() {
+        return true;
     }
 
     @TestConfiguration(proxyBeanMethods = false)

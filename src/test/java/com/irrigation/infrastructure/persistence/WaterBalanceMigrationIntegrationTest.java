@@ -1,6 +1,7 @@
 package com.irrigation.infrastructure.persistence;
 
 import com.irrigation.support.PostgresIntegrationTest;
+import com.irrigation.support.TestUsers;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,19 @@ class WaterBalanceMigrationIntegrationTest extends PostgresIntegrationTest {
 
     private void migrateTo(String target) {
         flyway(target, "classpath:db/migration").migrate();
+    }
+
+    /**
+     * A V16 exige proprietário nas linhas existentes. Aplica até a V15, grava a conta do usuário simulado e
+     * preenche owner_id (a V16 usa ADD COLUMN IF NOT EXISTS), como um operador faria ao adotar dados antigos.
+     */
+    private void adoptRowsForV16() {
+        migrateTo("15");
+        TestUsers.insertAccounts(db);
+        for (String table : new String[] {"areas", "crops", "soil_profiles"}) {
+            db.execute("ALTER TABLE " + table + " ADD COLUMN IF NOT EXISTS owner_id UUID");
+            db.update("UPDATE " + table + " SET owner_id = ?", TestUsers.USER.getId());
+        }
     }
 
     /** Dados no formato da V3: áreas, solos, culturas com estágios e recomendações. */
@@ -253,6 +267,7 @@ class WaterBalanceMigrationIntegrationTest extends PostgresIntegrationTest {
         migrateTo("3");
         insertPreexistingData();
         migrateTo("4");
+        adoptRowsForV16();
         Map<String, List<Map<String, Object>>> before = snapshot();
 
         Throwable failure = catchThrowable(
@@ -266,6 +281,6 @@ class WaterBalanceMigrationIntegrationTest extends PostgresIntegrationTest {
                 + "AND success", Integer.class)).isZero();
         assertThat(snapshot()).isEqualTo(before);
         assertThat(db.queryForObject("SELECT max(version::int) FROM flyway_schema_history WHERE success",
-                Integer.class)).as("a V5 a V14 são aplicadas antes da V99 e permanecem").isEqualTo(14);
+                Integer.class)).as("a V5 a V16 são aplicadas antes da V99 e permanecem").isEqualTo(16);
     }
 }

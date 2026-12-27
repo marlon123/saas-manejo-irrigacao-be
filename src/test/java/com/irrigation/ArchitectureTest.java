@@ -61,6 +61,12 @@ class ArchitectureTest {
             .as("a infraestrutura não depende da apresentação");
 
     @ArchTest
+    static final ArchRule domainAndApplicationDoNotDependOnSpringSecurity = noClasses()
+            .that().resideInAnyPackage("..domain..", "..application..")
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.security..")
+            .as("domínio e aplicação não dependem do Spring Security: o usuário atual chega por uma porta própria (CurrentUser)");
+
+    @ArchTest
     static final ArchRule controllersAreMappedUnderApiV1 = classes()
             .that().areAnnotatedWith(RestController.class)
             .should(new ArchCondition<JavaClass>("estar mapeados sob /api/v1") {

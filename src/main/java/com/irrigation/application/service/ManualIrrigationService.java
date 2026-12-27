@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.ManualIrrigationInput;
 import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.validation.ViolationCollector;
@@ -39,11 +40,14 @@ public class ManualIrrigationService {
     private final ManualIrrigationRepository irrigations;
     private final AreaRepository areas;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
-    public ManualIrrigationService(ManualIrrigationRepository irrigations, AreaRepository areas, Clock clock) {
+    public ManualIrrigationService(ManualIrrigationRepository irrigations, AreaRepository areas, Clock clock,
+                                   CurrentUser currentUser) {
         this.irrigations = irrigations;
         this.areas = areas;
         this.clock = clock;
+        this.currentUser = currentUser;
     }
 
     /**
@@ -114,7 +118,7 @@ public class ManualIrrigationService {
     }
 
     private void requireArea(UUID areaId) {
-        if (areaId == null || !areas.existsById(areaId)) {
+        if (areaId == null || !areas.existsByIdAndOwner(areaId, currentUser.ownerId())) {
             throw new EntityNotFoundException("Área", areaId);
         }
     }

@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.CropInput;
 import com.irrigation.application.dto.CropOutput;
 import com.irrigation.application.dto.CropStageInput;
@@ -33,14 +34,16 @@ public class CropService {
     private static final int MAX_STAGES = 20;
 
     private final CropRepository crops;
+    private final CurrentUser currentUser;
 
-    public CropService(CropRepository crops) {
+    public CropService(CropRepository crops, CurrentUser currentUser) {
         this.crops = crops;
+        this.currentUser = currentUser;
     }
 
     @Transactional
     public CropOutput create(CropInput input) {
-        Crop crop = crops.save(buildCrop(UUID.randomUUID(), input));
+        Crop crop = crops.save(buildCrop(UUID.randomUUID(), input), currentUser.ownerId());
         log.info("Cultura criada: id={}", crop.getId());
         return CropOutput.from(crop);
     }
@@ -48,7 +51,7 @@ public class CropService {
     @Transactional
     public CropOutput update(UUID id, CropInput input) {
         Crop existing = findOrThrow(id);
-        Crop crop = crops.save(buildCrop(existing.getId(), input));
+        Crop crop = crops.save(buildCrop(existing.getId(), input), currentUser.ownerId());
         log.info("Cultura atualizada: id={}", crop.getId());
         return CropOutput.from(crop);
     }
@@ -56,7 +59,7 @@ public class CropService {
     @Transactional
     public void delete(UUID id) {
         findOrThrow(id);
-        crops.deleteById(id);
+        crops.deleteByIdAndOwner(id, currentUser.ownerId());
         log.info("Cultura excluída: id={}", id);
     }
 
@@ -68,12 +71,12 @@ public class CropService {
     @Transactional(readOnly = true)
     public PagedResult<CropOutput> list(Integer page, Integer size) {
         PageRequest pageRequest = PageParams.resolve(page, size);
-        var content = crops.findAll(pageRequest).stream().map(CropOutput::from).toList();
-        return PagedResult.of(content, pageRequest.page(), pageRequest.size(), crops.count());
+        var content = crops.findAllByOwner(currentUser.ownerId(), pageRequest).stream().map(CropOutput::from).toList();
+        return PagedResult.of(content, pageRequest.page(), pageRequest.size(), crops.countByOwner(currentUser.ownerId()));
     }
 
     private Crop findOrThrow(UUID id) {
-        return crops.findById(id).orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
+        return crops.findByIdAndOwner(id, currentUser.ownerId()).orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
     }
 
     private Crop buildCrop(UUID id, CropInput in) {

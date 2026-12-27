@@ -1,5 +1,11 @@
 package com.irrigation.application.service;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import com.irrigation.application.auth.CurrentUser;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.AreaInput;
 import com.irrigation.application.dto.AreaOutput;
 import com.irrigation.application.pagination.PagedResult;
@@ -16,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -38,6 +45,11 @@ class AreaServiceTest {
     @Mock
     AreaRepository repository;
 
+    @Spy
+
+    CurrentUser currentUser = TestUsers.currentUser();
+
+
     @InjectMocks
     AreaService service;
 
@@ -55,14 +67,14 @@ class AreaServiceTest {
 
     @Test
     void createPersistsAndReturnsTheArea() {
-        when(repository.save(any(Area.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Area.class), any())).thenAnswer(i -> i.getArgument(0));
 
         AreaOutput output = service.create(TestData.areaInput());
 
         assertThat(output.id()).isNotNull();
         assertThat(output.name()).isEqualTo("Talhão 1");
         assertThat(output.latitude()).isEqualByComparingTo("-23.5");
-        verify(repository).save(any(Area.class));
+        verify(repository).save(any(Area.class), any());
     }
 
     @Test
@@ -73,7 +85,7 @@ class AreaServiceTest {
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactlyInAnyOrder(
                                 "name", "areaHectares", "systemFlowRate", "geographicLocation"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -97,8 +109,8 @@ class AreaServiceTest {
     @Test
     void updateReplacesTheExistingArea() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        when(repository.save(any(Area.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
+        when(repository.save(any(Area.class), any())).thenAnswer(i -> i.getArgument(0));
 
         AreaOutput output = service.update(existing.getId(), input("Novo nome", "20", "50", null, null));
 
@@ -110,22 +122,22 @@ class AreaServiceTest {
     @Test
     void updateFailsWithNotFoundForAnUnknownArea() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(id, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.update(id, TestData.areaInput()))
                 .isInstanceOf(EntityNotFoundException.class);
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void updateRejectsInvalidDataWithoutSaving() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.update(existing.getId(), input("", "5", "5", null, null)))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("name"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     // ------------------------------------------------------------------ delete
@@ -133,31 +145,31 @@ class AreaServiceTest {
     @Test
     void deleteRemovesAnUnreferencedArea() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         when(repository.isReferencedByRecommendations(existing.getId())).thenReturn(false);
 
         service.delete(existing.getId());
 
-        verify(repository).deleteById(existing.getId());
+        verify(repository).deleteByIdAndOwner(existing.getId(), TestUsers.USER.getId());
     }
 
     @Test
     void deleteFailsWithNotFoundForAnUnknownArea() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(id, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.delete(id)).isInstanceOf(EntityNotFoundException.class);
-        verify(repository, never()).deleteById(any());
+        verify(repository, never()).deleteByIdAndOwner(any(), any());
     }
 
     @Test
     void deleteIsRejectedWhenTheAreaHasRecommendations() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
         when(repository.isReferencedByRecommendations(existing.getId())).thenReturn(true);
 
         assertThatThrownBy(() -> service.delete(existing.getId())).isInstanceOf(BusinessRuleException.class);
-        verify(repository, never()).deleteById(any());
+        verify(repository, never()).deleteByIdAndOwner(any(), any());
     }
 
     // ------------------------------------------------------------------ get / list
@@ -165,7 +177,7 @@ class AreaServiceTest {
     @Test
     void getByIdReturnsTheArea() {
         Area existing = TestData.area();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
 
         assertThat(service.getById(existing.getId()).id()).isEqualTo(existing.getId());
     }
@@ -173,19 +185,19 @@ class AreaServiceTest {
     @Test
     void getByIdFailsWithNotFound() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwner(id, TestUsers.USER.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getById(id)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     void listUsesDefaultPagination() {
-        when(repository.findAll(any(PageRequest.class), any(), any())).thenReturn(List.of(TestData.area()));
-        when(repository.count()).thenReturn(1L);
+        when(repository.findAllByOwner(eq(TestUsers.USER.getId()), any(PageRequest.class), any(), any())).thenReturn(List.of(TestData.area()));
+        when(repository.countByOwner(TestUsers.USER.getId())).thenReturn(1L);
 
         PagedResult<AreaOutput> result = service.list(null, null, null, null);
 
-        verify(repository).findAll(PageRequest.of(0, 20), null, null);
+        verify(repository).findAllByOwner(TestUsers.USER.getId(), PageRequest.of(0, 20), null, null);
         assertThat(result.page()).isZero();
         assertThat(result.size()).isEqualTo(20);
         assertThat(result.totalElements()).isEqualTo(1);
@@ -195,12 +207,12 @@ class AreaServiceTest {
 
     @Test
     void listPassesTheRequestedSort() {
-        when(repository.findAll(any(PageRequest.class), any(), any())).thenReturn(List.of());
-        when(repository.count()).thenReturn(0L);
+        when(repository.findAllByOwner(eq(TestUsers.USER.getId()), any(PageRequest.class), any(), any())).thenReturn(List.of());
+        when(repository.countByOwner(TestUsers.USER.getId())).thenReturn(0L);
 
         PagedResult<AreaOutput> result = service.list(2, 5, "areaHectares", "desc");
 
-        verify(repository).findAll(PageRequest.of(2, 5), "areaHectares", "desc");
+        verify(repository).findAllByOwner(TestUsers.USER.getId(), PageRequest.of(2, 5), "areaHectares", "desc");
         assertThat(result.content()).isEmpty();
         assertThat(result.totalPages()).isZero();
     }
@@ -222,7 +234,7 @@ class AreaServiceTest {
 
     @Test
     void outputKeepsBigDecimalScale() {
-        when(repository.save(any(Area.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Area.class), any())).thenAnswer(i -> i.getArgument(0));
         AreaOutput output = service.create(input("A", "10.50", "1", null, null));
         assertThat(output.areaHectares()).isEqualTo(new BigDecimal("10.50"));
     }

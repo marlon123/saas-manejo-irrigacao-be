@@ -18,31 +18,42 @@ import java.util.UUID;
 public class InMemoryAreaRepository implements AreaRepository {
 
     private final Map<UUID, Area> store = new LinkedHashMap<>();
+    private final Map<UUID, UUID> owners = new LinkedHashMap<>();
     private final InMemoryRecommendationRepository recommendations;
 
     public InMemoryAreaRepository(InMemoryRecommendationRepository recommendations) {
         this.recommendations = recommendations;
+        recommendations.attachAreas(this);
     }
 
     @Override
-    public Area save(Area area) {
+    public Area save(Area area, UUID ownerId) {
         store.put(area.getId(), area);
+        owners.putIfAbsent(area.getId(), ownerId);
         return area;
     }
 
-    @Override
-    public Optional<Area> findById(UUID id) {
-        return Optional.ofNullable(store.get(id));
+    /** Proprietário da área, ou nulo se ela não existe (apoia o repositório de recomendações em memória). */
+    UUID ownerOf(UUID areaId) {
+        return owners.get(areaId);
     }
 
     @Override
-    public void deleteById(UUID id) {
-        store.remove(id);
+    public Optional<Area> findByIdAndOwner(UUID id, UUID ownerId) {
+        return owned(id, ownerId) ? Optional.of(store.get(id)) : Optional.empty();
     }
 
     @Override
-    public boolean existsById(UUID id) {
-        return store.containsKey(id);
+    public void deleteByIdAndOwner(UUID id, UUID ownerId) {
+        if (owned(id, ownerId)) {
+            store.remove(id);
+            owners.remove(id);
+        }
+    }
+
+    @Override
+    public boolean existsByIdAndOwner(UUID id, UUID ownerId) {
+        return owned(id, ownerId);
     }
 
     @Override
@@ -51,7 +62,7 @@ public class InMemoryAreaRepository implements AreaRepository {
     }
 
     @Override
-    public List<Area> findAll(PageRequest pageRequest, String sortBy, String sortDirection) {
+    public List<Area> findAllByOwner(UUID ownerId, PageRequest pageRequest, String sortBy, String sortDirection) {
         Comparator<Area> comparator = "areaHectares".equals(sortBy)
                 ? Comparator.comparing(a -> a.getAreaHectares().value())
                 : Comparator.comparing(Area::getName);
@@ -59,6 +70,7 @@ public class InMemoryAreaRepository implements AreaRepository {
             comparator = comparator.reversed();
         }
         return store.values().stream()
+                .filter(a -> ownerId.equals(owners.get(a.getId())))
                 .sorted(comparator)
                 .skip(pageRequest.offset())
                 .limit(pageRequest.size())
@@ -66,7 +78,11 @@ public class InMemoryAreaRepository implements AreaRepository {
     }
 
     @Override
-    public long count() {
-        return store.size();
+    public long countByOwner(UUID ownerId) {
+        return owners.values().stream().filter(ownerId::equals).count();
+    }
+
+    private boolean owned(UUID id, UUID ownerId) {
+        return store.containsKey(id) && ownerId.equals(owners.get(id));
     }
 }

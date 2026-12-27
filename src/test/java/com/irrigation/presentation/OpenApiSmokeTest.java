@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * sem banco de dados.
  */
 @SpringBootTest(classes = OpenApiSmokeTest.WebOnlyApplication.class)
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters = false)
 class OpenApiSmokeTest {
 
     @Configuration

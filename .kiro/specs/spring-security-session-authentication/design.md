@@ -28,9 +28,9 @@ Tabela `accounts` (migração V14):
 
 Índices: `UNIQUE (username)` e índice único parcial em `email` com `WHERE status IN ('PENDING','APPROVED')`.
 
-Propriedade dos dados (migração V15): coluna `owner_id UUID` em `areas`, `crops` e `soil_profiles`, com FK para `accounts(id)` (`ON DELETE RESTRICT`) e índice. Os demais recursos herdam pela área. A tabela `crop_stages` herda pela cultura.
+Propriedade dos dados (migração V16): coluna `owner_id UUID` em `areas`, `crops` e `soil_profiles`, com FK para `accounts(id)` (`ON DELETE RESTRICT`) e índice. Os demais recursos herdam pela área. A tabela `crop_stages` herda pela cultura.
 
-Estado dos dados (decisão de 27/12/2026): os dados existentes são fictícios e só existem em bancos locais. A V15 cria `owner_id` já como `NOT NULL`, sem adoção de registros antigos. Um banco local com linhas em `areas`, `crops` ou `soil_profiles` faz a V15 falhar. Nesse caso, recriar o banco (`docker compose down -v`) antes de subir, e o README deve avisar disso. Não há V16.
+Estado dos dados (decisão de 27/12/2026): os dados existentes são fictícios e só existem em bancos locais. A V16 cria `owner_id` já como `NOT NULL`, sem adoção de registros antigos. Um banco local com linhas em `areas`, `crops` ou `soil_profiles` faz a V16 falhar. Nesse caso, recriar o banco (`docker compose down -v`) antes de subir, e o README deve avisar disso. Não há V17.
 
 Não existe unicidade global de nome nas tabelas de negócio (verificado nas migrações V1 a V13), então nenhuma restrição precisa virar `(owner_id, nome)`.
 
@@ -125,7 +125,7 @@ Consequência de produto: sem email, o solicitante não é avisado da aprovaçã
 ## Estratégia de testes
 
 - **Unitários (JUnit 5, Mockito, jqwik):** geração e colisão do nome de usuário (propriedades: determinismo, formato, unicidade), validação das solicitações, limitador de tentativas, política de senha, status da conta.
-- **Integração (PostgreSQL/Testcontainers):** migrações V14 e V15, índices únicos, login válido e inválido (mensagem e tempo), pendente e rejeitada sem acesso, timeout da sessão (timeout reduzido por propriedade de teste), logout, CSRF (ausente e inválido), CORS (origem permitida e não permitida, preflight), 401 e 403 no envelope, 429, bootstrap repetido, e isolamento entre dois usuários em todas as famílias de recurso: áreas, culturas, perfis de solo, planos, dados climáticos, irrigação manual, balanços (cálculo, consulta, reprocessamento), recomendações e `/calculate`.
+- **Integração (PostgreSQL/Testcontainers):** migrações V14 a V16, índices únicos, login válido e inválido (mensagem e tempo), pendente e rejeitada sem acesso, timeout da sessão (timeout reduzido por propriedade de teste), logout, CSRF (ausente e inválido), CORS (origem permitida e não permitida, preflight), 401 e 403 no envelope, 429, bootstrap repetido, e isolamento entre dois usuários em todas as famílias de recurso: áreas, culturas, perfis de solo, planos, dados climáticos, irrigação manual, balanços (cálculo, consulta, reprocessamento), recomendações e `/calculate`.
 - **ArchUnit:** domínio e aplicação sem `org.springframework.security`; apresentação não depende da infraestrutura (regra existente).
 - **Testes existentes:** helper de teste (login por API ou `@WithMockUser` com `ownerId`) para autenticar as chamadas, sem alterar valores esperados. Os testes de controller (`@WebMvcTest`) importam a configuração de segurança ou usam usuário simulado.
 - **Verificação final:** `clean test integrationTest jacocoTestCoverageVerification`, comparando com a linha de base de 991 testes unitários, 297 de integração e 88,97% de cobertura.
@@ -140,7 +140,7 @@ Consequência de produto: sem email, o solicitante não é avisado da aprovaçã
 ## Decisões fechadas na Fase 0 (27/12/2026)
 
 - **Topologia:** hoje tudo é local (API em Docker em `localhost:8080`, frontend em Vite em `localhost:5173`). São o mesmo site, então `SameSite=Lax`, HTTP e cookie sem `Secure` no perfil `dev`.
-- **Dados:** fictícios e locais. A V15 já nasce `NOT NULL`, sem adoção de órfãos.
+- **Dados:** fictícios e locais. A V16 já nasce `NOT NULL`, sem adoção de órfãos.
 - **Administrador:** o email vem de `AGROFLUXO_ADMIN_EMAIL`, definido pelo usuário no `.env` local (fora do versionamento). Não gravar email nem senha no repositório.
 - **Limitador:** 5 falhas por par e 20 por IP em 15 minutos, bloqueio de 15 minutos.
 - **Telefone:** só números brasileiros.

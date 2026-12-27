@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.irrigation.domain.model.Area;
@@ -52,10 +54,10 @@ class LegacyAreaTypeIndependencePropertyTest {
     private List<WaterBalanceResult> run(ManagementPlanIrrigationSystem planSystem, IrrigationSystemType areaType,
                                          List<Integer> etpCents, List<Integer> rainCents) {
         WaterBalanceServiceHarness h = WaterBalanceServiceHarness.scenarioA(DAYS, planSystem);
-        Area area = h.areas.findById(h.areaId).orElseThrow();
+        Area area = h.areas.findByIdAndOwner(h.areaId, TestUsers.USER.getId()).orElseThrow();
         area.update(area.getName(), area.getAreaHectares(), area.getGeographicLocation(),
                 area.getGeneralCharacteristics(), areaType, area.getSystemFlowRate(), area.getIrrigationEfficiency());
-        h.areas.save(area);
+        h.areas.save(area, TestUsers.USER.getId());
         for (int d = 1; d <= DAYS; d++) {
             h.setWeather(d, cents(etpCents.get(d - 1)), cents(rainCents.get(d - 1)));
         }

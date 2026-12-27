@@ -147,5 +147,16 @@ class PendingAccountRegistrarTest {
         public boolean existsHoldingEmail(String email) {
             return findHoldingEmail(email).isPresent();
         }
+
+        @Override
+        public List<Account> findAllByStatus(com.irrigation.domain.model.enums.AccountStatus status,
+                                             com.irrigation.domain.repository.PageRequest pageRequest) {
+            return saved.stream().filter(a -> status == null || a.getStatus() == status).toList();
+        }
+
+        @Override
+        public long countByStatus(com.irrigation.domain.model.enums.AccountStatus status) {
+            return saved.stream().filter(a -> status == null || a.getStatus() == status).count();
+        }
     }
 }

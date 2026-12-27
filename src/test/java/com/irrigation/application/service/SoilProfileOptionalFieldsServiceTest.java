@@ -1,5 +1,9 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
+
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.SoilProfileInput;
 import com.irrigation.application.dto.SoilProfileOutput;
 import com.irrigation.application.validation.FieldViolation;
@@ -14,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -38,6 +43,11 @@ class SoilProfileOptionalFieldsServiceTest {
 
     @Mock
     SoilProfileRepository repository;
+
+    @Spy
+
+    CurrentUser currentUser = TestUsers.currentUser();
+
 
     @InjectMocks
     SoilProfileService service;
@@ -65,7 +75,7 @@ class SoilProfileOptionalFieldsServiceTest {
 
     @Test
     void createAcceptsOnlyTypeGravimetricPairAndDensity() {
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
 
         SoilProfileOutput output = service.create(minimal("28.50", "14.20", "1.30"));
 
@@ -78,14 +88,14 @@ class SoilProfileOptionalFieldsServiceTest {
         assertThat(output.permanentWiltingPoint()).isNull();
         assertThat(output.effectiveRootDepth()).isNull();
         assertThat(output.availableWater()).isNull();
-        verify(repository).save(any(SoilProfile.class));
+        verify(repository).save(any(SoilProfile.class), any());
     }
 
     @Test
     void updateAcceptsOnlyTypeGravimetricPairAndDensityKeepingTheId() {
         SoilProfile existing = TestData.soilProfile();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
 
         SoilProfileOutput output = service.update(existing.getId(), minimal("30", "12.5", "1.45"));
 
@@ -100,7 +110,7 @@ class SoilProfileOptionalFieldsServiceTest {
 
     @Test
     void createAcceptsBothPairsAtTheSameTime() {
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
         SoilProfileInput in = new SoilProfileInput("Argiloso", bd("0.35"), bd("0.18"), bd("28.5"), bd("14.2"),
                 bd("1.30"), null, null, null, null, null, null);
 
@@ -113,7 +123,7 @@ class SoilProfileOptionalFieldsServiceTest {
     @ParameterizedTest
     @CsvSource({"0.01, 0", "100, 99.99", "50.5, 50.49"})
     void createAcceptsGravimetricValuesOnTheBoundaries(String fc, String pmp) {
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
 
         SoilProfileOutput output = service.create(minimal(fc, pmp, "3.00"));
 
@@ -130,7 +140,7 @@ class SoilProfileOptionalFieldsServiceTest {
                     assertThat(fields(e)).containsExactlyInAnyOrder("fieldCapacity", "permanentWiltingPoint");
                     assertThat(e.getViolations()).allSatisfy(v -> assertThat(v.message()).contains("par incompleto"));
                 });
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -138,18 +148,18 @@ class SoilProfileOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(withVolumetric(null, "0.18")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactlyInAnyOrder("fieldCapacity", "permanentWiltingPoint"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
     void updateRejectsAnIncompleteVolumetricPairWithoutChangingTheStoredProfile() {
         SoilProfile existing = TestData.soilProfile();
-        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwner(existing.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.update(existing.getId(), withVolumetric("0.35", null)))
                 .isInstanceOf(ValidationFailedException.class);
 
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
         assertThat(existing.getFieldCapacity().value()).isEqualByComparingTo("0.35");
     }
 
@@ -164,7 +174,7 @@ class SoilProfileOptionalFieldsServiceTest {
                             "fieldCapacityGravimetricPct", "permanentWiltingPointGravimetricPct");
                     assertThat(e.getViolations()).allSatisfy(v -> assertThat(v.message()).contains("par incompleto"));
                 });
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     // ---------------------------------------------------- CC <= PMP (Req 1.2, 1.9)
@@ -175,7 +185,7 @@ class SoilProfileOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(minimal(fc, pmp, "1.30")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly("fieldCapacityGravimetricPct"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     // ---------------------------------------------------- faixa e escala (Req 1.2, 1.3, 1.9, A-08)
@@ -190,7 +200,7 @@ class SoilProfileOptionalFieldsServiceTest {
         assertThatThrownBy(() -> service.create(minimal(fc, pmp, "1.30")))
                 .isInstanceOfSatisfying(ValidationFailedException.class, e ->
                         assertThat(fields(e)).containsExactly(field));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     @Test
@@ -203,7 +213,7 @@ class SoilProfileOptionalFieldsServiceTest {
 
     @Test
     void createAcceptsGravimetricValuesWithTrailingZerosBeyondTwoDecimals() {
-        when(repository.save(any(SoilProfile.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(SoilProfile.class), any())).thenAnswer(i -> i.getArgument(0));
 
         SoilProfileOutput output = service.create(minimal("28.5000", "14.2000", "1.30"));
 
@@ -235,7 +245,7 @@ class SoilProfileOptionalFieldsServiceTest {
                         assertThat(fields(e)).containsExactlyInAnyOrder(
                                 "soilType", "fieldCapacityGravimetricPct", "permanentWiltingPointGravimetricPct",
                                 "bulkDensity"));
-        verify(repository, never()).save(any());
+        verify(repository, never()).save(any(), any());
     }
 
     // ---------------------------------------------------- leitura de registro antigo (Req 1.11)
@@ -244,7 +254,7 @@ class SoilProfileOptionalFieldsServiceTest {
     void getByIdOfALegacySoilReturnsNullGravimetricValuesAndKeepsTheOthers() {
         // TestData.soilProfile() usa o construtor anterior ao módulo, como um registro antigo (sem par gravimétrico).
         SoilProfile legacy = TestData.soilProfile();
-        when(repository.findById(legacy.getId())).thenReturn(Optional.of(legacy));
+        when(repository.findByIdAndOwner(legacy.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(legacy));
 
         SoilProfileOutput output = service.getById(legacy.getId());
 

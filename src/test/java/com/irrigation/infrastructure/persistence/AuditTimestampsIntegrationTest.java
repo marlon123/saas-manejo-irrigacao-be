@@ -1,5 +1,7 @@
 package com.irrigation.infrastructure.persistence;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.domain.model.Area;
 import com.irrigation.domain.repository.AreaRepository;
 import com.irrigation.domain.repository.CropRepository;
@@ -46,7 +48,7 @@ class AuditTimestampsIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void insertFillsBothColumnsWithTheSameUtcInstant() {
-        UUID id = areas.save(TestData.area()).getId();
+        UUID id = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         LocalDateTime created = column("areas", "created_at", id);
         assertThat(column("areas", "updated_at", id)).isEqualTo(created);
@@ -83,11 +85,11 @@ class AuditTimestampsIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void updatingAnAreaRefreshesUpdatedAtAndKeepsCreatedAt() throws Exception {
-        Area area = areas.save(TestData.area());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         LocalDateTime created = column("areas", "created_at", area.getId());
         tick();
 
-        areas.save(TestData.area(area.getId(), "Nome novo", "10.50"));
+        areas.save(TestData.area(area.getId(), "Nome novo", "10.50"), TestUsers.USER.getId());
 
         assertThat(column("areas", "created_at", area.getId())).isEqualTo(created);
         assertThat(column("areas", "updated_at", area.getId())).isAfter(created);
@@ -96,11 +98,11 @@ class AuditTimestampsIntegrationTest extends PostgresIntegrationTest {
     /** Salvar sem nenhuma alteração não conta como atualização. */
     @Test
     void savingAnUnchangedAreaKeepsUpdatedAt() throws Exception {
-        Area area = areas.save(TestData.area());
+        Area area = areas.save(TestData.area(), TestUsers.USER.getId());
         LocalDateTime updated = column("areas", "updated_at", area.getId());
         tick();
 
-        areas.save(area);
+        areas.save(area, TestUsers.USER.getId());
 
         assertThat(column("areas", "updated_at", area.getId())).isEqualTo(updated);
     }
@@ -109,9 +111,9 @@ class AuditTimestampsIntegrationTest extends PostgresIntegrationTest {
     @CsvSource({"areas, name", "crops, name", "soil_profiles, soil_type"})
     void everyAuditedTableHasTheTrigger(String table, String textColumn) throws Exception {
         UUID id = switch (table) {
-            case "areas" -> areas.save(TestData.area()).getId();
-            case "crops" -> crops.save(TestData.crop()).getId();
-            default -> soilProfiles.save(TestData.soilProfile()).getId();
+            case "areas" -> areas.save(TestData.area(), TestUsers.USER.getId()).getId();
+            case "crops" -> crops.save(TestData.crop(), TestUsers.USER.getId()).getId();
+            default -> soilProfiles.save(TestData.soilProfile(), TestUsers.USER.getId()).getId();
         };
         LocalDateTime created = column(table, "created_at", id);
         tick();

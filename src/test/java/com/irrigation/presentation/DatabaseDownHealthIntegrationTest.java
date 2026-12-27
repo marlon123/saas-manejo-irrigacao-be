@@ -1,5 +1,6 @@
 package com.irrigation.presentation;
 
+import com.irrigation.support.TestUsers;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +11,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -51,7 +53,11 @@ class DatabaseDownHealthIntegrationTest {
                 .andExpect(jsonPath("$.database").value("disconnected"));
 
         // Para sondas de orquestração, o Actuator sinaliza a indisponibilidade com 503
+        // Anônimos veem só o status; os componentes aparecem para o administrador (Req 7.3)
         mvc.perform(get("/actuator/health"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.components").doesNotExist());
+        mvc.perform(get("/actuator/health").with(user(TestUsers.ADMIN)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.components.db.status").value("DOWN"));
     }

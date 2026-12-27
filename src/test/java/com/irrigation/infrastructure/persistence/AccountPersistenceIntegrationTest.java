@@ -27,6 +27,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Migração V14 e repositório de contas contra o PostgreSQL real (Req 2.1 a 2.5, 2.9). */
 class AccountPersistenceIntegrationTest extends PostgresIntegrationTest {
 
+    @Override
+    protected boolean seedTestAccounts() {
+        return false;
+    }
+
     @Autowired
     AccountRepository accounts;
     @Autowired
@@ -44,7 +49,8 @@ class AccountPersistenceIntegrationTest extends PostgresIntegrationTest {
 
         Account loaded = accounts.findById(account.getId()).orElseThrow();
 
-        assertThat(loaded).usingRecursiveComparison().isEqualTo(account);
+        assertThat(loaded).usingRecursiveComparison().ignoringFields("createdAt").isEqualTo(account);
+        assertThat(loaded.getCreatedAt()).isNotNull();
         assertThat(accounts.findByUsername("luiz.campos")).isPresent();
         assertThat(accounts.existsByUsername("luiz.campos")).isTrue();
         assertThat(accounts.existsHoldingEmail("luiz@example.com")).isTrue();

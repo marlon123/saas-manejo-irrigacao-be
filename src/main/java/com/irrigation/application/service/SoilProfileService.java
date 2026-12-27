@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.SoilProfileInput;
 import com.irrigation.application.dto.SoilProfileOutput;
 import com.irrigation.application.pagination.PageParams;
@@ -32,14 +33,16 @@ public class SoilProfileService {
     private static final String ENTITY = "Perfil de solo";
 
     private final SoilProfileRepository soilProfiles;
+    private final CurrentUser currentUser;
 
-    public SoilProfileService(SoilProfileRepository soilProfiles) {
+    public SoilProfileService(SoilProfileRepository soilProfiles, CurrentUser currentUser) {
         this.soilProfiles = soilProfiles;
+        this.currentUser = currentUser;
     }
 
     @Transactional
     public SoilProfileOutput create(SoilProfileInput input) {
-        SoilProfile soil = soilProfiles.save(buildSoilProfile(UUID.randomUUID(), input));
+        SoilProfile soil = soilProfiles.save(buildSoilProfile(UUID.randomUUID(), input), currentUser.ownerId());
         log.info("Perfil de solo criado: id={}", soil.getId());
         return SoilProfileOutput.from(soil);
     }
@@ -47,7 +50,7 @@ public class SoilProfileService {
     @Transactional
     public SoilProfileOutput update(UUID id, SoilProfileInput input) {
         SoilProfile existing = findOrThrow(id);
-        SoilProfile soil = soilProfiles.save(buildSoilProfile(existing.getId(), input));
+        SoilProfile soil = soilProfiles.save(buildSoilProfile(existing.getId(), input), currentUser.ownerId());
         log.info("Perfil de solo atualizado: id={}", soil.getId());
         return SoilProfileOutput.from(soil);
     }
@@ -55,7 +58,7 @@ public class SoilProfileService {
     @Transactional
     public void delete(UUID id) {
         findOrThrow(id);
-        soilProfiles.deleteById(id);
+        soilProfiles.deleteByIdAndOwner(id, currentUser.ownerId());
         log.info("Perfil de solo excluído: id={}", id);
     }
 
@@ -67,12 +70,12 @@ public class SoilProfileService {
     @Transactional(readOnly = true)
     public PagedResult<SoilProfileOutput> list(Integer page, Integer size) {
         PageRequest pageRequest = PageParams.resolve(page, size);
-        var content = soilProfiles.findAll(pageRequest).stream().map(SoilProfileOutput::from).toList();
-        return PagedResult.of(content, pageRequest.page(), pageRequest.size(), soilProfiles.count());
+        var content = soilProfiles.findAllByOwner(currentUser.ownerId(), pageRequest).stream().map(SoilProfileOutput::from).toList();
+        return PagedResult.of(content, pageRequest.page(), pageRequest.size(), soilProfiles.countByOwner(currentUser.ownerId()));
     }
 
     private SoilProfile findOrThrow(UUID id) {
-        return soilProfiles.findById(id).orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
+        return soilProfiles.findByIdAndOwner(id, currentUser.ownerId()).orElseThrow(() -> new EntityNotFoundException(ENTITY, id));
     }
 
     private SoilProfile buildSoilProfile(UUID id, SoilProfileInput in) {

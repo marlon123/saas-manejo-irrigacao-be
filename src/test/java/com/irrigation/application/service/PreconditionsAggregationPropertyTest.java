@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.domain.exception.PreconditionsNotMetException;
 import com.irrigation.domain.exception.PreconditionsNotMetException.Code;
@@ -77,15 +79,15 @@ class PreconditionsAggregationPropertyTest {
                 cropRootDepthMissing ? null : scenarioCrop.getRootDepth());
 
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
-        areas.save(TestData.area(areaId, "Talhão", "10.50"));
+        areas.save(TestData.area(areaId, "Talhão", "10.50"), TestUsers.USER.getId());
         InMemoryManagementPlanRepository plans = new InMemoryManagementPlanRepository();
         ManagementPlan plan = plans.save(TestData.scenarioPlan(areaId, crop.getId(), soil.getId()));
         assertThat(plan.getStartDate()).isEqualTo(date);
 
         SoilProfileRepository soils = mock(SoilProfileRepository.class);
-        when(soils.findById(soil.getId())).thenReturn(Optional.of(soil));
+        when(soils.findByIdAndOwner(soil.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(soil));
         CropRepository crops = mock(CropRepository.class);
-        when(crops.findById(crop.getId())).thenReturn(Optional.of(crop));
+        when(crops.findByIdAndOwner(crop.getId(), TestUsers.USER.getId())).thenReturn(Optional.of(crop));
 
         InMemoryDailyWeatherRepository weather = new InMemoryDailyWeatherRepository();
         if (!weatherMissing) {
@@ -98,7 +100,7 @@ class PreconditionsAggregationPropertyTest {
         InMemoryDailyWaterBalanceRepository balances = new InMemoryDailyWaterBalanceRepository();
 
         WaterBalanceService service = new WaterBalanceService(areas, plans, soils, crops, weather, irrigations,
-                balances, new FakeAreaOperationLock(), fixedClock());
+                balances, new FakeAreaOperationLock(), fixedClock(), TestUsers.currentUser());
         CalculateWaterBalanceInput input = new CalculateWaterBalanceInput(date, null);
 
         Map<Code, List<String>> expected = new EnumMap<>(Code.class);

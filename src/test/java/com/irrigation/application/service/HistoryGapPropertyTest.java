@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.WaterBalanceOutput;
 import com.irrigation.domain.exception.BusinessRuleException;
@@ -57,7 +59,7 @@ class HistoryGapPropertyTest {
         }
         WaterBalanceService service = new WaterBalanceService(reference.areas, reference.plans, reference.soils,
                 reference.crops, reference.weather, reference.irrigation, balances, new FakeAreaOperationLock(),
-                TestData.fixedClock());
+                TestData.fixedClock(), TestUsers.currentUser());
 
         List<DailyWaterBalance> before = balances.snapshot();
         LocalDate date = TestData.scenarioDate(targetDay);

@@ -5,8 +5,13 @@ import com.irrigation.domain.exception.DuplicateUsernameException;
 import com.irrigation.domain.model.Account;
 import com.irrigation.domain.model.enums.AccountStatus;
 import com.irrigation.domain.repository.AccountRepository;
+import com.irrigation.domain.repository.PageRequest;
+import com.irrigation.infrastructure.persistence.entity.AccountEntity;
 import com.irrigation.infrastructure.persistence.mapper.AccountPersistenceMapper;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,6 +85,21 @@ public class AccountRepositoryAdapter implements AccountRepository {
     @Transactional(readOnly = true)
     public boolean existsHoldingEmail(String email) {
         return jpa.existsByEmailAndStatusIn(email, HOLDING_EMAIL);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Account> findAllByStatus(AccountStatus status, PageRequest pageRequest) {
+        Pageable pageable = org.springframework.data.domain.PageRequest.of(pageRequest.page(), pageRequest.size(),
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+        Page<AccountEntity> page = status == null ? jpa.findAll(pageable) : jpa.findByStatus(status, pageable);
+        return page.getContent().stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countByStatus(AccountStatus status) {
+        return status == null ? jpa.count() : jpa.countByStatus(status);
     }
 
     private static String causeMessages(Throwable error) {

@@ -4,6 +4,22 @@
 
 server:
   port: 8080
+  # Atrás de proxy reverso confiável use "framework" (AGROFLUXO_FORWARD_HEADERS_STRATEGY=framework), para a
+  # aplicação respeitar X-Forwarded-Proto e aceitar o HTTPS terminado no proxy. Sem proxy, mantenha "none":
+  # com "framework" qualquer cliente poderia forjar esses cabeçalhos.
+  forward-headers-strategy: ${AGROFLUXO_FORWARD_HEADERS_STRATEGY:none}
+  servlet:
+    session:
+      # Sessão em memória do contêiner, uma instância (ADR-010). Sem "manter conectado" (Req 1.3).
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        name: ${AGROFLUXO_SESSION_COOKIE_NAME:AGROFLUXO_SESSION}
+        http-only: true
+        # Secure em todo ambiente com HTTPS; o perfil dev o desliga (Req 4.4).
+        secure: true
+        # Lax quando frontend e API são do mesmo site; None (exige Secure) só com decisão explícita (Req 4.3).
+        same-site: ${AGROFLUXO_SESSION_SAMESITE:lax}
 
 spring:
   # --- Application ---
@@ -47,7 +63,9 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      # /actuator/health é público: anônimos veem só o status (200 ou 503). Detalhes só para ROLE_ADMIN (Req 7.3).
+      show-details: when-authorized
+      roles: ADMIN
 
 # --- Springdoc OpenAPI ---
 springdoc:
@@ -55,6 +73,33 @@ springdoc:
   paths-to-match: /api/v1/**
   api-docs:
     path: /v3/api-docs
+    enabled: false
   swagger-ui:
     path: /swagger-ui.html
-    enabled: true
+    enabled: false
+
+# --- Segurança (Req 3, 4, 5) ---
+# A documentação OpenAPI fica desativada e a chain não a libera. O perfil dev a ativa (Req 3.1).
+app:
+  security:
+    # HTTPS obrigatório e HSTS; só o perfil dev desliga (Req 4.4).
+    require-https: true
+    # Só confie em X-Forwarded-For atrás de um proxy confiável (Req 5.4).
+    trusted-proxy: ${AGROFLUXO_TRUSTED_PROXY:false}
+    cors:
+      # Origens exatas, separadas por vírgula. Curinga é recusado. Vazio não libera nenhuma origem.
+      allowed-origins: ${AGROFLUXO_CORS_ALLOWED_ORIGINS:}
+      max-age: 1h
+    login-throttle:
+      max-failures-per-identifier-and-ip: 5
+      max-failures-per-ip: 20
+      window: 15m
+      block-duration: 15m
+
+# --- Administrador inicial (Req 6) ---
+# Sem valor padrão: variável ausente vira texto vazio, e a aplicação recusa iniciar enquanto a conta
+  # agrofluxo_adm não existir. A redefinição da senha exige AGROFLUXO_ADMIN_PASSWORD_RESET=true.
+  admin:
+    email: ${AGROFLUXO_ADMIN_EMAIL:}
+    password: ${AGROFLUXO_ADMIN_PASSWORD:}
+    password-reset: ${AGROFLUXO_ADMIN_PASSWORD_RESET:false}

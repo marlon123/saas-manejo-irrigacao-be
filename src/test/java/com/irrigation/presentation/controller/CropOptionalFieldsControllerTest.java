@@ -8,6 +8,7 @@ import com.irrigation.presentation.mapper.CropDtoMapperImpl;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
@@ -36,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * API de cultura com KC e Z e zero estágios (Req 2.4, 2.7, 2.10 e 2.11 do módulo de balanço hídrico).
  * Complementa o {@link CropControllerTest}, sem repetir a revisão A-01 (kc e rootDepthMm ausentes).
  */
+@AutoConfigureMockMvc(addFilters = false)
 @WebMvcTest(CropController.class)
 @Import(CropDtoMapperImpl.class)
 class CropOptionalFieldsControllerTest {

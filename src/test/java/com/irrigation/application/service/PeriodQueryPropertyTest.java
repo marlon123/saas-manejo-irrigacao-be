@@ -1,5 +1,7 @@
 package com.irrigation.application.service;
 
+import com.irrigation.support.TestUsers;
+
 import com.irrigation.application.dto.ManualIrrigationOutput;
 import com.irrigation.application.dto.DailyWeatherOutput;
 import com.irrigation.application.dto.WaterBalanceOutput;
@@ -81,8 +83,8 @@ class PeriodQueryPropertyTest {
             @ForAll("offsets") Set<Integer> offsets, @ForAll("periods") int[] period) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         DailyWeatherService service = new DailyWeatherService(
-                new InMemoryDailyWeatherRepository(), areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+                new InMemoryDailyWeatherRepository(), areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
         // Inserção em ordem embaralhada (conjunto de hash) para não depender da ordem de gravação.
         for (int o : new HashSet<>(offsets)) {
             service.upsert(areaId, TestData.dailyWeatherInput(day(o), "5", "1"));
@@ -103,8 +105,8 @@ class PeriodQueryPropertyTest {
             @ForAll @net.jqwik.api.constraints.IntRange(min = 367, max = 800) int tooLong) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         DailyWeatherService service = new DailyWeatherService(
-                new InMemoryDailyWeatherRepository(), areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+                new InMemoryDailyWeatherRepository(), areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         LocalDate from = day(period[0]);
         assertThatThrownBy(() -> service.findByPeriod(areaId, from.plusDays(gap), from))
@@ -118,8 +120,8 @@ class PeriodQueryPropertyTest {
     void weatherPeriodOf366DaysIsAccepted(@ForAll @net.jqwik.api.constraints.IntRange(min = 0, max = 300) int start) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         DailyWeatherService service = new DailyWeatherService(
-                new InMemoryDailyWeatherRepository(), areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+                new InMemoryDailyWeatherRepository(), areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         LocalDate from = day(start);
         assertThat(service.findByPeriod(areaId, from, from.plusDays(365))).isEmpty();
@@ -134,8 +136,8 @@ class PeriodQueryPropertyTest {
             @ForAll("offsets") Set<Integer> offsets, @ForAll("periods") int[] period) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         ManualIrrigationService service = new ManualIrrigationService(
-                new InMemoryManualIrrigationRepository(), areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+                new InMemoryManualIrrigationRepository(), areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
         for (int o : new HashSet<>(offsets)) {
             service.upsert(areaId, TestData.manualIrrigationInput(day(o), "3"));
         }
@@ -154,8 +156,8 @@ class PeriodQueryPropertyTest {
             @ForAll @net.jqwik.api.constraints.IntRange(min = 367, max = 800) int tooLong) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         ManualIrrigationService service = new ManualIrrigationService(
-                new InMemoryManualIrrigationRepository(), areas, TestData.fixedClock());
-        UUID areaId = areas.save(TestData.area()).getId();
+                new InMemoryManualIrrigationRepository(), areas, TestData.fixedClock(), TestUsers.currentUser());
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
 
         LocalDate from = day(period[0]);
         assertThatThrownBy(() -> service.findByPeriod(areaId, from.plusDays(gap), from))
@@ -176,7 +178,7 @@ class PeriodQueryPropertyTest {
     private static BalanceFixture balances(Set<Integer> offsets, Set<Integer> withOldRevision) {
         InMemoryAreaRepository areas = new InMemoryAreaRepository(new InMemoryRecommendationRepository());
         InMemoryDailyWaterBalanceRepository repository = new InMemoryDailyWaterBalanceRepository();
-        UUID areaId = areas.save(TestData.area()).getId();
+        UUID areaId = areas.save(TestData.area(), TestUsers.USER.getId()).getId();
         UUID planId = UUID.randomUUID();
         UUID cropId = UUID.randomUUID();
         UUID soilId = UUID.randomUUID();
@@ -189,7 +191,7 @@ class PeriodQueryPropertyTest {
                 repository.insert(TestData.dailyWaterBalance(areaId, cropId, soilId, planId, day(o), 1, true));
             }
         }
-        return new BalanceFixture(new WaterBalanceQueryService(repository, areas), areaId);
+        return new BalanceFixture(new WaterBalanceQueryService(repository, areas, TestUsers.currentUser()), areaId);
     }
 
     @Provide

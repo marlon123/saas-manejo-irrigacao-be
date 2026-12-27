@@ -1,5 +1,6 @@
 package com.irrigation.application.service;
 
+import com.irrigation.application.auth.CurrentUser;
 import com.irrigation.application.dto.CalculateWaterBalanceInput;
 import com.irrigation.application.dto.ReprocessWaterBalanceInput;
 import com.irrigation.application.dto.WaterBalanceOutput;
@@ -92,13 +93,15 @@ public class WaterBalanceService {
     private final WaterBalanceCalculator calculator;
     private final PivotTimingCalculator pivotCalculator;
     private final Clock clock;
+    private final CurrentUser currentUser;
 
     public WaterBalanceService(AreaRepository areas, ManagementPlanRepository plans,
                                SoilProfileRepository soilProfiles, CropRepository crops,
                                DailyWeatherRepository weatherRepository,
                                ManualIrrigationRepository irrigationRepository,
                                DailyWaterBalanceRepository balances, AreaOperationLock areaLock,
-                               Clock clock) {
+                               Clock clock, CurrentUser currentUser) {
+        this.currentUser = currentUser;
         this.areas = areas;
         this.plans = plans;
         this.soilProfiles = soilProfiles;
@@ -132,7 +135,7 @@ public class WaterBalanceService {
         v.throwIfAny();
 
         // 2. Área (404)
-        if (!areas.existsById(areaId)) {
+        if (!areas.existsByIdAndOwner(areaId, currentUser.ownerId())) {
             throw new EntityNotFoundException(AREA, areaId);
         }
 
@@ -225,7 +228,7 @@ public class WaterBalanceService {
         v.throwIfAny();
 
         // 2. Área (404)
-        if (!areas.existsById(areaId)) {
+        if (!areas.existsByIdAndOwner(areaId, currentUser.ownerId())) {
             throw new EntityNotFoundException(AREA, areaId);
         }
 
@@ -314,9 +317,9 @@ public class WaterBalanceService {
     private DayData loadDayData(UUID areaId, LocalDate date, ManagementPlan plan) {
         Optional<DailyWeather> weather = weatherRepository.findByAreaAndDate(areaId, date);
         Optional<ManualIrrigation> irrigation = irrigationRepository.findByAreaAndDate(areaId, date);
-        SoilProfile soil = soilProfiles.findById(plan.getSoilProfileId())
+        SoilProfile soil = soilProfiles.findByIdAndOwner(plan.getSoilProfileId(), currentUser.ownerId())
                 .orElseThrow(() -> new EntityNotFoundException("Solo", plan.getSoilProfileId()));
-        Crop crop = crops.findById(plan.getCropId())
+        Crop crop = crops.findByIdAndOwner(plan.getCropId(), currentUser.ownerId())
                 .orElseThrow(() -> new EntityNotFoundException("Cultura", plan.getCropId()));
 
         List<Precondition> missing = new ArrayList<>();
