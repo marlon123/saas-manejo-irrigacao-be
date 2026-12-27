@@ -34,8 +34,10 @@ public class OpenApiConfig {
                 return;
             }
             openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
-                boolean publicOperation = operation.getSecurity() != null && operation.getSecurity().isEmpty();
-                if (publicOperation || operation.getResponses() == null) {
+                // Sem exigência própria vale a global (sessão + CSRF). Operações públicas só com CSRF, ou sem nada, não usam a sessão.
+                boolean usesSession = operation.getSecurity() == null
+                        || operation.getSecurity().stream().anyMatch(r -> r.containsKey(SESSION_COOKIE));
+                if (!usesSession || operation.getResponses() == null) {
                     return;
                 }
                 operation.getResponses().putIfAbsent("401",

@@ -542,6 +542,17 @@ Decisões, alternativas e consequências no [ADR-010](docs/adr/ADR-010-autentica
 
 A sessão dura 30 minutos de inatividade e não há "manter conectado". Quem não tem conta pede acesso em `POST /api/v1/auth/access-requests` (nome completo, email, sexo `Masculino` ou `Feminino`, telefone brasileiro com DDD e senha de 8 a 72 bytes). Um administrador aprova ou rejeita, e **avisa a pessoa por fora do sistema** (não há envio de email), usando o telefone da lista. O nome de usuário é gerado (`primeiro.ultimo`, com sufixo numérico se já existir) e aparece em `me` e na lista do administrador. A pessoa entra com o email.
 
+### Usar o Swagger UI
+
+O Swagger UI (`http://localhost:8080/swagger-ui.html`, só no perfil `dev`) usa o mesmo cookie de sessão do navegador. Só o `csrfHeader` é preenchido à mão; o `sessionCookie` do **Authorize** fica em branco, porque o cookie é guardado e enviado pelo navegador.
+
+1. `GET /api/v1/auth/csrf`: **Try it out**, **Execute** e copie o `token`.
+2. **Authorize**: cole o token em `csrfHeader` (só o valor) e confirme.
+3. `POST /api/v1/auth/login` com `{"identifier": "...", "password": "..."}`.
+4. Troque o token do **Authorize** pelo `csrf.token` da resposta do login (o token muda no login).
+
+Use o mesmo navegador e o mesmo endereço (`localhost:8080`) o tempo todo. Em 401, a sessão expirou: refaça os passos. Em 403, o token está velho ou não é da sessão atual. As rotas `login`, `logout` e `access-requests` declaram só o `csrfHeader` no OpenAPI, para o Swagger UI enviar o token nelas.
+
 ### Primeiro administrador e redefinição de senha
 
 Na inicialização, se a conta `agrofluxo_adm` não existe, a aplicação a cria como administrador com `AGROFLUXO_ADMIN_EMAIL` e `AGROFLUXO_ADMIN_PASSWORD`. Sem valor padrão: faltando uma das variáveis, ou com valor inválido, a aplicação **não inicia** e a mensagem cita a variável (nunca a senha). Se a conta já existe, nada é alterado e as variáveis são ignoradas, então reiniciar é seguro.

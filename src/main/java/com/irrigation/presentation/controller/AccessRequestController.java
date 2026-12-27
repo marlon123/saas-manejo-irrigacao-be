@@ -4,7 +4,7 @@ import com.irrigation.application.service.AccessRequestService;
 import com.irrigation.presentation.dto.AccessRequestRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +28,7 @@ public class AccessRequestController {
     }
 
     @PostMapping("/access-requests")
-    @SecurityRequirements
+    @SecurityRequirement(name = "csrfHeader")
     @Operation(summary = "Solicita acesso ao sistema",
             description = "Público, mas exige o token CSRF (GET /api/v1/auth/csrf). Grava a solicitação como pendente; "
                     + "um administrador a aprova ou rejeita. Não cria sessão. A resposta 202 é igual para email novo e "

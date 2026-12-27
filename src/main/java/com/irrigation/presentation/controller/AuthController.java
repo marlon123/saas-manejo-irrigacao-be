@@ -10,6 +10,7 @@ import com.irrigation.presentation.dto.LoginResponse;
 import com.irrigation.presentation.security.ClientIpResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -93,7 +94,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @SecurityRequirements
+    @SecurityRequirement(name = "csrfHeader")
     @Operation(summary = "Autentica por email ou nome de usuário",
             description = "Exige o token CSRF. Cria a sessão (cookie HttpOnly) e devolve o usuário e o novo token CSRF.")
     @ApiResponse(responseCode = "200", description = "Autenticado")
@@ -142,7 +143,7 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    @SecurityRequirements
+    @SecurityRequirement(name = "csrfHeader")
     @Operation(summary = "Encerra a sessão",
             description = "Exige o token CSRF. Invalida a sessão e expira o cookie. Responde 204 também sem sessão ativa.")
     @ApiResponse(responseCode = "204", description = "Sessão encerrada")
