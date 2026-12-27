@@ -55,7 +55,7 @@ Trabalho por fases. Ao fim de cada fase: compilar, rodar os testes, relatar o fe
   - [x] 6.3 Verificar `docker compose up --build` com as variáveis novas.
   - _Requirements: 4.3, 4.4, 6.6_
 
-- [ ] 7. Verificação final
+- [x] 7. Verificação final
   - [x] 7.1 Executar `clean test integrationTest jacocoTestCoverageVerification`, registrar as contagens e a cobertura, e compará-las com a linha de base.
   - [x] 7.2 Conferir migrações, OpenAPI, logs sem dados sensíveis e os cenários de origem cross-domain nos ambientes definidos.
   - [x] 7.3 Atualizar o `project-handoff.md`. A spec só é encerrada com a aprovação do usuário.
