@@ -87,6 +87,8 @@ class AuthenticationFlowIntegrationTest extends SecurityIntegrationTest {
         }
         assertThat(bodies).hasSize(6).containsOnly(bodies.get(0));
         assertThat(bodies.get(0)).doesNotContain("fulano").doesNotContain("pendente").doesNotContain("senha");
+        // código estável: o frontend distingue login recusado de sessão ausente sem ler o texto
+        assertThat((String) com.jayway.jsonpath.JsonPath.read(bodies.get(0), "$.code")).isEqualTo("INVALID_CREDENTIALS");
     }
 
     @Test
@@ -107,6 +109,7 @@ class AuthenticationFlowIntegrationTest extends SecurityIntegrationTest {
         anon.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(header().doesNotExist("WWW-Authenticate"));
 
         Browser browser = loginAs("fulano.tal", PASSWORD);

@@ -52,6 +52,7 @@ class AuthorizationAndCsrfIntegrationTest extends SecurityIntegrationTest {
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.status").value(401))
                     .andExpect(jsonPath("$.title").value("Não autenticado"))
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                     .andExpect(jsonPath("$.stackTrace").doesNotExist())
                     .andExpect(header().doesNotExist("WWW-Authenticate"));
         }
@@ -78,7 +79,8 @@ class AuthorizationAndCsrfIntegrationTest extends SecurityIntegrationTest {
         anon.perform(get("/api/v1/admin/access-requests").session(user.session))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.title").value("Acesso negado"));
+                .andExpect(jsonPath("$.title").value("Acesso negado"))
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         // o administrador passa pela autorização (a rota só existe na Tarefa 4, então aqui não é 401 nem 403)
         int adminStatus = anon.perform(get("/api/v1/admin/access-requests").session(admin.session))
                 .andReturn().getResponse().getStatus();
@@ -94,7 +96,8 @@ class AuthorizationAndCsrfIntegrationTest extends SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(AREA_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value("Token CSRF ausente ou inválido."));
+                .andExpect(jsonPath("$.detail").value("Token CSRF ausente ou inválido."))
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
     }
 
     @Test
@@ -104,7 +107,8 @@ class AuthorizationAndCsrfIntegrationTest extends SecurityIntegrationTest {
 
         anon.perform(post("/api/v1/areas").session(user.session).header("X-CSRF-TOKEN", "token-invalido")
                         .contentType(MediaType.APPLICATION_JSON).content(AREA_BODY))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         anon.perform(post("/api/v1/areas").session(user.session).header("X-CSRF-TOKEN", user.csrfToken)
                         .contentType(MediaType.APPLICATION_JSON).content(AREA_BODY))
                 .andExpect(status().isCreated());

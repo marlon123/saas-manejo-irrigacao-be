@@ -28,7 +28,8 @@ class LoginThrottleIntegrationTest extends SecurityIntegrationTest {
         assertThat(blocked.getResponse().getStatus()).isEqualTo(429);
         assertThat(blocked.getResponse().getContentType()).startsWith("application/problem+json");
         assertThat(Long.parseLong(blocked.getResponse().getHeader("Retry-After"))).isBetween(1L, 900L);
-        assertThat(blocked.getResponse().getContentAsString()).doesNotContain("fulano");
+        assertThat(blocked.getResponse().getContentAsString()).doesNotContain("fulano")
+                .contains("\"code\":\"TOO_MANY_LOGIN_ATTEMPTS\"");
     }
 
     @Test

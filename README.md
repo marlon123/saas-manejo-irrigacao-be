@@ -145,7 +145,15 @@ Todas as rotas abaixo, exceto as públicas de autenticação e as de saúde, exi
 | GET | `/actuator/health` | Público, para sondas de orquestração: só o status, e 503 quando o banco está inacessível. Os componentes aparecem só para `ROLE_ADMIN` |
 
 - **Paginação:** `page` começa em 0, `size` vai de 1 a 100 (padrão 20). Valores fora disso retornam 400.
-- **Erros:** respostas em `application/problem+json`. Erros de validação trazem `violations[]` com `field` e `message`. Sem sessão: 401. Papel insuficiente ou token CSRF ausente/inválido: 403. Tentativas de login demais: 429 com `Retry-After`.
+- **Erros:** respostas em `application/problem+json`. Erros de validação trazem `violations[]` com `field` e `message`. Sem sessão: 401. Papel insuficiente ou token CSRF ausente/inválido: 403. Tentativas de login demais: 429 com `Retry-After`. As respostas de segurança trazem a propriedade estável `code`, para o frontend distinguir casos com o mesmo status sem ler o texto de `detail`:
+
+| Status | `code` | Quando |
+|---|---|---|
+| 401 | `INVALID_CREDENTIALS` | Login recusado (conta inexistente, senha errada, pendente ou rejeitada) |
+| 401 | `UNAUTHENTICATED` | Sem sessão ou sessão expirada |
+| 403 | `CSRF_INVALID` | Token CSRF ausente ou inválido |
+| 403 | `ACCESS_DENIED` | Papel insuficiente (por exemplo, usuário comum em rota de administrador) |
+| 429 | `TOO_MANY_LOGIN_ATTEMPTS` | Limite de tentativas de login (veja `Retry-After`) |
 - **Datas:** em UTC.
 
 ## Módulo de balanço hídrico

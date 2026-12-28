@@ -40,7 +40,8 @@ public class ProblemSecurityHandlers implements AuthenticationEntryPoint, Access
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException {
-        write(response, HttpStatus.UNAUTHORIZED, TITLE_UNAUTHENTICATED, DETAIL_UNAUTHENTICATED);
+        write(response, HttpStatus.UNAUTHORIZED, TITLE_UNAUTHENTICATED, DETAIL_UNAUTHENTICATED,
+                ProblemCodes.UNAUTHENTICATED);
     }
 
     @Override
@@ -48,16 +49,18 @@ public class ProblemSecurityHandlers implements AuthenticationEntryPoint, Access
                        AccessDeniedException accessDeniedException) throws IOException {
         boolean csrf = accessDeniedException instanceof CsrfException;
         log.warn("Acesso negado [{}] {} {}", csrf ? "csrf" : "papel", request.getMethod(), request.getRequestURI());
-        write(response, HttpStatus.FORBIDDEN, TITLE_FORBIDDEN, csrf ? DETAIL_CSRF : DETAIL_FORBIDDEN);
+        write(response, HttpStatus.FORBIDDEN, TITLE_FORBIDDEN, csrf ? DETAIL_CSRF : DETAIL_FORBIDDEN,
+                csrf ? ProblemCodes.CSRF_INVALID : ProblemCodes.ACCESS_DENIED);
     }
 
-    private void write(HttpServletResponse response, HttpStatus status, String title, String detail)
+    private void write(HttpServletResponse response, HttpStatus status, String title, String detail, String code)
             throws IOException {
         if (response.isCommitted()) {
             return;
         }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
+        problem.setProperty(ProblemCodes.PROPERTY, code);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");

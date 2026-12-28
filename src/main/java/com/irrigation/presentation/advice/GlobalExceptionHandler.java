@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.irrigation.application.auth.NotAuthenticatedException;
 import com.irrigation.application.auth.TooManyLoginAttemptsException;
 import com.irrigation.application.validation.FieldViolation;
+import com.irrigation.presentation.security.ProblemCodes;
 import com.irrigation.application.validation.ValidationFailedException;
 import com.irrigation.domain.calculation.exception.DuplicateMethodologyException;
 import com.irrigation.domain.calculation.exception.InvalidCalculationInputException;
@@ -188,6 +189,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("Autenticação recusada [{}]", ex.getClass().getSimpleName());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, DETAIL_UNAUTHENTICATED);
         problem.setTitle(TITLE_UNAUTHENTICATED);
+        problem.setProperty(ProblemCodes.PROPERTY,
+                ex instanceof AuthenticationException ? ProblemCodes.INVALID_CREDENTIALS : ProblemCodes.UNAUTHENTICATED);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
@@ -197,6 +200,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("Acesso negado [{}]", ex.getClass().getSimpleName());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, DETAIL_FORBIDDEN);
         problem.setTitle(TITLE_FORBIDDEN);
+        problem.setProperty(ProblemCodes.PROPERTY, ProblemCodes.ACCESS_DENIED);
         return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
@@ -206,6 +210,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("Login bloqueado por tentativas demais; nova tentativa em {} s", seconds(ex));
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
         problem.setTitle(TITLE_TOO_MANY_REQUESTS);
+        problem.setProperty(ProblemCodes.PROPERTY, ProblemCodes.TOO_MANY_LOGIN_ATTEMPTS);
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds(ex)))
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
